@@ -10,6 +10,7 @@ import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
+import bbb_mess
 import bbb_rooms
 from bbb_cast import hide
 from bbb_lib import ball, blood_cloth, box, fresh_scene, lamp, mat, ring, rod
@@ -139,6 +140,7 @@ def build(name):
     try:
         if name in ("6", "P", "G"):
             {"6": cam_6, "P": cam_P, "G": cam_G}[name]()
+            bbb_rooms.abandon()
         elif name == "B":
             _, sides, main = bbb_rooms.booth()
             for key in sides:
@@ -151,6 +153,16 @@ def build(name):
                 locker(s * 1.18, 5.0, s)
     finally:
         bbb_rooms.DRESS_FORMS = True
+    # Keep the floor clear wherever the game puts something or someone.
+    x, y, _ = HUNTER[name]
+    places = [(x, y, 0.65), (x, y + 0.9, 0.6), (x * 0.5, 3.5, 0.6), (x, y - 0.5, 0.6)]
+    places += [(p[0], p[1], 0.3) for p in ITEMS.get(name, []) + FORMS.get(name, [])]
+    if name in MEMO:
+        places.append((MEMO[name][0], MEMO[name][1], 0.3))
+    if name in HIDES:
+        (cx, cy, _), (sx, sy, _) = HIDES[name]
+        places.append((cx, cy, max(sx, sy) / 2 + 0.2))
+    bbb_mess.clear_around(places)
     scene = bpy.context.scene
     scene.render.resolution_x, scene.render.resolution_y = SIZE
     for ob in scene.objects:

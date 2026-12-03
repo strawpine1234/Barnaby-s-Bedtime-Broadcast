@@ -6,14 +6,20 @@ Characters are instances of the originals in the BBB scene.
 import math
 import random
 
+import importlib
+
 import bpy
 from mathutils import Vector
+
+import bbb_mess
+importlib.reload(bbb_mess)
 
 from bbb_cast import Batch, hide, tinted, wire
 from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, ring, rod
 
 CAST = ("odette", "wallace", "pippin", "barnaby", "understudy")
 DRESS_FORMS = True  # Off for the after-hours views, where the game draws them.
+FLOOR = None # The last room's open floor, from litter(): x0, x1, y0, y1, seed.
 
 
 # --- Characters as instances ------------------------------------------------
@@ -86,6 +92,8 @@ def room(cam_id, w, d, h, wall, floor, pipe=-1):
 
 def litter(w, d, n=60, seed=0):
     """Fallen plaster, papers and dust lumps."""
+    global FLOOR
+    FLOOR = (-w / 2 + .25, w / 2 - .25, 0.6, d - .25, seed)
     rng = random.Random(seed)
     for _ in range(n):
         x, y = rng.uniform(-w / 2 + .2, w / 2 - .2), rng.uniform(0.6, d - .2)
@@ -448,7 +456,25 @@ def cam_5():
     return {"odette": put("odette", (0.3, 4.2, 0), 0.4), "pippin": put("pippin", (0.75, 4.6, 0), 0.45), "understudy": put("understudy", (-2.5, 5.45, 0), 0.75)}
 
 
-ROOMS = {"1A": cam_1A, "1B": cam_1B, "2": cam_2, "3": cam_3, "4A": cam_4A, "4B": cam_4B, "5": cam_5, "7A": cam_7A, "7B": cam_7B}
+def abandon(avoid=()):
+    """What was left behind on the last room's floor. avoid: (x, y, radius)."""
+    x0, x1, y0, y1, seed = FLOOR
+    return bbb_mess.scatter(x0, x1, y0, y1, seed, avoid)
+
+
+def _messy(build):
+    """A room as built, then left in a hurry. Nothing is dropped where the cast stand."""
+    def wrapped():
+        cast = build()
+        abandon([(ob.location.x, ob.location.y, 0.65) for ob in cast.values()])
+        return cast
+    wrapped.__name__ = build.__name__
+    return wrapped
+
+
+ROOMS = {key: _messy(build) for key, build in (
+    ("1A", cam_1A), ("1B", cam_1B), ("2", cam_2), ("3", cam_3), ("4A", cam_4A), ("4B", cam_4B),
+    ("5", cam_5), ("7A", cam_7A), ("7B", cam_7B))}
 
 
 def line_ups(cam_id, cast):
@@ -607,6 +633,16 @@ def booth():
         ux, uy = (-1.72 if s < 0 else 1.84), 2.95
         under = put("understudy", (ux, uy, 0.55), math.atan2(-ux, uy) * 0.8)
         sides[key] = {"door": door, "light": light, "on": on, "off": off, "visitor": visitor, "under": under}
+    # Kept clear: the doorways, so the doors still close on bare floor.
+    bbb_mess.scatter(-2.0, 2.0, 0.4, 3.25, 41, [(s * 2.0, DOOR_Y, 0.75) for s in (-1, 1)])
+    # The booth floor is mostly desk, so some of it was left where it shows.
+    m = bbb_mess
+    m.place(m.backpack, -1.45, 2.1, 0.77, 0.4, seed=3)         # Dumped on the end of the desk.
+    m.place(m.party_hat, 1.5, 2.2, 0.77, 1.0, seed=4)
+    m.place(m.backpack, -1.9, 2.25, 0.0, -1.2, seed=7)          # Floor, between desk and wall.
+    m.place(m.costume, 1.92, 2.2, 0.0, 0.3, seed=8)
+    m.place(m.glove, 1.85, 1.55, 0.0, 2.2, seed=9)
+    m.place(m.spill_papers, -1.85, 1.6, 0.0, 0.0, seed=10)
     cam = camera(BOOTH_EYE, (BOOTH_EYE[0], 10, BOOTH_EYE[2]))
     cam.data.type = "PANO"
     cam.data.panorama_type = "EQUIRECTANGULAR"
