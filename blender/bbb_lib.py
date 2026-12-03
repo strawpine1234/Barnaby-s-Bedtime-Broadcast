@@ -137,8 +137,12 @@ def blood_cloth(stage=2):
     name = f"blood_cloth_{stage}"
     old = bpy.data.materials.get(name)
     if old:
-        bpy.data.materials.remove(old)
+        old.name = name + "_old"
     m = bpy.data.materials.new(name)
+    if old:
+        # Whatever wore the old one (the Understudy's head) wears the new one.
+        old.user_remap(m)
+        bpy.data.materials.remove(old)
     m.use_nodes = True
     nt = m.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")

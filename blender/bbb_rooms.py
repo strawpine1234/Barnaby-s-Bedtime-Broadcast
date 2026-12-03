@@ -462,7 +462,30 @@ def line_ups(cam_id, cast):
 # --- The control booth ------------------------------------------------------
 
 BOOTH_SIZE = (1920, 720)
-DOOR_X, DOOR_W, DOOR_H, WALL_Y = 2.62, 1.3, 2.35, 3.4
+# The booth is seen as a half-circle panorama: straight ahead is the middle of
+# the picture, and each side wall, with its door, is at one end.
+BOOTH_LON, BOOTH_LAT = (-90.0, 90.0), (-38.0, 29.5)
+BOOTH_EYE = (0.0, 0.0, 1.45)
+WALL_X = 2.2 # Middle of each side wall.
+DOOR_Y, DOOR_W, DOOR_H, WALL_Y = 1.0, 1.3, 2.35, 3.4
+PANEL_Y = 2.05 # The door and light buttons, on the side wall toward the desk.
+
+
+def side(s, along, inward, z):
+    """A point on side wall s (-1 left, 1 right): along it (y), in from its middle, and up."""
+    return (s * (WALL_X - inward), along, z)
+
+
+def booth_pixel(scene, point):
+    """Where a point lands in the panorama, in pixels."""
+    import math
+    cam = scene.camera
+    d = cam.matrix_world.inverted() @ Vector(point)
+    lon = math.degrees(math.atan2(d.x, -d.z))
+    lat = math.degrees(math.atan2(d.y, math.hypot(d.x, d.z)))
+    u = (lon - BOOTH_LON[0]) / (BOOTH_LON[1] - BOOTH_LON[0])
+    v = (lat - BOOTH_LAT[0]) / (BOOTH_LAT[1] - BOOTH_LAT[0])
+    return u * BOOTH_SIZE[0], (1 - v) * BOOTH_SIZE[1]
 
 
 def booth():
@@ -470,29 +493,33 @@ def booth():
     scene = fresh_scene("BOOTH")
     scene.render.resolution_x, scene.render.resolution_y = BOOTH_SIZE
     wall = wall_mat("booth", (0.19, 0.175, 0.12))
+    hall = wall_mat("hall", (0.2, 0.2, 0.145))
     floor = paint("carpet", (0.07, 0.05, 0.04))
-    void = mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0)
-    inner, outer = DOOR_X - DOOR_W / 2, DOOR_X + DOOR_W / 2
+    near, far = DOOR_Y - DOOR_W / 2, DOOR_Y + DOOR_W / 2
+    back = -1.2
     box((0, 1.5, -0.05), (9, 10, 0.1), floor, bevel=0, name="floor")
-    box((0, 1.6, 2.85), (9, 3.8, 0.1), wall_mat("ceiling", (0.12, 0.115, 0.095)), bevel=0, name="ceiling")
+    box((0, 1.1, 2.85), (9, 5.2, 0.1), wall_mat("ceiling", (0.12, 0.115, 0.095)), bevel=0, name="ceiling")
+    box((0, back, 1.4), (9, 0.1, 2.8), wall, bevel=0)
     for s in (-1, 1):
-        box((s * 4.05, 1.5, 1.4), (0.1, 4, 2.8), wall, bevel=0)
-        box((s * (outer + 4) / 2, WALL_Y, 1.4), (4 - outer, 0.14, 2.8), wall, bevel=0)
-        box((s * DOOR_X, WALL_Y, (DOOR_H + 2.8) / 2), (DOOR_W, 0.14, 2.8 - DOOR_H), wall, bevel=0)
-        for e in (inner, outer):
-            box((s * e, WALL_Y - 0.06, DOOR_H / 2), (0.1, 0.16, DOOR_H), iron())
-        box((s * DOOR_X, WALL_Y - 0.06, DOOR_H + 0.05), (DOOR_W + 0.1, 0.16, 0.12), iron())
-        # A short hall behind each doorway.
-        hall = wall_mat("hall", (0.2, 0.2, 0.145))
-        box((s * 3.75, 6.4, 1.4), (4.2, 0.1, 2.8), hall, bevel=0)
-        for e in (-2.1, 2.1):
-            box((s * 3.75 + e, 5, 1.4), (0.1, 3, 2.8), hall, bevel=0)
-        box((s * 3.75, 5, 2.85), (4.3, 3, 0.1), hall, bevel=0)
-    # Middle wall, with a long window onto the dark studio.
-    box((0, WALL_Y, 0.6), (inner * 2, 0.14, 1.2), wall, bevel=0)
-    box((0, WALL_Y, 2.55), (inner * 2, 0.14, 0.5), wall, bevel=0)
+        # Side wall with the doorway in it.
+        box(side(s, (back + near) / 2, 0, 1.4), (0.14, near - back, 2.8), wall, bevel=0)
+        box(side(s, (far + WALL_Y) / 2, 0, 1.4), (0.14, WALL_Y - far, 2.8), wall, bevel=0)
+        box(side(s, DOOR_Y, 0, (DOOR_H + 2.8) / 2), (0.14, DOOR_W, 2.8 - DOOR_H), wall, bevel=0)
+        for e in (near, far):
+            box(side(s, e, 0.06, DOOR_H / 2), (0.16, 0.1, DOOR_H), iron())
+        box(side(s, DOOR_Y, 0.06, DOOR_H + 0.05), (0.16, DOOR_W + 0.1, 0.12), iron())
+        # The corner room on the other side of the door.
+        box((s * 4.3, 0.9, 1.4), (0.1, 4.2, 2.8), hall, bevel=0)
+        for y in (back + 0.05, 3.0):
+            box((s * 3.25, y, 1.4), (2.1, 0.1, 2.8), hall, bevel=0)
+        box((s * 3.25, 0.9, 2.83), (2.2, 4.3, 0.1), hall, bevel=0)
+        box((s * 4.22, 1.6, 0.08), (0.04, 2.6, 0.16), wood(), bevel=0)
+    # Back wall, with a long window onto the dark studio.
+    box((0, WALL_Y, 0.6), (WALL_X * 2, 0.14, 1.2), wall, bevel=0)
+    box((0, WALL_Y, 2.55), (WALL_X * 2, 0.14, 0.5), wall, bevel=0)
     for s in (-1, 1):
-        box((s * (inner + 1.5) / 2, WALL_Y, 1.75), (inner - 1.5, 0.14, 1.1), wall, bevel=0)
+        box((s * (1.55 + WALL_X) / 2, WALL_Y, 1.75), (WALL_X - 1.55, 0.14, 1.1), wall, bevel=0)
+        box((s * (WALL_X - 0.02), 1.1, 0.08), (0.04, 4.6, 0.16), wood(), bevel=0)
     box((0, WALL_Y + 0.1, 1.75), (3.1, 0.02, 1.2), mat("booth_glass", (0.006, 0.009, 0.011), rough=0.06, grime=0.4, scale=3, bump_strength=0.02), bevel=0)
     for x in (-1.5, -0.5, 0.5, 1.5):
         box((x, WALL_Y - 0.07, 1.75), (0.05, 0.06, 1.16), iron())
@@ -537,7 +564,7 @@ def booth():
         x = rng.uniform(-1.6, 1.6)
         wire([(x, 3.2, 2.8), (x + .15, 3.1, 2.5 - rng.uniform(0, .18)), (x + .4, 3.2, 2.8)], None, (0.02, 0.02, 0.022), 0.009)
     cables([[(-1.5, 1.6, 0.02), (-2.2, 2.1, 0.02), (-2.0, 3.0, 0.05)]])
-    litter(6, 3, 24, 41)
+    litter(4.0, 3, 24, 41)
 
     # A single tired ceiling lamp.
     rod((0, 1.9, 2.8), (0, 1.9, 2.5), 0.008, iron())
@@ -550,36 +577,41 @@ def booth():
 
     sides = {}
     for key, s, who in (("L", -1, "odette"), ("R", 1, "wallace")):
-        x = s * DOOR_X
         # Riveted door with a wired-glass window, so a lit visitor still shows.
         door = []
         steel = paint("blast_door", (0.15, 0.14, 0.1))
-        y = WALL_Y + 0.02
-        door.append(box((x, y, 0.65), (DOOR_W, 0.07, 1.3), steel))
-        door.append(box((x, y, 2.2), (DOOR_W, 0.07, 0.3), steel))
+        door.append(box(side(s, DOOR_Y, 0, 0.65), (0.07, DOOR_W, 1.3), steel))
+        door.append(box(side(s, DOOR_Y, 0, 2.2), (0.07, DOOR_W, 0.3), steel))
         for e in (-1, 1):
-            door.append(box((x + e * 0.53, y, 1.68), (0.24, 0.07, 0.8), steel))
+            door.append(box(side(s, DOOR_Y + e * 0.53, 0, 1.68), (0.07, 0.24, 0.8), steel))
             for k in range(8):
-                door.append(ball((x + e * 0.58, y - 0.04, 0.15 + k * 0.29), 0.016, iron()))
+                door.append(ball(side(s, DOOR_Y + e * 0.58, 0.04, 0.15 + k * 0.29), 0.016, iron()))
         for k in range(4):
-            door.append(rod((x - 0.4 + k * 0.267, y, 1.3), (x - 0.4 + k * 0.267, y, 2.06), 0.005, iron()))
+            y = DOOR_Y - 0.4 + k * 0.267
+            door.append(rod(side(s, y, 0, 1.3), side(s, y, 0, 2.06), 0.005, iron()))
         for k in range(8):
-            door.append(box((x - 0.56 + k * 0.16, y - 0.04, 0.18), (0.08, 0.01, 0.2), paint("hazard", (0.4, 0.28, 0.04)), rot=(0, 0.6, 0), bevel=0))
-        light = [lamp((x - s * 0.35, WALL_Y + 0.35, 2.5), (x * 1.25, WALL_Y + 1.1, 1.3), 60, (1, 0.85, 0.55), size=0.3)]
+            door.append(box(side(s, DOOR_Y - 0.56 + k * 0.16, 0.04, 0.18), (0.01, 0.08, 0.2), paint("hazard", (0.4, 0.28, 0.04)), rot=(0.6, 0, 0), bevel=0))
+        # The door light hangs just outside, over the doorway.
+        light = [lamp(side(s, DOOR_Y - 0.35, -0.3, 2.55), side(s, DOOR_Y, -1.0, 1.2), 60, (1, 0.85, 0.55), size=0.3)]
+        box(side(s, DOOR_Y, -0.12, 2.5), (0.1, 0.24, 0.08), iron(), name="lamp_case")
         # Button panel beside the door, on the side nearer the desk.
-        px = s * (inner - 0.2)
-        box((px, WALL_Y - 0.1, 1.77), (0.26, 0.06, 0.56), iron(), name="panel")
+        box(side(s, PANEL_Y, 0.1, 1.77), (0.06, 0.26, 0.56), iron(), name="panel")
         on, off = {}, {}
         for what, z, color in (("door", 1.9, (1, 0.12, 0.04)), ("light", 1.64, (1, 0.7, 0.25))):
-            on[what] = rod((px, WALL_Y - 0.13, z), (px, WALL_Y - 0.17, z), 0.075, mat("btn_on_" + what, color, emit=2.5, grime=0, bump_strength=0))
-            off[what] = rod((px, WALL_Y - 0.13, z), (px, WALL_Y - 0.18, z), 0.075, mat("btn_off_" + what, [c * 0.13 for c in color], rough=0.35))
-        vy = WALL_Y + (0.75 if who == "odette" else 1.0)
-        # Stand on the sight line through the doorway, turned to face the player.
-        visitor = put(who, (x * vy / WALL_Y, vy, 0), -s * math.atan(DOOR_X / WALL_Y))
-        crate(s * 1.9, 2.95, 0, 0.55)
-        under = put("understudy", (-1.87 if s < 0 else 2.02, 2.95, 0.55), -s * 0.56)
+            on[what] = rod(side(s, PANEL_Y, 0.13, z), side(s, PANEL_Y, 0.17, z), 0.075, mat("btn_on_" + what, color, emit=2.5, grime=0, bump_strength=0))
+            off[what] = rod(side(s, PANEL_Y, 0.13, z), side(s, PANEL_Y, 0.18, z), 0.075, mat("btn_off_" + what, [c * 0.13 for c in color], rough=0.35))
+        # Just past the doorway, turned to face the player.
+        x, y, _ = side(s, DOOR_Y, -(0.7 if who == "odette" else 1.05), 0)
+        visitor = put(who, (x, y, 0), math.atan2(-x, y - BOOTH_EYE[1]))
+        crate(s * 1.75, 2.95, 0, 0.55)
+        ux, uy = (-1.72 if s < 0 else 1.84), 2.95
+        under = put("understudy", (ux, uy, 0.55), math.atan2(-ux, uy) * 0.8)
         sides[key] = {"door": door, "light": light, "on": on, "off": off, "visitor": visitor, "under": under}
-    camera((0, 0, 1.45), (0, 10, 1.45), lens=18)
+    cam = camera(BOOTH_EYE, (BOOTH_EYE[0], 10, BOOTH_EYE[2]))
+    cam.data.type = "PANO"
+    cam.data.panorama_type = "EQUIRECTANGULAR"
+    cam.data.longitude_min, cam.data.longitude_max = (math.radians(a) for a in BOOTH_LON)
+    cam.data.latitude_min, cam.data.latitude_max = (math.radians(a) for a in BOOTH_LAT)
     return scene, sides, main
 
 

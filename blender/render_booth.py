@@ -33,8 +33,8 @@ bpy.context.view_layer.update()
 spots = {}
 for key, side in sides.items():
     for what, ob in side["on"].items():
-        q = world_to_camera_view(scene, scene.camera, ob.matrix_world.translation)
-        spots[f"{what} {key}"] = [round(q.x * 1920 - 38), round((1 - q.y) * 720 - 34), 76, 68]
+        x, y = bbb_rooms.booth_pixel(scene, ob.matrix_world.translation)
+        spots[f"{what} {key}"] = [round(x - 30), round(y - 26), 60, 52] # The buttons are 54 px apart.
 with open(ASSETS + r"\booth_buttons.json", "w") as f:
     json.dump(spots, f)
 count = 0
