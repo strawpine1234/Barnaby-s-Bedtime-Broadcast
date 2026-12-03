@@ -1,0 +1,84 @@
+class_name SaveData
+extends RefCounted
+## Progress on disk.
+## unlocked: highest night the player may start. pending: the objective that must
+## be finished before the next night unlocks (0 for none). memos: numbers found.
+## volume: percent. notice: whether the missing notice has been seen in a hall.
+
+const DEFAULT_PATH := "user://save.json"
+
+
+static func load_all(path := DEFAULT_PATH) -> Dictionary:
+	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false}
+	if not FileAccess.file_exists(path):
+		return save
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		return save
+	if data.get("unlocked") is float:
+		save["unlocked"] = clampi(int(data["unlocked"]), 1, NightConfig.NIGHT_COUNT)
+	if data.get("pending") is float:
+		save["pending"] = clampi(int(data["pending"]), 0, NightConfig.NIGHT_COUNT)
+	if data.get("volume") is float:
+		save["volume"] = clampi(int(data["volume"]), 0, 100)
+	if data.get("notice") is bool:
+		save["notice"] = data["notice"]
+	if data.get("fullscreen") is bool:
+		save["fullscreen"] = data["fullscreen"]
+	if data.get("memos") is Array:
+		for number: Variant in data["memos"]:
+			if number is float and int(number) not in save["memos"]:
+				save["memos"].append(int(number))
+	return save
+
+
+static func _store(save: Dictionary, path: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_error("Could not write save: %s" % path)
+		return
+	file.store_string(JSON.stringify(save))
+
+
+static func load_unlocked(path := DEFAULT_PATH) -> int:
+	return load_all(path)["unlocked"]
+
+
+## Surviving the desk: the objective comes next, even after a restart.
+static func reach_objective(night: int, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save["pending"] = night
+	_store(save, path)
+
+
+static func complete_night(night: int, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save["unlocked"] = maxi(save["unlocked"], mini(night + 1, NightConfig.NIGHT_COUNT))
+	save["pending"] = 0
+	_store(save, path)
+
+
+static func set_volume(percent: int, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save["volume"] = percent
+	_store(save, path)
+
+
+static func set_fullscreen(on: bool, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save["fullscreen"] = on
+	_store(save, path)
+
+
+static func see_notice(path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	if not save["notice"]:
+		save["notice"] = true
+		_store(save, path)
+
+
+static func add_memo(number: int, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	if number not in save["memos"]:
+		save["memos"].append(number)
+		_store(save, path)

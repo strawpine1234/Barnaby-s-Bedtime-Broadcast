@@ -1,0 +1,174 @@
+extends Control
+## Switches between the title, a night and the result screens.
+
+const MUSIC := {"music_loop": -8.0}
+const TITLE_LOOPS := {"music_loop": -6.0, "static_loop": -24.0, "mic_loop": -22.0}
+
+var _screen: Control
+var _menu_loops := {}
+
+
+func _ready() -> void:
+	var save := SaveData.load_all()
+	Sfx.set_volume(save["volume"])
+	if save["fullscreen"]:
+		_set_window(true)
+	show_title()
+
+
+func _process(_delta: float) -> void:
+	# The nights and objectives choose their own ambience.
+	if not (_screen is NightView or _screen is ObjectiveView):
+		Sfx.ambience(_menu_loops)
+
+
+func _swap(next: Control) -> void:
+	Sfx.quiet()
+	Sfx.mic(false) # Nights and objectives turn it on themselves.
+	if _screen != null:
+		_screen.queue_free()
+	_screen = next
+	add_child(next)
+
+
+func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void:
+	_menu_loops = loops
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	center.add_child(box)
+	var label := Label.new()
+	label.text = heading
+	label.add_theme_font_size_override("font_size", 44)
+	label.add_theme_color_override("font_color", Color(0.75, 0.66, 0.38))
+	box.add_child(label)
+	if story != "":
+		var text := Label.new()
+		text.text = story
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.custom_minimum_size = Vector2(760, 0)
+		text.add_theme_font_size_override("font_size", 20)
+		box.add_child(text)
+	for entry: Array in buttons:
+		var button := Button.new()
+		button.text = entry[0]
+		button.pressed.connect(entry[1])
+		# After the action, which may change screens and cut sounds.
+		button.pressed.connect(Sfx.play.bind("click"))
+		box.add_child(button)
+	_swap(center)
+
+
+## F1 on a menu: jump to any night or objective, for testing.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F1 \
+			and not (_screen is NightView or _screen is ObjectiveView):
+		_test_menu()
+
+
+func _test_menu() -> void:
+	var buttons := []
+	for number in range(1, NightConfig.NIGHT_COUNT + 1):
+		buttons.append(["Night %d" % number, start_night.bind(number)])
+		buttons.append(["Objective %d: %s" % [number, ObjectiveData.job(number)["title"]],
+				start_objective.bind(number)])
+	buttons.append(["Hall papers: %s" % ("always" if NightView.always_poster else "rare"),
+			func() -> void:
+				NightView.always_poster = not NightView.always_poster
+				_test_menu()])
+	buttons.append(["Back", show_title])
+	_menu("Test menu", buttons)
+
+
+func show_title() -> void:
+	var view := TitleView.new()
+	view.night_chosen.connect(start_night)
+	view.objective_chosen.connect(start_objective)
+	view.volume_pressed.connect(_turn_down)
+	view.fullscreen_pressed.connect(func() -> void: _set_fullscreen(not SaveData.load_all()["fullscreen"]))
+	view.quit_pressed.connect(get_tree().quit)
+	_menu_loops = TITLE_LOOPS
+	_swap(view)
+
+
+## Each press is a step quieter; after silence it is back to full.
+func _turn_down() -> void:
+	var from: int = SaveData.load_all()["volume"]
+	var percent := 100 if from <= 0 else maxi(from - 20, 0)
+	SaveData.set_volume(percent)
+	Sfx.set_volume(percent)
+	_refresh_title()
+
+
+func _set_fullscreen(on: bool) -> void:
+	SaveData.set_fullscreen(on)
+	_set_window(on)
+	_refresh_title()
+
+
+func _refresh_title() -> void:
+	if _screen is TitleView:
+		_screen.refresh()
+
+
+func _set_window(full: bool) -> void:
+	get_window().mode = Window.MODE_FULLSCREEN if full else Window.MODE_WINDOWED
+
+
+func _game_over(buttons: Array) -> void:
+	_menu("Goodnight.", buttons, "", {"roam_loop": -12.0})
+	Sfx.play("goodnight")
+
+
+func start_night(night: int) -> void:
+	var view := NightView.new()
+	view.sim.start(night)
+	view.with_call = true
+	view.knows_notice = SaveData.load_all()["notice"]
+	view.notice_seen.connect(SaveData.see_notice)
+	view.finished.connect(_on_night_finished.bind(night))
+	_swap(view)
+
+
+func _on_night_finished(survived: bool, night: int) -> void:
+	if not survived:
+		_game_over([["Retry night %d" % night, start_night.bind(night)], ["Title", show_title]])
+		return
+	SaveData.reach_objective(night)
+	start_objective(night)
+
+
+func start_objective(number: int) -> void:
+	var view := ObjectiveView.new()
+	view.sim.rng.randomize()
+	view.sim.start(number)
+	view.finished.connect(_on_objective_finished.bind(number))
+	_swap(view)
+
+
+func _on_objective_finished(survived: bool, number: int) -> void:
+	if not survived:
+		_game_over([["Try again: %s" % ObjectiveData.job(number)["title"],
+				start_objective.bind(number)], ["Title", show_title]])
+		return
+	SaveData.complete_night(number)
+	if number < NightConfig.NIGHT_COUNT:
+		_menu("Night %d complete" % number, [
+				["Night %d" % (number + 1), start_night.bind(number + 1)], ["Title", show_title]])
+	else:
+		_show_ending()
+
+
+func _show_ending() -> void:
+	var found: int = SaveData.load_all()["memos"].size()
+	if found >= ObjectiveData.MEMOS.size():
+		_menu("The Last Episode", [["Title", show_title]],
+				"The broadcast ends. One by one the hosts lower their heads. They think it is bedtime at last.\n\n" \
+				+ "You carry the six pages out with you. By morning the station manager's signature is on every front page. " \
+				+ "Five names are read aloud, and this time nobody says they went home early.\n\nTRUE ENDING")
+	else:
+		_menu("Off Air", [["Title", show_title]],
+				"The broadcast ends. One by one the hosts lower their heads. They think it is bedtime at last.\n\n" \
+				+ "You lock the door behind you. Nobody ever asks what happened here.\n\n" \
+				+ "NORMAL ENDING   (memos found: %d of %d)" % [found, ObjectiveData.MEMOS.size()])

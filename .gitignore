@@ -1,0 +1,10 @@
+# Godot rebuilds this
+.godot/
+# Local copies and settings
+backups/
+.mcp.json
+.claude/
+# Blender's automatic older copies
+*.blend1
+*.blend2
+__pycache__/

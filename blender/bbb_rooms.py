@@ -1,0 +1,598 @@
+"""The derelict TV studio: one scene per security camera.
+
+Rooms span x = -w/2..w/2 and y = 0..d, with the camera high up near y = 0.
+Characters are instances of the originals in the BBB scene.
+"""
+import math
+import random
+
+import bpy
+from mathutils import Vector
+
+from bbb_cast import Batch, hide, tinted, wire
+from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, ring, rod
+
+CAST = ("odette", "wallace", "pippin", "barnaby", "understudy")
+DRESS_FORMS = True  # Off for the after-hours views, where the game draws them.
+
+
+# --- Characters as instances ------------------------------------------------
+
+def character_collections():
+    """Wrap each finished character in a collection that rooms can instance."""
+    scene = bpy.data.scenes["BBB"]
+    for name in CAST:
+        root = scene.objects[name]
+        col = bpy.data.collections.get("CH_" + name) or bpy.data.collections.new("CH_" + name)
+        for ob in list(col.objects):
+            col.objects.unlink(ob)
+        for ob in [root, *root.children_recursive]:
+            col.objects.link(ob)
+        col.instance_offset = root.location
+
+
+def put(name, loc, turn=0.0, lean=0.0):
+    ob = bpy.data.objects.new("who_" + name, None)
+    ob.instance_type = "COLLECTION"
+    ob.instance_collection = bpy.data.collections["CH_" + name]
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = loc
+    ob.rotation_euler = (lean, 0, turn)
+    return ob
+
+
+# --- Materials --------------------------------------------------------------
+
+def wall_mat(key="plaster", color=(0.2, 0.19, 0.14)):
+    return mat("room_" + key, color, rough=0.9, grime=0.8, scale=1.3, bump_strength=0.25)
+
+
+def wood():
+    return mat("old_wood", (0.15, 0.085, 0.045), rough=0.7, grime=0.75, scale=6)
+
+
+def iron():
+    return mat("old_iron", (0.09, 0.085, 0.08), rough=0.5, metal=0.8, grime=0.7, scale=12)
+
+
+def paint(key, color):
+    return mat("paint_" + key, color, rough=0.75, grime=0.75, scale=3)
+
+
+def paper():
+    return mat("old_paper", (0.42, 0.36, 0.24), rough=0.95, grime=0.5, scale=8)
+
+
+# --- Room shell and props ---------------------------------------------------
+
+def room(cam_id, w, d, h, wall, floor, pipe=-1):
+    scene = fresh_scene("ROOM_" + cam_id)
+    box((0, d / 2, -0.05), (w, d, 0.1), floor, name="floor", bevel=0)
+    box((0, d / 2, h + 0.05), (w, d, 0.1), wall_mat("ceiling", (0.12, 0.115, 0.095)), name="ceiling", bevel=0)
+    box((0, d + 0.05, h / 2), (w, 0.1, h), wall, name="back", bevel=0)
+    for s in (-1, 1):
+        box((s * (w / 2 + 0.05), d / 2, h / 2), (0.1, d, h), wall, name="side", bevel=0)
+        box((s * (w / 2 - 0.02), d / 2, 0.08), (0.04, d, 0.16), wood(), name="skirting", bevel=0)
+    box((0, d - 0.02, 0.08), (w, 0.04, 0.16), wood(), name="skirting", bevel=0)
+    # Ceiling grid with missing tiles and pipes.
+    for k in range(int(d / 1.2)):
+        rod((-w / 2, 0.6 + k * 1.2, h - 0.04), (w / 2, 0.6 + k * 1.2, h - 0.04), 0.02, iron())
+    # Pipes hug the side away from the security camera.
+    px = pipe * (w / 2 - 0.12)
+    rod((px, 0, h - 0.12), (px, d, h - 0.12), 0.06, iron())
+    rod((px - pipe * 0.14, 0, h - 0.1), (px - pipe * 0.14, d, h - 0.1), 0.035, mat("pipe_rust", (0.2, 0.09, 0.04), grime=0.7))
+    return scene
+
+
+def litter(w, d, n=60, seed=0):
+    """Fallen plaster, papers and dust lumps."""
+    rng = random.Random(seed)
+    for _ in range(n):
+        x, y = rng.uniform(-w / 2 + .2, w / 2 - .2), rng.uniform(0.6, d - .2)
+        if rng.random() < 0.45:
+            box((x, y, 0.004), (0.21, 0.29, 0.003), paper(), rot=(0, 0, rng.uniform(0, 3)), bevel=0, name="sheet")
+        else:
+            s = rng.uniform(.02, .07)
+            box((x, y, s * 0.4), (s * 1.6, s, s * 0.7), wall_mat("rubble", (0.25, 0.23, 0.18)),
+                rot=(rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0, 3)), bevel=0.1, name="rubble")
+
+
+def cables(points_list, r=0.014):
+    for pts in points_list:
+        wire(pts, None, (0.02, 0.02, 0.022), r)
+
+
+def doorway(x, y, z=2.15, w=1.05, dark=True):
+    """Door frame standing on the back wall, opening into black."""
+    frame = wood()
+    if dark:
+        box((x, y - 0.01, z / 2), (w, 0.03, z), mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0), name="opening", bevel=0)
+    for s in (-1, 1):
+        box((x + s * (w / 2 + 0.05), y - 0.04, z / 2), (0.1, 0.12, z + 0.1), frame, name="jamb")
+    box((x, y - 0.04, z + 0.05), (w + 0.2, 0.12, 0.1), frame, name="lintel")
+
+
+def fresnel(x, y, z, target, energy, color=(1, 0.74, 0.42), on=True, stand=True):
+    """Old studio lamp on a stand, or hung from a bar."""
+    black = paint("lamp", (0.04, 0.04, 0.042))
+    head = Vector((x, y, z))
+    d = (Vector(target) - head).normalized()
+    rod(head - d * 0.2, head + d * 0.14, 0.13, black, r2=0.15)
+    rod(head + d * 0.135, head + d * 0.15, 0.135, mat("lens_on" if on else "lens_off", (1, 0.8, 0.5) if on else (0.1, 0.1, 0.1),
+                                                     rough=0.1, emit=5 if on else 0, grime=0.2))
+    if stand:
+        rod((x, y, 0.35), (x, y, z - 0.12), 0.018, iron())
+        for k in range(3):
+            a = k * math.tau / 3
+            rod((x, y, 0.45), (x + math.cos(a) * 0.4, y + math.sin(a) * 0.4, 0.015), 0.014, iron())
+    else:
+        rod((x, y, z + 0.1), (x, y, z + 0.5), 0.016, iron())
+    if on:
+        lamp(head + d * 0.2, target, energy, color, size=1.0, kind="SPOT").data.shadow_soft_size = 0.08
+
+
+def tv_camera(x, y, turn=0.0):
+    """Pedestal television camera."""
+    body = paint("tvcam", (0.16, 0.17, 0.15))
+    rod((x, y, 0.2), (x, y, 1.15), 0.09, iron(), r2=0.06)
+    rod((x, y, 0.06), (x, y, 0.2), 0.36, iron(), r2=0.28)
+    c, s = math.cos(turn), math.sin(turn)
+    box((x, y, 1.38), (0.36, 0.72, 0.4), body, rot=(0, 0, turn))
+    rod((x + s * 0.36, y - c * 0.36, 1.38), (x + s * 0.64, y - c * 0.64, 1.38), 0.11, paint("lamp", (0.04, 0.04, 0.042)), r2=0.13)
+    rod((x + s * 0.63, y - c * 0.63, 1.38), (x + s * 0.65, y - c * 0.65, 1.38), 0.11, mat("lens_glass", (0.01, 0.012, 0.02), rough=0.03, bump_strength=0))
+    box((x - s * 0.2, y + c * 0.2, 1.66), (0.2, 0.3, 0.16), body, rot=(0, 0, turn))
+    ball((x + s * 0.3, y - c * 0.3, 1.63), 0.018, mat("tally", (1, 0.03, 0.01), emit=3, grime=0, bump_strength=0))
+
+
+def poster(x, y, z, turn=0.0, w=0.6):
+    """Cheerful, faded show poster: a moon and stars over a bed. No lettering."""
+    h = w * 1.4
+    c, s = math.cos(turn), math.sin(turn)
+
+    def at(u, v, out):
+        return (x + u * c + out * s, y + u * s - out * c, z + v)
+
+    box(at(0, 0, 0.0), (w, 0.012, h), paint("poster", (0.1, 0.13, 0.22)), rot=(0, 0, turn), bevel=0, name="poster")
+    ring_rot = (math.pi / 2, 0, turn)
+    ring(at(w * 0.1, h * 0.2, 0.01), w * 0.16, 0.014, paint("moon", (0.5, 0.4, 0.15)), rot=ring_rot)
+    box(at(0, -h * 0.25, 0.012), (w * 0.7, 0.01, h * 0.16), paint("quilt", (0.35, 0.09, 0.07)), rot=(0, 0, turn), bevel=0)
+    box(at(-w * 0.24, -h * 0.13, 0.014), (w * 0.2, 0.01, h * 0.07), paper(), rot=(0, 0, turn), bevel=0)
+    for u, v in ((-.3, .33), (-.15, .12), (.35, .4), (.33, .02), (-.36, 0.0)):
+        ball(at(u * w, v * h, 0.01), 0.012, paint("moon", (0.5, 0.4, 0.15)))
+
+
+def crate(x, y, z, size, turn=0.0):
+    box((x, y, z + size / 2), (size, size, size), wood(), rot=(0, 0, turn), bevel=0.01, name="crate")
+    c, s = math.cos(turn), math.sin(turn)
+    for v in (0.08, 0.92):
+        for off in (-1, 1):
+            box((x + s * off * size * 0.5, y - c * off * size * 0.5, z + size * v), (size * 1.02, 0.025, size * 0.13),
+                paint("slat", (0.2, 0.13, 0.07)), rot=(0, 0, turn), bevel=0.02)
+
+
+def curtain(x0, x1, y, h, color=(0.2, 0.03, 0.03), seed=0, z0=0.03):
+    """Heavy drape with uneven folds, as one wavy sheet."""
+    rng = random.Random(seed)
+    nx, nz = 120, 14
+    verts, faces = [], []
+    phase = rng.uniform(0, 9)
+    for j in range(nz + 1):
+        t = j / nz
+        for i in range(nx + 1):
+            u = i / nx
+            wave = math.sin(u * (x1 - x0) * 17 + phase + math.sin(u * 9 + phase) * 1.4)
+            verts.append((x0 + (x1 - x0) * u, y + wave * (0.045 + 0.04 * (1 - t)), z0 + (h - z0) * t + (math.sin(u * 23) * 0.04 if j == 0 else 0)))
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+    mesh = bpy.data.meshes.new("curtain")
+    mesh.from_pydata(verts, [], faces)
+    mesh.polygons.foreach_set("use_smooth", [True] * len(faces))
+    mesh.materials.append(hide("drape_%d" % int(color[0] * 999 + color[2] * 99), color, fuzz=60))
+    ob = bpy.data.objects.new("curtain", mesh)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def strip_light(x, y, z, length=1.2, energy=25, color=(0.75, 0.95, 0.8), along_y=False):
+    size = (0.1, length, 0.05) if along_y else (length, 0.1, 0.05)
+    box((x, y, z), size, mat("tube_%d" % int(energy), color, emit=3, grime=0.3, bump_strength=0), bevel=0)
+    ob = lamp((x, y, z - 0.06), (x, y + 0.001, 0), energy, color, size=0.5)
+    return ob
+
+
+# --- The rooms --------------------------------------------------------------
+# Each returns {occupant: instance}. Positions avoid overlap on stage.
+
+def cam_1A():
+    """Bedroom Stage: a painted bedroom set with an oversized bed."""
+    room("1A", 9, 7.5, 3.8, wall_mat("studio", (0.1, 0.1, 0.1)), paint("studio_floor", (0.07, 0.065, 0.06)))
+    box((0, 5, 0.16), (7.6, 4.4, 0.32), wood(), name="stage")
+    flat = paint("set_wall", (0.13, 0.2, 0.28))
+    box((0, 6.9, 1.8), (7.2, 0.06, 3), flat, name="set_flat", bevel=0)
+    for k in range(24):
+        box((-3.45 + k * 0.3, 6.86, 1.8), (0.09, 0.012, 3), paint("set_stripe", (0.3, 0.27, 0.17)), bevel=0)
+    # Window with a wooden moon.
+    box((2.35, 6.83, 2.2), (1.25, 0.05, 1.35), paint("night_sky", (0.015, 0.02, 0.05)), bevel=0)
+    for x in (1.7, 2.35, 3.0):
+        box((x, 6.79, 2.2), (0.07, 0.06, 1.45), paper())
+    for z in (1.5, 2.2, 2.9):
+        box((2.35, 6.79, z), (1.37, 0.06, 0.07), paper())
+    ball((2.65, 6.8, 2.55), (0.2, 0.02, 0.2), paint("moon", (0.5, 0.4, 0.15)))
+    # Bed.
+    quilt = hide("quilt", (0.24, 0.07, 0.06), fuzz=70)
+    box((-2.3, 5.6, 0.62), (1.7, 2.2, 0.3), quilt, bevel=0.15, name="mattress")
+    box((-2.3, 5.3, 0.79), (1.8, 1.6, 0.09), quilt, bevel=0.3, name="cover")
+    ball((-2.3, 6.4, 0.9), (0.5, 0.26, 0.13), hide("pillow", (0.38, 0.34, 0.26)))
+    box((-2.3, 6.75, 1.0), (1.9, 0.1, 1.5), wood(), name="headboard")
+    for sx in (-1, 1):
+        for y in (4.6, 6.65):
+            rod((-2.3 + sx * 0.9, y, 0.3), (-2.3 + sx * 0.9, y, 1.25), 0.05, wood())
+            ball((-2.3 + sx * 0.9, y, 1.28), 0.08, wood())
+    # Thirteen dead candles and one nightlight that is always lit.
+    box((-0.9, 6.4, 0.62), (0.5, 0.45, 0.6), wood())
+    ball((-0.9, 6.35, 1.02), 0.09, mat("nightlight", (1, 0.55, 0.2), emit=4, grime=0, bump_strength=0))
+    lamp((-0.9, 6.15, 1.1), (-0.5, 4, 0.8), 12, (1, 0.5, 0.2), size=0.2)
+    curtain(-4.45, -3.3, 2.85, 3.7, seed=1)
+    curtain(3.3, 4.45, 2.85, 3.7, seed=2)
+    tv_camera(-3.1, 1.7, turn=math.pi - 0.5)
+    fresnel(3.2, 1.9, 2.3, (0.4, 5, 1.2), 300)
+    fresnel(-1.5, 3.3, 3.2, (0, 5.2, 1), 170, (0.75, 0.85, 1), stand=False)
+    fresnel(1.6, 3.3, 3.2, (0, 5, 1), 0, on=False, stand=False)
+    lamp((0.4, 1.2, 3.5), (0, 5.5, 1.2), 60, (0.6, 0.75, 0.9), size=1.5)
+    cables([[(3.2, 1.9, 0.02), (2.2, 1.3, 0.02), (0.9, 1.9, 0.02), (-0.4, 1.2, 0.02)], [(-3.1, 1.7, 0.02), (-2, 1.2, 0.02), (-0.5, 2.1, 0.02)]])
+    litter(8.5, 2.9, 40, 1)
+    camera((-0.6, 0.25, 3.25), (0, 5.2, 1.15), lens=25)
+    return {"odette": put("odette", (-1.1, 4.4, 0.32), 0.1), "wallace": put("wallace", (1.75, 4.5, 0.32), -0.15),
+            "barnaby": put("barnaby", (0.3, 5.1, 0.32), -0.02)}
+
+
+def cam_1B():
+    """Studio Floor: cameras, empty folding chairs and dead lights."""
+    room("1B", 9, 9, 3.8, wall_mat("studio", (0.1, 0.1, 0.1)), paint("studio_floor", (0.07, 0.065, 0.06)))
+    seat = paint("seat", (0.2, 0.06, 0.05))
+    rng = random.Random(4)
+    for r in range(3):
+        for c in range(4):
+            x, y, t = -3.6 + c * 0.75 + rng.uniform(-.1, .1), 5.2 + r * 1.0, rng.uniform(-.4, .4) + math.pi * 0.5
+            box((x, y, 0.46), (0.42, 0.42, 0.04), seat, rot=(0, 0, t))
+            box((x - 0.2, y, 0.78), (0.04, 0.42, 0.34), seat, rot=(0, 0.12, 0))
+            for a in (-1, 1):
+                for b in (-1, 1):
+                    rod((x + a * 0.18, y + b * 0.18, 0.45), (x + a * 0.22, y + b * 0.2, 0), 0.011, iron())
+    tv_camera(2.9, 5.6, turn=0.9)
+    tv_camera(-0.4, 7.7, turn=-0.4)
+    doorway(0.7, 9)
+    doorway(3.1, 9)
+    poster(-1.2, 8.95, 2.0)
+    curtain(-4.4, -2.1, 8.75, 3.6, (0.05, 0.06, 0.11), seed=5)
+    fresnel(3.7, 2.9, 2.2, (0.8, 5.5, 0.8), 260)
+    fresnel(-3.8, 3.4, 2.1, (0, 0, 0), 0, on=False)
+    strip_light(-1.5, 6.5, 3.7, energy=28)
+    lamp((-1.6, 1.6, 3.2), (0.8, 5.2, 1.3), 75, (0.62, 0.75, 0.72), size=0.8)
+    cables([[(2.9, 5.6, 0.02), (1.8, 4.2, 0.02), (0.2, 4.9, 0.02), (-1.2, 3.3, 0.02)], [(-0.4, 7.7, 0.02), (0.7, 6.2, 0.02), (0.1, 5, 0.02), (1.5, 3.2, 0.02)]])
+    litter(8.5, 8.5, 80, 2)
+    camera((-3.6, 0.3, 3.3), (0.6, 5.5, 0.9), lens=25)
+    return {"odette": put("odette", (0.8, 6.3, 0), -0.5), "wallace": put("wallace", (1.2, 4.9, 0), -0.6), "barnaby": put("barnaby", (0.5, 4.3, 0), -0.55)}
+
+
+def cam_2():
+    """Prop Store: shelves, crates and set pieces."""
+    room("2", 6, 6, 3, wall_mat("brick", (0.2, 0.12, 0.085)), paint("concrete", (0.13, 0.125, 0.115)))
+    rng = random.Random(6)
+    for y in (2.6, 4.4):
+        for z in (0.5, 1.15, 1.8, 2.4):
+            box((-2.6, y, z), (0.6, 1.7, 0.04), wood())
+            for k in range(5):
+                yy, s = y - 0.65 + k * 0.32, rng.uniform(.1, .24)
+                kind = rng.random()
+                col = rng.choice([("toy_red", (0.3, 0.05, 0.04)), ("toy_blue", (0.05, 0.1, 0.2)), ("toy_yel", (0.38, 0.27, 0.06)), ("toy_grn", (0.07, 0.15, 0.08))])
+                if kind < 0.4:
+                    ball((-2.5, yy, z + s * 0.55), s * 0.5, paint(*col))
+                elif kind < 0.8:
+                    box((-2.5, yy, z + s / 2), (s, s * 0.9, s), paint(*col), rot=(0, 0, rng.uniform(0, 1)))
+                else:
+                    rod((-2.5, yy, z + 0.02), (-2.5, yy, z + 0.3), 0.07, paint(*col), r2=0.02)
+        for yy in (y - 0.85, y + 0.85):
+            rod((-2.32, yy, 0), (-2.32, yy, 2.7), 0.02, iron())
+    for c in ((1.9, 5.2, 0, 0.85, 0.1), (2.4, 4.2, 0, 0.7, -0.2), (1.95, 5.2, 0.85, 0.6, 0.4), (0.95, 5.4, 0, 0.6, 0.0)):
+        crate(*c)
+    # A painted plywood cloud and a giant clock face leaning on the wall.
+    for dx, dz, r in ((0, 0.5, 0.42), (0.45, 0.45, 0.32), (-0.45, 0.42, 0.3)):
+        rod((-0.6 + dx, 5.8, dz), (-0.6 + dx, 5.84, dz), r, paint("cloud", (0.4, 0.39, 0.33)), verts=40)
+    rod((0.3, 5.86, 1.95), (0.3, 5.92, 1.95), 0.5, paper(), verts=48)
+    rod((0.3, 5.85, 1.95), (0.3, 5.85, 2.3), 0.015, iron())
+    rod((0.3, 5.85, 1.95), (0.52, 5.85, 1.85), 0.02, iron())
+    strip_light(0.4, 3.0, 2.92, energy=34, along_y=True)
+    lamp((2.7, 1.2, 2.6), (0.4, 4.6, 0.5), 26, (1, 0.7, 0.4), size=0.3)
+    litter(5.6, 5.6, 50, 3)
+    camera((2.6, 0.3, 2.7), (-0.4, 4.4, 0.85), lens=25)
+    # Pippin peeks out from behind the stacked crates.
+    return {"odette": put("odette", (-0.5, 4.3, 0), 0.5), "pippin": put("pippin", (1.1, 4.45, 0), 0.5)}
+
+
+def cam_3():
+    """Playroom Set: blocks, a toy chest and a ball pit gone stale."""
+    room("3", 6.5, 6, 3.1, paint("play_wall", (0.3, 0.25, 0.12)), paint("play_floor", (0.12, 0.17, 0.16)))
+    rng = random.Random(8)
+    colors = [("toy_red", (0.3, 0.05, 0.04)), ("toy_blue", (0.05, 0.1, 0.2)), ("toy_yel", (0.38, 0.27, 0.06)), ("toy_grn", (0.07, 0.15, 0.08))]
+    box((0, 5.96, 0.75), (6.5, 0.03, 1.3), paint("wainscot", (0.12, 0.19, 0.22)), bevel=0)
+    for k in range(13):
+        ball((-3 + k * 0.5, 5.95, 1.42), (0.1, 0.02, 0.1), paint(*colors[k % 4]))
+    # Toy chest.
+    box((-2, 5.2, 0.35), (1.3, 0.7, 0.7), paint("toy_blue", (0.05, 0.1, 0.2)), bevel=0.03)
+    box((-2, 5.5, 0.98), (1.32, 0.07, 0.72), paint("toy_blue", (0.05, 0.1, 0.2)), rot=(-0.25, 0, 0), bevel=0.03)
+    # Ball pit.
+    for s in (-1, 1):
+        box((1.9 + s * 1.05, 4.7, 0.25), (0.14, 1.9, 0.5), paint("toy_red", (0.3, 0.05, 0.04)), bevel=0.2)
+    for y in (3.75, 5.65):
+        box((1.9, y, 0.25), (2.2, 0.14, 0.5), paint("toy_red", (0.3, 0.05, 0.04)), bevel=0.2)
+    for _ in range(330):
+        ball((1.9 + rng.uniform(-.95, .95), 4.7 + rng.uniform(-.85, .85), rng.uniform(.12, .42)), 0.065, paint(*rng.choice(colors)))
+    for _ in range(26):
+        s = rng.choice((0.14, 0.18, 0.22))
+        box((rng.uniform(-2.9, 0.6), rng.uniform(1.8, 4.4), s / 2), (s, s, s), paint(*rng.choice(colors)), rot=(0, 0, rng.uniform(0, 1.5)), bevel=0.08)
+    for k in range(3):
+        box((-0.55 + k * 0.03, 5.3, 0.15 + k * 0.28), (0.28, 0.28, 0.28), paint(*colors[k]), rot=(0, 0, k * 0.5), bevel=0.08)
+    fresnel(-2.9, 2.3, 2.2, (-0.2, 4.4, 0.5), 190)
+    strip_light(1.2, 3.6, 3.02, energy=26)
+    litter(6, 5.5, 25, 5)
+    camera((2.8, 0.3, 2.75), (-0.2, 4.3, 0.6), lens=25)
+    return {"pippin": put("pippin", (-0.5, 3.9, 0), 0.6)}
+
+
+def hallway(cam_id, mirror, end_door=True, seed=0):
+    """Long staff corridor. mirror = -1 swaps left and right."""
+    w, d = 2.9, 10
+    room(cam_id, w, d, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
+    for s in (-1, 1):
+        box((s * (w / 2 - 0.012), d / 2, 0.55), (0.02, d, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
+        box((s * (w / 2 - 0.02), d / 2, 1.07), (0.03, d, 0.05), wood(), bevel=0)
+    if end_door:
+        doorway(0, d)
+    poster(-mirror * (w / 2 - 0.004), 3.5, 1.65, turn=-mirror * -math.pi / 2, w=0.85)
+    for k, y in enumerate((2.6, 7.6)):
+        x = mirror * (w / 2 - 0.03)
+        box((x, y, 1.02), (0.05, 0.95, 2.04), paint("hall_door", (0.17, 0.1, 0.06)))
+        ball((x - mirror * 0.05, y - 0.36, 1.0), 0.035, mat("brass", (0.5, 0.32, 0.09), rough=0.3, metal=1, grime=0.7))
+    rng = random.Random(seed)
+    for k in range(5):
+        x0 = rng.uniform(-1, 1)
+        y0 = 2 + k * 1.7
+        wire([(x0, y0, 2.68), (x0 + .1, y0 + .2, 2.2 + rng.uniform(-.2, .2)), (x0 + .3, y0 + .5, 2.68)], None, (0.02, 0.02, 0.022), 0.01)
+    litter(w, d, 45, seed)
+    camera((mirror * 1.05, 0.25, 2.42), (-mirror * 0.15, 5.5, 0.95), lens=24)
+
+
+def cam_4A():
+    """West Hall."""
+    hallway("4A", -1, seed=11)
+    strip_light(0, 4.6, 2.64, energy=24, along_y=True)
+    strip_light(0, 8.6, 2.64, energy=10, color=(1, 0.7, 0.4), along_y=True)
+    crate(0.95, 6.9, 0, 0.6, 0.2)
+    return {"odette": put("odette", (0.1, 5.0, 0), -0.15)}
+
+
+def cam_7A():
+    """East Hall."""
+    hallway("7A", 1, seed=17)
+    strip_light(0, 4.4, 2.64, energy=20, color=(1, 0.75, 0.45), along_y=True)
+    strip_light(0, 8.8, 2.64, energy=9, along_y=True)
+    rod((-1.05, 6.4, 0), (-1.05, 6.4, 0.5), 0.2, iron(), r2=0.24)
+    rod((-1.05, 6.4, 0.3), (-0.95, 6.75, 1.5), 0.015, wood())
+    return {"wallace": put("wallace", (0.1, 5.0, 0), 0.1), "barnaby": put("barnaby", (-0.05, 6.1, 0), 0.08)}
+
+
+def corner(cam_id, mirror, seed):
+    """Tight corner just outside the booth."""
+    room(cam_id, 3.2, 4.2, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
+    box((0, 4.18, 0.55), (3.2, 0.02, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
+    poster(-mirror * 0.8, 4.16, 1.75, w=0.75)
+    # Fuse cabinet, conduit and a mop sink.
+    box((mirror * 0.75, 4.08, 1.6), (0.55, 0.18, 0.75), iron())
+    for k in range(3):
+        rod((mirror * (0.6 + k * 0.14), 4.1, 1.95), (mirror * (0.6 + k * 0.14), 4.1, 2.7), 0.018, iron())
+    cables([[(mirror * 0.7, 4.0, 1.3), (mirror * 0.9, 3.9, 0.6), (mirror * 1.2, 3.3, 0.03), (mirror * 0.3, 2.5, 0.02)]])
+    lamp((-mirror * 0.9, 0.3, 2.3), (0, 3.2, 0.9), 7, (0.75, 0.8, 0.7), size=0.6)
+    litter(3, 4, 30, seed)
+    camera((mirror * 1.3, 0.2, 2.45), (-mirror * 0.15, 3.4, 1.1), lens=22)
+
+
+def cam_4B():
+    """West Corner."""
+    corner("4B", -1, 21)
+    lamp((0.3, 2.3, 2.6), (0, 3, 0), 22, (0.8, 0.95, 0.8), size=0.4)
+    return {"odette": put("odette", (0.1, 2.75, 0), -0.35)}
+
+
+def cam_7B():
+    """East Corner."""
+    corner("7B", 1, 23)
+    lamp((-0.3, 2.2, 2.6), (0, 3, 0), 20, (1, 0.75, 0.45), size=0.4)
+    return {"wallace": put("wallace", (-0.1, 3.0, 0), 0.35), "barnaby": put("barnaby", (0.0, 2.7, 0), 0.4)}
+
+
+def cam_5():
+    """Wardrobe: racks of hanging costumes and bare dress forms."""
+    room("5", 6, 6, 3, wall_mat("wardrobe", (0.17, 0.13, 0.13)), paint("boards", (0.14, 0.09, 0.055)))
+    rng = random.Random(31)
+    colors = ((0.2, 0.03, 0.03), (0.05, 0.07, 0.13), (0.26, 0.2, 0.08), (0.08, 0.12, 0.08), (0.24, 0.22, 0.17), (0.1, 0.05, 0.1))
+    for x0, y in ((-1.8, 5.4), (0.6, 5.4)):
+        rod((x0, y, 1.95), (x0 + 2.2, y, 1.95), 0.02, iron())
+        for x in (x0, x0 + 2.2):
+            rod((x, y, 0), (x, y, 1.95), 0.02, iron())
+        for k in range(11):
+            x = x0 + 0.12 + k * 0.19
+            ob = curtain(-0.28, 0.28, 0, 1.82, rng.choice(colors), seed=k + int(y), z0=rng.uniform(.4, .9))
+            ob.location = (x, y, 0)
+            ob.rotation_euler.z = math.pi / 2 + rng.uniform(-.25, .25)
+    cloth = hide("form_cloth", (0.3, 0.26, 0.19))
+    for x, y in ((-2.4, 3.7), (1.75, 4.2), (-0.6, 4.75)) if DRESS_FORMS else ():
+        ball((x, y, 1.28), (0.2, 0.14, 0.3), cloth)
+        ball((x, y, 0.98), (0.19, 0.15, 0.16), cloth)
+        rod((x, y, 1.52), (x, y, 1.64), 0.055, cloth)
+        rod((x, y, 0.03), (x, y, 0.95), 0.02, wood())
+        rod((x, y, 0), (x, y, 0.04), 0.2, wood())
+    # Cracked make-up mirror with one working bulb.
+    box((2.9, 3.2, 1.5), (0.05, 1.1, 0.9), mat("mirror", (0.25, 0.27, 0.26), rough=0.12, metal=1, grime=0.7, scale=3, bump_strength=0.02))
+    box((2.65, 3.2, 0.8), (0.5, 1.3, 0.05), wood())
+    for k in range(6):
+        ball((2.86, 2.6 + k * 0.24, 2.03), 0.045, mat("bulb_on" if k == 4 else "bulb_off", (1, 0.65, 0.3) if k == 4 else (0.2, 0.18, 0.14), emit=8 if k == 4 else 0, rough=0.2, bump_strength=0))
+    lamp((2.6, 3.5, 2.0), (0, 4.6, 0.9), 30, (1, 0.62, 0.3), size=0.15)
+    strip_light(-0.8, 3.2, 2.92, energy=22)
+    # One weak pool of light on the corner where the Understudy gets left.
+    lamp((-1.5, 4.3, 2.7), (-2.5, 5.4, 0.4), 16, (0.85, 0.85, 0.7), size=0.3)
+    litter(5.6, 5.6, 35, 7)
+    camera((2.2, 0.8, 2.55), (-0.65, 4.4, 0.95), lens=25)
+    return {"odette": put("odette", (0.3, 4.2, 0), 0.4), "pippin": put("pippin", (0.75, 4.6, 0), 0.45), "understudy": put("understudy", (-2.5, 5.45, 0), 0.75)}
+
+
+ROOMS = {"1A": cam_1A, "1B": cam_1B, "2": cam_2, "3": cam_3, "4A": cam_4A, "4B": cam_4B, "5": cam_5, "7A": cam_7A, "7B": cam_7B}
+
+
+def line_ups(cam_id, cast):
+    """Every set of characters the rules allow on this camera, in game order."""
+    names = [n for n in ("odette", "wallace", "barnaby", "pippin", "understudy") if n in cast]
+    if cam_id != "1A":
+        return [[]] + [[n] for n in names]
+    return [[n for i, n in enumerate(names) if bits >> i & 1] for bits in range(2 ** len(names))]
+
+
+# --- The control booth ------------------------------------------------------
+
+BOOTH_SIZE = (1920, 720)
+DOOR_X, DOOR_W, DOOR_H, WALL_Y = 2.62, 1.3, 2.35, 3.4
+
+
+def booth():
+    """The player's seat. Returns everything that changes between states."""
+    scene = fresh_scene("BOOTH")
+    scene.render.resolution_x, scene.render.resolution_y = BOOTH_SIZE
+    wall = wall_mat("booth", (0.19, 0.175, 0.12))
+    floor = paint("carpet", (0.07, 0.05, 0.04))
+    void = mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0)
+    inner, outer = DOOR_X - DOOR_W / 2, DOOR_X + DOOR_W / 2
+    box((0, 1.5, -0.05), (9, 10, 0.1), floor, bevel=0, name="floor")
+    box((0, 1.6, 2.85), (9, 3.8, 0.1), wall_mat("ceiling", (0.12, 0.115, 0.095)), bevel=0, name="ceiling")
+    for s in (-1, 1):
+        box((s * 4.05, 1.5, 1.4), (0.1, 4, 2.8), wall, bevel=0)
+        box((s * (outer + 4) / 2, WALL_Y, 1.4), (4 - outer, 0.14, 2.8), wall, bevel=0)
+        box((s * DOOR_X, WALL_Y, (DOOR_H + 2.8) / 2), (DOOR_W, 0.14, 2.8 - DOOR_H), wall, bevel=0)
+        for e in (inner, outer):
+            box((s * e, WALL_Y - 0.06, DOOR_H / 2), (0.1, 0.16, DOOR_H), iron())
+        box((s * DOOR_X, WALL_Y - 0.06, DOOR_H + 0.05), (DOOR_W + 0.1, 0.16, 0.12), iron())
+        # A short hall behind each doorway.
+        hall = wall_mat("hall", (0.2, 0.2, 0.145))
+        box((s * 3.75, 6.4, 1.4), (4.2, 0.1, 2.8), hall, bevel=0)
+        for e in (-2.1, 2.1):
+            box((s * 3.75 + e, 5, 1.4), (0.1, 3, 2.8), hall, bevel=0)
+        box((s * 3.75, 5, 2.85), (4.3, 3, 0.1), hall, bevel=0)
+    # Middle wall, with a long window onto the dark studio.
+    box((0, WALL_Y, 0.6), (inner * 2, 0.14, 1.2), wall, bevel=0)
+    box((0, WALL_Y, 2.55), (inner * 2, 0.14, 0.5), wall, bevel=0)
+    for s in (-1, 1):
+        box((s * (inner + 1.5) / 2, WALL_Y, 1.75), (inner - 1.5, 0.14, 1.1), wall, bevel=0)
+    box((0, WALL_Y + 0.1, 1.75), (3.1, 0.02, 1.2), mat("booth_glass", (0.006, 0.009, 0.011), rough=0.06, grime=0.4, scale=3, bump_strength=0.02), bevel=0)
+    for x in (-1.5, -0.5, 0.5, 1.5):
+        box((x, WALL_Y - 0.07, 1.75), (0.05, 0.06, 1.16), iron())
+    for z in (1.18, 2.32):
+        box((0, WALL_Y - 0.07, z), (3.05, 0.1, 0.06), iron())
+
+    # Desk with a mixing console, dead monitors and the night watchman's clutter.
+    box((0, 2.15, 0.74), (3.3, 0.95, 0.06), wood())
+    for x in (-1.5, 1.5):
+        box((x, 2.2, 0.36), (0.08, 0.8, 0.72), wood())
+    box((0, 2.52, 0.4), (3.0, 0.04, 0.66), wood())
+    panel = paint("console", (0.13, 0.125, 0.11))
+    box((0, 2.1, 0.83), (1.5, 0.62, 0.1), panel, rot=(0.16, 0, 0))
+    rng = random.Random(40)
+    for i in range(22):
+        x = -0.68 + i * 0.065
+        box((x, 1.95 + rng.uniform(0, .14), 0.872), (0.03, 0.02, 0.025), paint("fader", (0.4, 0.37, 0.28)), bevel=0.1)
+        for j in range(3):
+            y = 2.16 + j * 0.07
+            rod((x, y, 0.88 + j * 0.011), (x, y, 0.91 + j * 0.011), 0.014, rng.choice((iron(), paint("knob_r", (0.3, 0.04, 0.03)), paint("knob_k", (0.03, 0.03, 0.03)))))
+    for i, (x, size) in enumerate(((-1.15, 0.46), (1.1, 0.5), (0.0, 0.36))):
+        z = 0.77 + size * 0.42 + (0.18 if i == 2 else 0)
+        box((x, 2.42, z), (size, 0.36, size * 0.82), paint("crt_case", (0.2, 0.185, 0.14)), bevel=0.06)
+        box((x, 2.235, z), (size * 0.78, 0.02, size * 0.6), mat("crt_dead" if i else "crt_live", (0.1, 0.22, 0.13) if i == 0 else (0.008, 0.011, 0.01),
+                                                                 rough=0.08, emit=0.12 if i == 0 else 0, grime=0.5, scale=9, bump_strength=0), bevel=0.15)
+    lamp((-1.15, 2.15, 1.0), (-1.1, 0.5, 0.8), 2.5, (0.45, 1, 0.6), size=0.3)
+    rod((0.78, 1.85, 0.77), (0.78, 1.85, 0.87), 0.042, paint("mug", (0.35, 0.3, 0.2)))
+    ring((0.83, 1.85, 0.82), 0.028, 0.007, paint("mug", (0.35, 0.3, 0.2)), rot=(math.pi / 2, 0, 0))
+    for k in range(7):
+        box((-0.95 + rng.uniform(-.15, .15), 1.9 + rng.uniform(-.08, .08), 0.772 + k * 0.002), (0.21, 0.29, 0.002), paper(), rot=(0, 0, rng.uniform(-.6, .6)), bevel=0)
+    # Desk phone.
+    box((1.25, 1.88, 0.8), (0.2, 0.19, 0.06), paint("phone", (0.2, 0.04, 0.03)), bevel=0.15)
+    rod((1.14, 1.9, 0.87), (1.36, 1.9, 0.87), 0.022, paint("phone", (0.2, 0.04, 0.03)))
+    for x in (1.14, 1.36):
+        ball((x, 1.88, 0.86), 0.034, paint("phone", (0.2, 0.04, 0.03)))
+    # Reel-to-reel rack, hanging wires, poster.
+    box((-1.4, 3.1, 0.75), (0.4, 0.45, 1.5), iron())
+    for z in (0.95, 1.3):
+        ring((-1.4, 2.86, z), 0.11, 0.018, paint("reel", (0.3, 0.28, 0.22)), rot=(math.pi / 2, 0, 0))
+        rod((-1.4, 2.86, z), (-1.4, 2.84, z), 0.04, iron())
+    for k in range(6):
+        x = rng.uniform(-1.6, 1.6)
+        wire([(x, 3.2, 2.8), (x + .15, 3.1, 2.5 - rng.uniform(0, .18)), (x + .4, 3.2, 2.8)], None, (0.02, 0.02, 0.022), 0.009)
+    cables([[(-1.5, 1.6, 0.02), (-2.2, 2.1, 0.02), (-2.0, 3.0, 0.05)]])
+    litter(6, 3, 24, 41)
+
+    # A single tired ceiling lamp.
+    rod((0, 1.9, 2.8), (0, 1.9, 2.5), 0.008, iron())
+    rod((0, 1.9, 2.38), (0, 1.9, 2.5), 0.2, paint("shade", (0.1, 0.12, 0.09)), r2=0.05)
+    ball((0, 1.9, 2.37), 0.045, mat("booth_bulb", (1, 0.7, 0.35), emit=12, grime=0, bump_strength=0))
+    main = [lamp((0, 1.9, 2.3), (0, 2.2, 0), 26, (1, 0.72, 0.4), size=0.25), lamp((0, -0.6, 2.2), (0, 3.4, 1.2), 14, (0.65, 0.75, 0.65), size=2)]
+
+    for ob in main:
+        ob.visible_glossy = False
+
+    sides = {}
+    for key, s, who in (("L", -1, "odette"), ("R", 1, "wallace")):
+        x = s * DOOR_X
+        # Riveted door with a wired-glass window, so a lit visitor still shows.
+        door = []
+        steel = paint("blast_door", (0.15, 0.14, 0.1))
+        y = WALL_Y + 0.02
+        door.append(box((x, y, 0.65), (DOOR_W, 0.07, 1.3), steel))
+        door.append(box((x, y, 2.2), (DOOR_W, 0.07, 0.3), steel))
+        for e in (-1, 1):
+            door.append(box((x + e * 0.53, y, 1.68), (0.24, 0.07, 0.8), steel))
+            for k in range(8):
+                door.append(ball((x + e * 0.58, y - 0.04, 0.15 + k * 0.29), 0.016, iron()))
+        for k in range(4):
+            door.append(rod((x - 0.4 + k * 0.267, y, 1.3), (x - 0.4 + k * 0.267, y, 2.06), 0.005, iron()))
+        for k in range(8):
+            door.append(box((x - 0.56 + k * 0.16, y - 0.04, 0.18), (0.08, 0.01, 0.2), paint("hazard", (0.4, 0.28, 0.04)), rot=(0, 0.6, 0), bevel=0))
+        light = [lamp((x - s * 0.35, WALL_Y + 0.35, 2.5), (x * 1.25, WALL_Y + 1.1, 1.3), 60, (1, 0.85, 0.55), size=0.3)]
+        # Button panel beside the door, on the side nearer the desk.
+        px = s * (inner - 0.2)
+        box((px, WALL_Y - 0.1, 1.77), (0.26, 0.06, 0.56), iron(), name="panel")
+        on, off = {}, {}
+        for what, z, color in (("door", 1.9, (1, 0.12, 0.04)), ("light", 1.64, (1, 0.7, 0.25))):
+            on[what] = rod((px, WALL_Y - 0.13, z), (px, WALL_Y - 0.17, z), 0.075, mat("btn_on_" + what, color, emit=2.5, grime=0, bump_strength=0))
+            off[what] = rod((px, WALL_Y - 0.13, z), (px, WALL_Y - 0.18, z), 0.075, mat("btn_off_" + what, [c * 0.13 for c in color], rough=0.35))
+        vy = WALL_Y + (0.75 if who == "odette" else 1.0)
+        # Stand on the sight line through the doorway, turned to face the player.
+        visitor = put(who, (x * vy / WALL_Y, vy, 0), -s * math.atan(DOOR_X / WALL_Y))
+        crate(s * 1.9, 2.95, 0, 0.55)
+        under = put("understudy", (-1.87 if s < 0 else 2.02, 2.95, 0.55), -s * 0.56)
+        sides[key] = {"door": door, "light": light, "on": on, "off": off, "visitor": visitor, "under": under}
+    camera((0, 0, 1.45), (0, 10, 1.45), lens=18)
+    return scene, sides, main
+
+
+def booth_state(sides, main, key, door, light, visitor=False, under=False, dark=False):
+    s = sides[key]
+    for ob in s["door"]:
+        ob.hide_render = not door
+    for ob in s["light"]:
+        ob.hide_render = not light
+    for what, value in (("door", door), ("light", light)):
+        s["on"][what].hide_render = dark or not value
+        s["off"][what].hide_render = not dark and value
+    s["visitor"].hide_render = not visitor
+    s["under"].hide_render = not under
+    for ob in main:
+        ob.hide_render = dark

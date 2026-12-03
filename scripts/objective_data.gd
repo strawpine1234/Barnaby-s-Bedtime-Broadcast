@@ -1,0 +1,89 @@
+class_name ObjectiveData
+extends RefCounted
+## The building, the six after-hours jobs and the hidden memos.
+
+const START := "B"
+const LINKS := {
+	"1A": ["1B"], "1B": ["1A", "5", "6", "4A", "7A"], "5": ["1B"], "6": ["1B", "P"], "P": ["6"],
+	"4A": ["1B", "3", "2", "4B"], "3": ["4A"], "2": ["4A"], "4B": ["4A", "B"],
+	"B": ["4B", "7B"], "7B": ["B", "7A"], "7A": ["7B", "1B", "G"], "G": ["7A"],
+}
+const NAMES := {
+	"1A": "Bedroom Stage", "1B": "Studio Floor", "2": "Prop Store", "3": "Playroom Set",
+	"4A": "West Hall", "4B": "West Corner", "5": "Wardrobe", "6": "Supper Set",
+	"7A": "East Hall", "7B": "East Corner", "P": "Pantry", "G": "Generator Room", "B": "Control Booth",
+}
+const HIDES := {
+	"1A": "under the bed", "1B": "behind the curtain", "2": "behind the crates", "3": "in the ball pit",
+	"4A": "in the locker", "5": "among the costumes", "6": "under the prep table",
+	"7A": "in the locker", "G": "behind the generator", "B": "under the desk",
+}
+## How many costume forms belong in each room (objectives 4 and 6).
+const FORMS := {"1A": 1, "1B": 2, "2": 2, "3": 1, "4A": 1, "5": 2, "6": 1, "7A": 1, "P": 1, "G": 1}
+const ITEM_SLOTS := 3
+const KEYS := ["red", "blue", "yellow"]
+
+const JOBS := [
+	{"title": "Stock the Pantry", "hunters": ["wallace"], "kind": "crate", "count": 5, "from": ["2"],
+		"to": "P", "one_at_a_time": true, "verb": "Shelve the crate",
+		"brief": "Carry 5 crates from the Prop Store to the Pantry, one at a time.",
+		"tip": "Wallace follows noise. Hold Shift to walk quietly. If he finds you, hide or creep away: never run."},
+	{"title": "Restore the Generator", "hunters": ["odette"], "kind": "fuse", "count": 3, "to": "G",
+		"brief": "Find 3 fuses, then fit them in the order on the Supper Set wall chart.",
+		"tip": "Odette perches in dark rooms. Keep your flashlight on her for 2 seconds."},
+	{"title": "Tidy the Playroom", "hunters": ["pippin"], "kind": "toy", "count": 4, "to": "3",
+		"one_at_a_time": true, "verb": "Put the toy away",
+		"brief": "Return 4 lost toys to the toy chest on the Playroom Set.",
+		"tip": "Each toy starts Pippin counting to ten. Be hidden by then, never in the same place twice running."},
+	{"title": "Collect the Lost Tapes", "hunters": ["understudy"], "kind": "tape", "count": 6, "to": "B",
+		"verb": "Lock the tapes away",
+		"brief": "Find 6 lost tapes and bring them to the Control Booth.",
+		"tip": "Count the costume forms against the room's tag. One too many? Touch nothing and leave."},
+	{"title": "Silence the Bell", "hunters": ["barnaby", "wallace"], "kind": "clapper", "count": 1,
+		"from": ["1A"], "to": "B", "verb": "Lock the clapper in the drawer",
+		"brief": "Find a wrench, unbolt the bell's clapper on the Bedroom Stage, and bring it to the Control Booth.",
+		"tip": "Barnaby only moves unseen. Keep him in view and in the light, even as you leave. Wallace still follows noise."},
+	{"title": "End the Broadcast", "hunters": [], "kind": "page", "count": 3, "to": "G",
+		"brief": "Find 3 pages of the final script, then shut down the transmitter in the Generator Room.",
+		"tip": "They are all awake, two at a time. Everything you learned still works."},
+]
+## Who is awake in objective 6, in turn.
+const PAIRS := [["wallace", "odette"], ["pippin", "barnaby"], ["understudy", "wallace"],
+		["odette", "barnaby"], ["pippin", "understudy"]]
+const PAIR_SEC := 45.0
+
+const MEMOS := [
+	"To: all floor staff. The hosts stay switched on overnight from now on. Restarting them costs us a morning. Nobody is to be on the floor alone with them.",
+	"Maintenance log. The owl followed the light again. I reported it. I was told the hosts are 'only being friendly' and to stop writing things down.",
+	"Audience list, final taping. Five names are underlined in red pencil. Someone has written: say they went home early.",
+	"From the director. Tapes of the final taping are to be collected and wiped. If the police ask, we never record rehearsals.",
+	"Letter, never posted. They don't know they did anything wrong. They think it was bedtime. We knew, and we left them running.",
+	"Statement, signed by the station manager. 'I knew the hosts were unsafe. I kept the show on the air.' Dated the week the studio closed.",
+]
+
+
+static func job(number: int) -> Dictionary:
+	return JOBS[number - 1]
+
+
+## Next room on the shortest way from one room to another.
+static func step_toward(from: String, to: String) -> String:
+	if from == to:
+		return from
+	var back := {to: to}
+	var queue := [to]
+	while not queue.is_empty():
+		var room: String = queue.pop_front()
+		for next: String in LINKS[room]:
+			if not back.has(next):
+				back[next] = room
+				queue.append(next)
+	return back[from]
+
+
+static func distance(from: String, to: String) -> int:
+	var steps := 0
+	while from != to:
+		from = step_toward(from, to)
+		steps += 1
+	return steps
