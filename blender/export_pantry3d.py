@@ -50,35 +50,46 @@ ONLY = globals().get("ONLY") or ([s for s in os.environ.get("EXPORT_ONLY", "").s
 # the room beyond. "make" builds a new frame there; otherwise the room already has
 # one. A door with no "to" never opens. Which doors are locked is up to each job.
 FRONT = (0, 1)
+# One floor plan: every room the same way round, wall to wall, each doorway cut through
+# both walls so the player walks from room to room. at/normal: in the room's own metres,
+# normal pointing into the room. LAYOUT: where each room's own origin sits on the plan.
 DOORS = {
-    "1A": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "1B": [dict(to="4A", at=(-3.0, 0.0), normal=FRONT, make=True),
-           dict(to="6", at=(3.1, 9.0), normal=(0, -1)),
-           dict(to="1A", at=(0.7, 9.0), normal=(0, -1)),
-           dict(to="7A", at=(3.0, 0.0), normal=FRONT, make=True),
-           dict(to="5", at=(-4.5, 2.0), normal=(1, 0), make=True)],
-    "2": [dict(to="4A", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "3": [dict(to="4A", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "4A": [dict(to="2", at=(-1.45, 2.6), normal=(1, 0)),
-           dict(to="3", at=(-1.45, 7.6), normal=(1, 0)),
-           dict(to="1B", at=(0.0, 10.0), normal=(0, -1)),
-           dict(to="4B", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "4B": [dict(to="4A", at=(0.5, 0.0), normal=FRONT, make=True),
-           dict(to="B", at=(1.6, 2.2), normal=(-1, 0), make=True)],
-    "5": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "6": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True),
-          dict(to="P", at=(2.75, 6.2), normal=(0, -1))],
-    "P": [dict(to="6", at=(0.0, 0.0), normal=FRONT, make=True)],
-    "7A": [dict(to="7B", at=(0.0, 0.0), normal=FRONT, make=True),
-           dict(to="1B", at=(0.0, 10.0), normal=(0, -1)),
-           dict(to="G", at=(1.45, 7.6), normal=(-1, 0)),
-           dict(to="", at=(1.45, 2.6), normal=(-1, 0))],
-    "7B": [dict(to="7A", at=(-0.5, 0.0), normal=FRONT, make=True),
-           dict(to="B", at=(-1.6, 2.2), normal=(1, 0), make=True)],
-    "G": [dict(to="7A", at=(0.0, 0.0), normal=FRONT, make=True)],
     "B": [dict(to="4B", at=(-2.2, 1.0), normal=(1, 0)),
           dict(to="7B", at=(2.2, 1.0), normal=(-1, 0))],
+    "4B": [dict(to="B", at=(1.6, 1.8), normal=(-1, 0)),
+           dict(to="4A", at=(0.8, 4.2), normal=(0, -1))],
+    "7B": [dict(to="B", at=(-1.6, 1.8), normal=(1, 0)),
+           dict(to="7A", at=(-0.8, 4.2), normal=(0, -1))],
+    "4A": [dict(to="4B", at=(0.0, 0.0), normal=FRONT),
+           dict(to="2", at=(-1.45, 2.0), normal=(1, 0)),
+           dict(to="3", at=(-1.45, 9.0), normal=(1, 0)),
+           dict(to="1B", at=(0.0, 12.4), normal=(0, -1))],
+    "7A": [dict(to="7B", at=(0.0, 0.0), normal=FRONT),
+           dict(to="G", at=(1.45, 8.2), normal=(-1, 0)),
+           dict(to="", at=(1.45, 2.6), normal=(-1, 0)),
+           dict(to="1B", at=(0.0, 12.4), normal=(0, -1))],
+    "2": [dict(to="4A", at=(3.0, 2.0), normal=(-1, 0))],
+    "3": [dict(to="4A", at=(3.25, 2.8), normal=(-1, 0))],
+    "G": [dict(to="7A", at=(-3.0, 2.0), normal=(1, 0))],
+    "1B": [dict(to="4A", at=(-3.2, 0.0), normal=FRONT),
+           dict(to="7A", at=(3.2, 0.0), normal=FRONT),
+           dict(to="5", at=(-4.5, 1.8), normal=(1, 0)),
+           dict(to="6", at=(4.5, 4.2), normal=(-1, 0)),
+           dict(to="1A", at=(-1.4, 9.0), normal=(0, -1))],
+    "5": [dict(to="1B", at=(3.0, 1.4), normal=(-1, 0))],
+    "6": [dict(to="1B", at=(-3.2, 1.4), normal=(1, 0)),
+          dict(to="P", at=(-2.2, 6.2), normal=(0, -1))],
+    "P": [dict(to="6", at=(0.0, 0.0), normal=FRONT)],
+    "1A": [dict(to="1B", at=(0.0, 0.0), normal=FRONT)],
 }
+HALL_LEN = 12.4
+LAYOUT = {"B": (0, 0), "4B": (-4.0, -0.8), "7B": (4.0, -0.8), "4A": (-3.2, 3.6), "7A": (3.2, 3.6),
+          "2": (-7.85, 3.6), "3": (-8.1, 9.8), "G": (7.85, 9.8), "1B": (0, 16.2), "5": (-7.7, 16.6),
+          "6": (7.9, 19.0), "P": (5.7, 25.4), "1A": (-1.4, 25.4)}
+DOOR_W, DOOR_H = 1.05, 2.15
+SILL = {("4B", "B"): 0.13, ("7B", "B"): 0.13} # Out to the booth's thicker wall; elsewhere to the middle of the gap.
+bbb_rooms.HALL_LEN = HALL_LEN
+bbb_rooms.HALL_DOORS = False
 # The booth is not a plain box: its walls are its own (bbb_rooms.booth).
 BOOTH_BOUNDS = (-2.2, 2.2, -1.2, 3.4)
 BOOTH_HEIGHT = 2.8
@@ -113,9 +124,8 @@ def log(text):
         f.write(f"{time.strftime('%H:%M:%S')} {text}\n")
 
 
-def make_door(at, normal, w=1.05, z=2.15):
-    """A doorway on a wall, opening into black, seen from inside the room."""
-    void = mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0)
+def _door_frame(at, normal):
+    """Along-wall, into-room and up axes of a doorway, and a point on it."""
     nx, ny = normal
     tx, ty = ny, -nx  # Along the wall.
 
@@ -124,11 +134,92 @@ def make_door(at, normal, w=1.05, z=2.15):
 
     def s(a, b, c):
         return (abs(tx) * a + abs(nx) * b, abs(ty) * a + abs(ny) * b, c)
+    return p, s
 
-    box(p(0, 0.11, z / 2), s(w, 0.03, z), void, name="opening", bevel=0)
+
+def make_door(at, normal, w=DOOR_W, z=DOOR_H, open_to=None, sill=0.1):
+    """A doorway on a wall. Open ones are cut through it, with a sill out to the next room's;
+    the locked staff door stays a dark panel."""
+    p, s = _door_frame(at, normal)
+    if open_to is None:
+        box(p(0, 0.11, z / 2), s(w, 0.03, z), mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0), name="opening", bevel=0)
+    else:
+        box(p(0, -sill / 2, -0.05), s(w + 0.2, sill, 0.1), open_to, name="floor_sill", bevel=0)
     for k in (-1, 1):
         box(p(k * (w / 2 + 0.05), 0.14, z / 2), s(0.1, 0.12, z + 0.1), wood(), name="jamb")
     box(p(0, 0.14, z + 0.05), s(w + 0.2, 0.12, 0.1), wood(), name="lintel")
+
+
+def _bounds_of(ob):
+    pts = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+    return (Vector([min(q[i] for q in pts) for i in range(3)]), Vector([max(q[i] for q in pts) for i in range(3)]))
+
+
+def _overlaps(lo, hi, vlo, vhi):
+    return all(lo[i] < vhi[i] and hi[i] > vlo[i] for i in range(3))
+
+
+def _door_volume(door, inward, outward, half, top):
+    p, _ = _door_frame(door["at"], door["normal"])
+    pts = [p(u, v, h) for u in (-half, half) for v in (-outward, inward) for h in (0.0, top)]
+    return (Vector([min(q[i] for q in pts) for i in range(3)]), Vector([max(q[i] for q in pts) for i in range(3)]))
+
+
+def open_doorways(scene, name):
+    """Cut each open doorway through the walls (and the skirting and panelling on them),
+    and take away anything small standing in the way."""
+    bpy.context.view_layer.update() # Walls just added have no place in the world until this.
+    for ob in list(scene.objects):
+        if ob.name.startswith(("opening", "jamb", "lintel")):
+            bpy.data.objects.remove(ob, do_unlink=True) # The old painted doorways.
+    for door in DOORS[name]:
+        if not door["to"]:
+            continue
+        clear = _door_volume(door, 1.0, 0.0, 0.72, 2.25)
+        cut = _door_volume(door, 0.09, 0.4, DOOR_W / 2, DOOR_H)
+        cutter = None
+        for ob in list(scene.objects):
+            if ob.type not in ("MESH", "CURVE") or ob.name.startswith(("floor", "ceiling", "door_cut")):
+                continue
+            lo, hi = _bounds_of(ob)
+            if not _overlaps(lo, hi, *clear) and not _overlaps(lo, hi, *cut):
+                continue
+            if max(hi - lo) < 1.6 or ob.type != "MESH":
+                bpy.data.objects.remove(ob, do_unlink=True)
+                continue
+            if not _overlaps(lo, hi, *cut):
+                log(f"  {name}: {ob.name} stands near the doorway to {door['to']}")
+                continue
+            if cutter is None:
+                c_lo, c_hi = cut
+                cutter = box(tuple((c_lo + c_hi) / 2), tuple(c_hi - c_lo), None, name="door_cut", bevel=0)
+                cutter.hide_render = True
+                cutter.display_type = "WIRE"
+            log(f"  {name}: doorway to {door['to']} cut through {ob.name}")
+            mod = ob.modifiers.new("door_" + door["to"], "BOOLEAN")
+            mod.operation = "DIFFERENCE"
+            mod.solver = "EXACT"
+            mod.object = cutter
+
+
+def booth_alone(scene):
+    """The booth's own floor, ceiling and back wall reach out under the corner rooms it was
+    drawn with; those rooms are real now, so the booth stops at its own walls."""
+    x0, x1, y0, y1 = BOOTH_BOUNDS
+    for ob in list(scene.objects):
+        if ob.type != "MESH":
+            continue
+        lo, hi = _bounds_of(ob)
+        mid = (lo + hi) / 2
+        if abs(mid.x) > x1 + 0.15:
+            bpy.data.objects.remove(ob, do_unlink=True) # The corner rooms seen through the doors.
+            continue
+        if lo.x < x0 - 0.12 or hi.x > x1 + 0.12 or lo.y < y0 - 0.12 or hi.y > y1 + 0.12:
+            nlo = Vector((max(lo.x, x0 - 0.07), max(lo.y, y0 - 0.07), lo.z))
+            nhi = Vector((min(hi.x, x1 + 0.07), min(hi.y, y1 + 0.07), hi.z))
+            ob.scale = (ob.scale.x * (nhi.x - nlo.x) / (hi.x - lo.x), ob.scale.y * (nhi.y - nlo.y) / (hi.y - lo.y), ob.scale.z)
+            ob.location.x += (nlo.x + nhi.x) / 2 - mid.x
+            ob.location.y += (nlo.y + nhi.y) / 2 - mid.y
 
 
 def build_room(name):
@@ -139,6 +230,7 @@ def build_room(name):
         if ob.type in ("CAMERA", "LIGHT") or ob.instance_type == "COLLECTION" or ob.hide_render:
             bpy.data.objects.remove(ob, do_unlink=True)
     if name == "B":
+        booth_alone(scene)
         x0, x1, y0, y1 = BOOTH_BOUNDS
         return scene, (x1 - x0, y1 - y0, BOOTH_HEIGHT), BOOTH_BOUNDS
     # Other scenes in the file have their own "floor", so names may carry a number.
@@ -148,9 +240,10 @@ def build_room(name):
     h = back.dimensions.z
     wall = back.active_material
     box((0, -0.05, h / 2), (w + 0.2, 0.1, h), wall, name="front", bevel=0)
+    open_doorways(scene, name)
     for door in DOORS[name]:
-        if door.get("make"):
-            make_door(door["at"], door["normal"])
+        make_door(door["at"], door["normal"], open_to=floor.active_material if door["to"] else None,
+                  sill=SILL.get((name, door["to"]), 0.1))
     return scene, (w, d, h), (-w / 2, w / 2, 0.0, d)
 
 
@@ -291,6 +384,9 @@ def bake(ob, size, png):
     image = bpy.data.images.new(os.path.basename(png), size, size, alpha=False)
     copies = []
     for slot in ob.material_slots:
+        if slot.material is None: # The sides of a cut doorway: wall.
+            slot.material = next((o.material for o in ob.material_slots if o.material and "wall" in o.material.name),
+                                 next(o.material for o in ob.material_slots if o.material))
         m = slot.material.copy()
         copies.append(m)
         slot.material = m
@@ -358,8 +454,9 @@ def export_now(ob, glb):
         BASE.collection.objects.link(o)
     layer = BASE.view_layers[0]
     hidden = []
-    for other in layer.objects:
-        if other not in obs and not other.hide_get(view_layer=layer):
+    layer.update()
+    for other in list(layer.objects):
+        if other not in obs and other.name in BASE.objects and not other.hide_get(view_layer=layer):
             other.hide_set(True, view_layer=layer)
             hidden.append(other)
     bpy.ops.object.select_all(action="DESELECT")
@@ -373,12 +470,44 @@ def export_now(ob, glb):
         other.hide_set(False, view_layer=layer)
     for o in linked:
         BASE.collection.objects.unlink(o)
+    layer.update() # Else the next export still lists what was just taken out.
 
 
 def room(name):
     # The booth builds its own scene, BOOTH; working from another scene while it does crashes Blender.
     with in_scene(scene_named("BOOTH" if name == "B" else "ROOM_" + name)):
         _room(name)
+
+
+def _box_minus(lo, hi, vlo, vhi):
+    """A box with another taken out of it, as up to six boxes."""
+    if not _overlaps(lo, hi, vlo, vhi):
+        return [(lo, hi)]
+    out = []
+    lo, hi = lo.copy(), hi.copy()
+    for i in range(3):
+        if lo[i] < vlo[i]:
+            a, b = lo.copy(), hi.copy()
+            b[i] = vlo[i]
+            out.append((a, b))
+            lo[i] = vlo[i]
+        if hi[i] > vhi[i]:
+            a, b = lo.copy(), hi.copy()
+            a[i] = vhi[i]
+            out.append((a, b))
+            hi[i] = vhi[i]
+    return [(a, b) for a, b in out if min(b - a) > 0.01]
+
+
+def _minus_doors(name, lo, hi):
+    pieces = [(lo, hi)]
+    if name == "B":
+        return pieces
+    for door in DOORS[name]:
+        if door["to"]:
+            vol = _door_volume(door, 0.09, 0.4, DOOR_W / 2, DOOR_H)
+            pieces = [q for a, b in pieces for q in _box_minus(a, b, *vol)]
+    return pieces
 
 
 def _room(name):
@@ -391,8 +520,10 @@ def _room(name):
             lo, hi = got
             if name == "B" and not (bounds[0] - 0.2 < (lo.x + hi.x) / 2 < bounds[1] + 0.2):
                 continue # The corner rooms seen through the booth doors are only scenery.
-            boxes.append([[round(v, 3) for v in (lo + hi) / 2], [round(v, 3) for v in hi - lo]])
+            for lo, hi in _minus_doors(name, lo, hi):
+                boxes.append([[round(v, 3) for v in (lo + hi) / 2], [round(v, 3) for v in hi - lo]])
     data = {"size": [round(w, 3), round(d, 3), round(h, 3)], "bounds": [round(v, 3) for v in bounds], "boxes": boxes,
+            "origin": list(LAYOUT[name]),
             "spots": free_spots(scene, bounds),
             "doors": [{"to": door["to"], "at": list(door["at"]), "normal": list(door["normal"]),
                        "locked": door["to"] == "", "label": bbb_roam_name(door["to"]) if door["to"] else "Staff door"}
@@ -523,7 +654,7 @@ os.makedirs(OUT, exist_ok=True)
 os.makedirs(BAKED, exist_ok=True)
 open(LOG, "w").close()
 with bbb_lib.cycles_gpu():
-    for name in DOORS:
+    for name in sorted(DOORS, key=lambda n: n == "B"): # The booth last: exporting it first upsets the others.
         if wanted(name):
             room(name)
     for who in HUNTERS:

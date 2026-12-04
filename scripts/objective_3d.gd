@@ -19,7 +19,6 @@ const VIEW := Vector2(1280, 720)
 const DIR := "res://assets/pantry3d/"
 const ALL_ROOMS := ["B", "4B", "4A", "2", "3", "1B", "1A", "5", "6", "P", "7A", "7B", "G"]
 const PANTRY_ROOMS := ["4A", "2", "1B", "6", "P"]
-const SPACING := 80.0 ## Metres between rooms in the world; each is seen on its own.
 const EYE := 1.55
 const CROUCH := 0.72 ## Eye height while hiding.
 const HEAD := 1.6 ## Top of the player's body; anything wholly above it cannot stop a walker.
@@ -170,6 +169,7 @@ var _pilots: Array[MeshInstance3D] = []
 var _hum: AudioStreamPlayer3D
 var _form_spare := {} ## Room -> where the Understudy stands among that room's forms.
 var _requested := {}
+var _ai_moving := false ## While the hunters' own rules move them: a move in sight blinks the flashlight.
 
 
 func _ready() -> void:
@@ -180,9 +180,16 @@ func _ready() -> void:
 	job = ObjectiveData.job(number)
 	add_child(_world)
 	_build_environment()
-	var list := room_list()
-	for i in list.size():
-		_build_room(list[i], Vector3(i * SPACING, 0, 0))
+	# The whole studio, every room in its place on one floor plan, walked through seamlessly.
+	for id: String in ALL_ROOMS:
+		for path: String in [DIR + "room_%s.glb" % id, DIR + "room_%s.jpg" % id]:
+			if not ResourceLoader.has_cached(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_requested[path] = true
+	for id: String in ALL_ROOMS:
+		_build_room(id)
+	for id: String in ALL_ROOMS:
+		_ensure_model(id)
+	_build_locked_doors()
 	_build_player()
 	for who: String in cast():
 		_build_hunter(who)
@@ -259,11 +266,11 @@ func _build_environment() -> void:
 	_world.add_child(holder)
 
 
-func _build_room(id: String, origin: Vector3) -> void:
+func _build_room(id: String) -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "room_%s.json" % id))
 	var node := Node3D.new()
 	node.name = "room_" + id
-	node.position = origin
+	node.position = b2g(data["origin"][0], data["origin"][1])
 	_world.add_child(node)
 	var walls := StaticBody3D.new()
 	node.add_child(walls)
@@ -293,7 +300,41 @@ func _build_room(id: String, origin: Vector3) -> void:
 	lamp.visible = false
 	node.add_child(lamp)
 	rooms[id] = {"node": node, "data": data, "doors": doors, "spots": spots, "lamp": lamp}
-	node.visible = false
+
+
+## Doorways out of this job's part of the studio are shut: a door in the opening.
+func _build_locked_doors() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.17, 0.1, 0.06)
+	wood.roughness = 0.8
+	for id: String in room_list():
+		for door: Dictionary in rooms[id]["doors"]:
+			if not door["locked"] or door["to"] == "":
+				continue # The staff door was never opened up.
+			var slab := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			var size := Vector3(1.15, 2.2, 0.06)
+			shape.shape = BoxShape3D.new()
+			(shape.shape as BoxShape3D).size = size
+			slab.add_child(shape)
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = BoxMesh.new()
+			(mesh.mesh as BoxMesh).size = size
+			mesh.material_override = wood
+			slab.add_child(mesh)
+			slab.position = door["at"] - door["normal"] * 0.05 + Vector3(0, 1.1, 0)
+			slab.rotation.y = atan2(door["normal"].x, door["normal"].z)
+			_room_node(id).add_child(slab)
+
+
+## Which room a point of the world is in ("" in a doorway between two).
+func room_at(world: Vector3) -> String:
+	for id: String in rooms:
+		var b: Array = rooms[id]["data"]["bounds"]
+		var p := world - _room_node(id).global_position
+		if p.x >= b[0] and p.x <= b[1] and -p.z >= b[2] and -p.z <= b[3]:
+			return id
+	return ""
 
 
 ## The room's own model, loaded the first time it is needed.
@@ -302,17 +343,6 @@ func _ensure_model(id: String) -> void:
 		var model := _model("room_" + id)
 		rooms[id]["model"] = model
 		rooms[id]["node"].add_child(model)
-
-
-## Start loading the rooms next door, so walking in does not wait for the disk.
-func _preload_near(id: String) -> void:
-	for next: String in _neighbours(id):
-		if rooms[next].has("model"):
-			continue
-		for path: String in [DIR + "room_%s.glb" % next, DIR + "room_%s.jpg" % next]:
-			if not _requested.has(path) and not ResourceLoader.has_cached(path):
-				if ResourceLoader.load_threaded_request(path) == OK:
-					_requested[path] = true
 
 
 func _resource(path: String) -> Resource:
@@ -586,16 +616,19 @@ func _room_node(id: String) -> Node3D:
 
 
 func _show_room(id: String) -> void:
-	if room != "":
-		_room_node(room).visible = false
+	if room_at(_body.global_position) != id:
+		# Not standing there yet: in the middle of it, so the room follows where you are.
+		var b: Array = rooms[id]["data"]["bounds"]
+		var middle := b2g((b[0] + b[1]) / 2.0, (b[2] + b[3]) / 2.0)
+		var best := middle
+		for spot: Vector3 in rooms[id]["spots"]:
+			if _flat(spot - middle) < _flat(best - middle) or best == middle:
+				best = spot
+		_body.global_position = _room_node(id).global_position + best
 	room = id
 	sim.room = id
-	_ensure_model(id)
-	_room_node(id).visible = true
-	_preload_near(id)
 	for who: String in hunters:
 		hunters[who]["here"] = 0.0
-		(hunters[who]["node"] as Node3D).visible = hunters[who]["room"] == id
 	_exposed = 0.0
 
 
@@ -657,27 +690,55 @@ func door_here() -> Dictionary:
 	return {}
 
 
+## Straight through a doorway into the next room, as if walked.
 func go_through(door: Dictionary) -> void:
-	if door.is_empty() or _cut > 0.0 or hiding:
+	if door.is_empty() or hiding:
 		return
 	if door["locked"]:
-		say("Not until the job is done." if number == 1 and door["to"] in ["4B", "B"] else "Locked.")
+		_locked(door)
 		return
 	var from := room
-	# Barnaby follows you out of a room unless your light is on him as you go.
-	var follows: bool = "barnaby" in awake and hunters["barnaby"]["room"] == room and not is_lit("barnaby") \
-			and door["to"] != "B"
-	_cut = CUT_SEC
-	noise = minf(noise + 0.08, 1.0)
-	Sfx.play("door_open", 0.0, -9.0)
-	_enter(door["to"], _door_to(door["to"], from))
-	if follows and _occupant(room, "barnaby") == "":
+	var follows := _will_follow()
+	var node := _room_node(door["to"])
+	var inside: Dictionary = _door_to(door["to"], from)
+	_body.global_position = node.global_position + inside["at"] + inside["normal"] * 1.05
+	_body.velocity = Vector3.ZERO
+	_body.rotation.y = atan2(-inside["normal"].x, -inside["normal"].z)
+	_show_room(door["to"])
+	_crossed(from, follows)
+
+
+func _locked(door: Dictionary) -> void:
+	say("Not until the job is done." if number == 1 and door["to"] in ["4B", "B", "3", "5", "7A", "1A"] else "Locked.")
+
+
+## Barnaby follows you out of a room unless your light is on him as you go.
+func _will_follow() -> bool:
+	return "barnaby" in awake and hunters["barnaby"]["room"] == room and not is_lit("barnaby")
+
+
+## Into another room, on foot: whoever was following comes too, out of sight behind you.
+func _crossed(from: String, follows: bool) -> void:
+	_settle = SETTLE_SEC
+	if sim.shutting_down and room != "G":
+		_stop_shutdown()
+	if follows and room != "B" and _occupant(room, "barnaby") == "":
 		var me := _local_player()
 		var behind := me + _body.global_transform.basis.z * 1.8
 		var origin := _room_node(room).global_position + Vector3(0, 1.3, 0)
 		_place("barnaby", room, behind if _clear_line(origin + me, origin + behind) else _entry_spot(), me)
 		hunters["barnaby"]["next"] = BARNABY_MOVE_SEC
 		say("[a bell, right behind you]")
+
+
+## Whenever the player walks from one room into the next.
+func _track_room() -> void:
+	var now := room_at(_body.global_position)
+	if now != "" and now != room:
+		var from := room
+		var follows := _will_follow()
+		_show_room(now)
+		_crossed(from, follows)
 
 
 func _local_player() -> Vector3:
@@ -741,9 +802,13 @@ func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> voi
 	h["flinch"] = 0.0
 	h["hold"] = rng.randf_range(RETREAT_MIN, RETREAT_MAX)
 	var node: Node3D = h["node"]
+	# Through a doorway you can see into the next room: nobody is ever seen to move.
+	var seen_going: bool = _ai_moving and node.visible and in_view(who)
 	(h["pivot"] as Node3D).rotation = Vector3.ZERO
 	if id == "":
 		node.visible = false
+		if seen_going:
+			_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
 		return
 	var choices: Array = POSES[who].filter(func(p: String) -> bool: return p != "count")
 	_pose(who, choices[rng.randi_range(0, choices.size() - 1)], true)
@@ -753,7 +818,9 @@ func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> voi
 	# Sometimes they face somewhere they have no reason to.
 	var turn := atan2(d.x, d.z) + (PI if rng.randf() < 0.15 and who != "understudy" else rng.randf_range(-0.3, 0.3))
 	node.rotation.y = turn
-	node.visible = id == room
+	node.visible = true
+	if seen_going or (_ai_moving and in_view(who)):
+		_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
 
 
 ## Sets the pose a hunter eases into. snap puts it there at once: only ever unseen.
@@ -788,7 +855,7 @@ func _chest(who := "wallace") -> Vector3:
 
 ## Can the player's camera see this hunter at all, lit or not?
 func in_view(who: String) -> bool:
-	if hunters[who]["room"] != room or not _camera.is_position_in_frustum(_chest(who)):
+	if hunters[who]["room"] == "" or not _camera.is_position_in_frustum(_chest(who)):
 		return false
 	return _clear_line(_camera.global_position, _chest(who))
 
@@ -1429,6 +1496,8 @@ func use() -> void:
 	if thing == null:
 		if can_hide():
 			toggle_hide()
+		elif not door_here().is_empty() and door_here()["locked"]:
+			_locked(door_here())
 		return
 	if thing.has_meta("crate"):
 		pick_up(int(thing.get_meta("crate")))
@@ -1765,21 +1834,15 @@ func tick(delta: float, move := Vector2.ZERO, creeping := false) -> void:
 	else:
 		_walk(delta, move, creeping)
 	noise = maxf(noise - 0.08 * delta, 0.0)
+	_track_room()
+	_ai_moving = true
 	_tick_hunters(delta)
+	if not over and number == 6:
+		_tick_pairs(delta)
+	_ai_moving = false
 	if over:
 		return
 	_tick_shutdown(delta)
-	if number == 6:
-		_tick_pairs(delta)
-	var door := door_here()
-	if not hiding and not door.is_empty() and move.y > 0.5 and _into(door):
-		go_through(door)
-
-
-## Is the player pushing into the doorway rather than along it?
-func _into(door: Dictionary) -> bool:
-	var ahead := -_body.global_transform.basis.z
-	return ahead.dot(-door["normal"]) > 0.45
 
 
 ## Eye height, with a gentle bob while walking; it eases to `target` (lower when hiding).
@@ -1929,8 +1992,8 @@ func _prompt_now() -> String:
 	if number == 1 and carrying >= 0 and room == "P":
 		return "E   Shelve the crate"
 	var door := door_here()
-	if not door.is_empty():
-		return door["label"] + ("   (locked)" if door["locked"] else "   >")
+	if not door.is_empty() and door["locked"]:
+		return door["label"] + "   (locked)"
 	var thing := looking_at()
 	if thing != null:
 		if thing.has_meta("crate"):

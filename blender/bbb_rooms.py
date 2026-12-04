@@ -353,9 +353,14 @@ def cam_3():
     return {"pippin": put("pippin", (-0.5, 3.9, 0), 0.6)}
 
 
+# The 3D jobs stretch the halls so the rooms off them fit side by side, and open their side doors.
+HALL_LEN = 10
+HALL_DOORS = True
+
+
 def hallway(cam_id, mirror, end_door=True, seed=0):
     """Long staff corridor. mirror = -1 swaps left and right."""
-    w, d = 2.9, 10
+    w, d = 2.9, HALL_LEN
     room(cam_id, w, d, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
     for s in (-1, 1):
         box((s * (w / 2 - 0.012), d / 2, 0.55), (0.02, d, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
@@ -363,7 +368,7 @@ def hallway(cam_id, mirror, end_door=True, seed=0):
     if end_door:
         doorway(0, d)
     poster(-mirror * (w / 2 - 0.004), 3.5, 1.65, turn=-mirror * -math.pi / 2, w=0.85)
-    for k, y in enumerate((2.6, 7.6)):
+    for k, y in enumerate((2.6, 7.6) if HALL_DOORS else ()):
         x = mirror * (w / 2 - 0.03)
         box((x, y, 1.02), (0.05, 0.95, 2.04), paint("hall_door", (0.17, 0.1, 0.06)))
         ball((x - mirror * 0.05, y - 0.36, 1.0), 0.035, mat("brass", (0.5, 0.32, 0.09), rough=0.3, metal=1, grime=0.7))

@@ -129,6 +129,23 @@ func _run() -> void:
 			if view.room == id and Objective3D._flat(view._local_player() - there) < 0.8:
 				wedged.append("%s>%s" % [id, door["to"]])
 	results["no doorway wedges you: %s" % [wedged]] = wedged.is_empty()
+	# One floor plan: every room loaded, and every doorway walked straight through.
+	results["the whole studio is loaded at once"] = view.rooms.values().all(func(r: Dictionary) -> bool: return r.has("model"))
+	var shut := []
+	for id: String in view.rooms:
+		for door: Dictionary in view.rooms[id]["doors"]:
+			if door["to"] == "":
+				continue
+			view._enter(id, door)
+			view._body.rotation.y = atan2(door["normal"].x, door["normal"].z) # Facing the doorway.
+			for i in 150:
+				await physics_frame
+				view.tick(1.0 / 60.0, Vector2(0, 1))
+				if view.room == door["to"]:
+					break
+			if view.room != door["to"]:
+				shut.append("%s>%s" % [id, door["to"]])
+	results["every doorway walks straight into the next room: %s" % [shut]] = shut.is_empty()
 	# The Bedroom Stage can be walked up onto.
 	view._enter("1A", view._door_to("1A", "1B"))
 	view._cut = 0.0
@@ -423,6 +440,22 @@ func _run() -> void:
 	await _snap("j3d_transmitter")
 	ticks(view, Objective3D.SHUTDOWN_SEC + 0.2)
 	results["stay five seconds and the broadcast ends"] = view.over and view._survived
+	view.queue_free()
+
+	# --- Seen through a doorway: a move there blinks the flashlight ------------
+	view = fresh(2)
+	await process_frame
+	var door_1a: Dictionary = view._door_to("1B", "1A")
+	stand(view, "1B", door_1a["at"] + door_1a["normal"] * 3.0, door_1a["at"] + Vector3(0, 1.4, 0))
+	view.light_on = true
+	view._blink = 0.0
+	var beyond: Vector3 = view._room_node("1A").global_position - view._room_node("1B").global_position
+	view._place("odette", "1A", door_1a["at"] - door_1a["normal"] * 2.5 - beyond, door_1a["at"] - beyond)
+	results["a hunter in the next room is seen through the doorway"] = view.in_view("odette") and view.room == "1B"
+	view._ai_moving = true
+	view._move_to("odette", "5")
+	view._ai_moving = false
+	results["and if it moves while seen, the flashlight blinks first"] = view._blink > 0.5
 	view.queue_free()
 
 	# --- Alive where they stand: they move, but never step ---------------------

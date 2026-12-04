@@ -43,7 +43,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var view := fresh()
 	await process_frame
-	results["starts in the West Hall"] = view.room == "4A" and view.rooms.size() == 5
+	results["starts in the West Hall, with the whole studio there and five rooms open"] = view.room == "4A" and view.rooms.size() == 13 and view.room_list().size() == 5
 	results["three crates in the Prop Store"] = view.crates.size() == 3 \
 			and view.crates.all(func(c: Dictionary) -> bool: return c["room"] == "2")
 	results["six minutes on the clock"] = view.time_left() > 359.0 and view.time_left() <= 360.0
@@ -70,6 +70,8 @@ func _run() -> void:
 	results["walking makes noise"] = view.noise > 0.05
 
 	# The booth door is locked: walking into it stops you, and you can always walk away.
+	view._place_wallace("", Vector3.ZERO) # Out of the way: these checks are about walking.
+	view.wallace["next"] = 99999.0
 	var start_spot := view._local_player()
 	var booth_door: Dictionary = view._door_to("4A", "4B")
 	view._body.global_position = view._room_node("4A").global_position + booth_door["at"] + booth_door["normal"] * 1.05
@@ -77,14 +79,15 @@ func _run() -> void:
 	for i in 180:
 		await physics_frame
 		view.tick(1.0 / 60.0, Vector2(0, 1))
-	results["the booth door turns you back"] = view.room == "4A" and view.caption == "Not until the job is done."
+	view.use()
+	results["the booth door is shut, and says why"] = view.room == "4A" and view.caption == "Not until the job is done."
 	var at_door := view._local_player()
 	for i in 40:
 		await physics_frame
 		view.tick(1.0 / 60.0, Vector2(0, -1))
 	results["and you can walk away from it"] = view._flat(view._local_player() - at_door) > 0.8
 	var wedged := []
-	for id: String in view.rooms:
+	for id: String in view.room_list():
 		view._enter(id, view.rooms[id]["doors"][0])
 		view._cut = 0.0
 		var door_at: Dictionary = view.rooms[id]["doors"][0]
@@ -106,9 +109,11 @@ func _run() -> void:
 
 	# Doors.
 	var door: Dictionary = view._door_to("4A", "2")
-	stand(view, door["at"] + door["normal"] * 0.5, door["at"])
-	view.tick(0.05, Vector2(0, 1))
-	results["walking into the side door goes to the Prop Store"] = view.room == "2"
+	stand(view, door["at"] + door["normal"] * 0.8, door["at"])
+	for i in 90:
+		await physics_frame
+		view.tick(1.0 / 60.0, Vector2(0, 1))
+	results["walking through the side doorway, you are in the Prop Store"] = view.room == "2"
 	view._cut = 0.0
 	var booth: Dictionary = view._door_to("4A", "4B")
 	results["the booth door is locked"] = booth["locked"]
