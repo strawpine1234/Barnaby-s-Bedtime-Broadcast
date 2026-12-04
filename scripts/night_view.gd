@@ -492,8 +492,6 @@ func _draw_monitor() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.06, 0.075, 0.06))
 	if sim.cam == "6":
 		_text(Vector2(470, 340), "VIDEO LOST - AUDIO ONLY", 26, Color(0.75, 0.72, 0.6), self)
-		if sim.pos["wallace"] == "6" and _static_time <= 0.0 and Settings.subtitles:
-			_text(Vector2(520, 380), "[pans clatter]", 22, Color(0.75, 0.72, 0.6), self)
 	else:
 		draw_texture_rect(_texture(cam_path(sim.cam, cast, mover, poster)), Rect2(Vector2.ZERO, VIEW), false)
 	if _twitch_time > 0.0:

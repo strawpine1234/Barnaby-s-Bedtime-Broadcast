@@ -10,3 +10,5 @@ backups/
 __pycache__/
 # Exported game
 build/
+# Baked 3D textures; the game uses the .jpg copies in assets/pantry3d
+blender/preview/pantry3d/

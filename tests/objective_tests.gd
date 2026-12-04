@@ -35,12 +35,27 @@ func killer(sim: ObjectiveSim) -> Array:
 
 func _init() -> void:
 	test_map()
+	test_time_limit()
 	test_hunters()
 	test_jobs()
 	test_art()
 	test_bot()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func test_time_limit() -> void:
+	var sim := fresh(1)
+	sim.awake = [] # Nobody hunting: only the clock can end it.
+	var dead := killer(sim)
+	check(is_equal_approx(sim.time_left(), 360.0), "the pantry has 6 minutes")
+	for i in 3599:
+		sim.tick(0.1)
+	check(not sim.over and sim.time_left() > 0.0, "still going just before 6 minutes")
+	sim.tick(0.2)
+	check(sim.over and dead == ["lights"], "at 6 minutes the lights come on and the job fails")
+	for number in range(2, 7):
+		check(fresh(number).time_left() < 0.0, "objective %d has no time limit" % number)
 
 
 func test_map() -> void:

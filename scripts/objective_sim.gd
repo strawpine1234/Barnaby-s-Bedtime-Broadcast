@@ -241,7 +241,7 @@ func pick(id: String) -> void:
 	if kind == "battery":
 		battery = minf(battery + 50.0, 100.0)
 		items[id]["room"] = ""
-		cue.emit("[spare battery]")
+		cue.emit("Found a spare battery.")
 		return
 	if kind == "wrench":
 		has_wrench = true
@@ -336,6 +336,12 @@ func _win() -> void:
 	won.emit()
 
 
+## Seconds before the lights come back on, or -1 for a job with no time limit.
+func time_left() -> float:
+	var limit: float = ObjectiveData.job(number).get("time_limit", -1.0)
+	return maxf(limit - time, 0.0) if limit > 0.0 else -1.0
+
+
 func _die(who: String) -> void:
 	if not over:
 		over = true
@@ -348,6 +354,9 @@ func tick(delta: float) -> void:
 	if over:
 		return
 	time += delta
+	if time_left() == 0.0:
+		_die("lights") # Out of time: the power is back and the job is unfinished.
+		return
 	noise = maxf(noise - 0.07 * delta, 0.0)
 	if light_on:
 		battery = maxf(battery - 0.45 * delta, 0.0)

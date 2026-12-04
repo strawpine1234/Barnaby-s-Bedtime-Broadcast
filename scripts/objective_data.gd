@@ -24,9 +24,9 @@ const ITEM_SLOTS := 3
 const KEYS := ["red", "blue", "yellow"]
 
 const JOBS := [
-	{"title": "Stock the Pantry", "hunters": ["wallace"], "kind": "crate", "count": 5, "from": ["2"],
-		"to": "P", "one_at_a_time": true, "verb": "Shelve the crate",
-		"brief": "Carry 5 crates from the Prop Store to the Pantry, one at a time.",
+	{"title": "Stock the Pantry", "hunters": ["wallace"], "kind": "crate", "count": 3, "from": ["2"],
+		"to": "P", "one_at_a_time": true, "verb": "Shelve the crate", "time_limit": 360.0,
+		"brief": "Carry 3 crates from the Prop Store to the Pantry, one at a time, before the lights come back on.",
 		"tip": "Wallace follows noise. Hold Shift to walk quietly. If he finds you, hide or creep away: never run."},
 	{"title": "Restore the Generator", "hunters": ["odette"], "kind": "fuse", "count": 3, "to": "G",
 		"brief": "Find 3 fuses, then fit them in the order on the Supper Set wall chart.",

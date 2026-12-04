@@ -8,6 +8,7 @@ signal finished(survived: bool)
 const VIEW := Vector2(1280, 720)
 const WORLD_W := 1920.0
 const LIT_SEC := 2.2 ## The booth stays lit this long before the power dies.
+const LIGHTS_ON_SEC := 3.5 ## How long the lit room shows when time runs out.
 const BRIEF_SEC := 9.0
 const BLINK_SEC := 0.45
 const BEAM_RADIUS := 0.34 ## Screen heights; the shader uses the same number.
@@ -89,6 +90,13 @@ func _on_memo(number: int) -> void:
 
 
 func _on_died(who: String) -> void:
+	if who == "lights":
+		# No jumpscare: the building simply lights up around you, job undone.
+		Sfx.quiet(true)
+		Sfx.play("flicker")
+		Sfx.play("light_on", 0.0, 2.0)
+		_end_time = LIGHTS_ON_SEC
+		return
 	Sfx.quiet(true)
 	Sfx.play("scare_" + who)
 	for i in NightConfig.JUMPSCARE_FRAMES:
@@ -101,6 +109,11 @@ func _on_won() -> void:
 	Sfx.quiet()
 	Sfx.play("power_down" if sim.number == 6 else "done")
 	_end_time = 1.8
+
+
+## Time ran out and the power came back.
+func lit_up() -> bool:
+	return sim.over and not _survived and _jumpscare.is_empty()
 
 
 func lights_out() -> bool:
@@ -288,7 +301,7 @@ static func item_path(kind: String, key := "") -> String:
 func _draw() -> void:
 	_hud.queue_redraw()
 	_camcorder.set_glitch(0.0 if _jumpscare.is_empty() else 1.0)
-	_torch.visible = lights_out() and _jumpscare.is_empty()
+	_torch.visible = lights_out() and _jumpscare.is_empty() and not lit_up()
 	if not _jumpscare.is_empty():
 		var t := NightConfig.jumpscare_seconds() + 1.3 - _end_time
 		var frame := int(t * NightConfig.JUMPSCARE_FPS)
@@ -301,7 +314,7 @@ func _draw() -> void:
 		draw_texture_rect(_texture(NightView.booth_path(false, false, false, false)),
 				Rect2(-_scroll(), 0, WORLD_W, 720), false)
 		return
-	var dark := sim.moving_to != "" or _blink > 0.0 or sim.hidden or not sim.light_on
+	var dark := not lit_up() and (sim.moving_to != "" or _blink > 0.0 or sim.hidden or not sim.light_on)
 	var power := 0.0 if dark else 1.0
 	if sim.battery < 12.0 and randf() < 0.12:
 		power *= 0.35
@@ -368,12 +381,20 @@ func _draw_hud() -> void:
 	if not lights_out():
 		_centered(340, "6 AM", 64, GOLD)
 		return
+	if lit_up():
+		_centered(330, "The lights are back on.", 40, GOLD)
+		_centered(376, "Out of time.", 24)
+		return
 	if sim.over:
 		_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color.BLACK)
 		_centered(360, "Done.", 44, GOLD)
 		return
 	var job := ObjectiveData.job(sim.number)
 	_text(Vector2(64, 64), job["title"], 26, GOLD)
+	if sim.time_left() >= 0.0:
+		var left := ceili(sim.time_left())
+		_text(Vector2(330, 64), "Lights on in %d:%02d" % [left / 60, left % 60], 22,
+				Color(0.9, 0.3, 0.2) if left <= 60 else PALE)
 	_text(Vector2(64, 92), sim.progress_text(), 18)
 	_text(Vector2(966, 64), ObjectiveData.NAMES[sim.room if sim.moving_to == "" else sim.moving_to], 24)
 	if sim.forms_in_play() and ObjectiveData.FORMS.has(sim.room):

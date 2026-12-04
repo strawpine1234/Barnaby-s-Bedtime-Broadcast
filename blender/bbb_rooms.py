@@ -253,7 +253,9 @@ def cam_1A():
     litter(8.5, 2.9, 40, 1)
     camera((-0.6, 0.25, 3.25), (0, 5.2, 1.15), lens=25)
     return {"odette": put("odette", (-1.1, 4.4, 0.32), 0.1), "wallace": put("wallace", (1.75, 4.5, 0.32), -0.15),
-            "barnaby": put("barnaby", (0.3, 5.1, 0.32), -0.02)}
+            "barnaby": put("barnaby", (0.3, 5.1, 0.32), -0.02),
+            # Pippin counts in front of the bedside table, only when the stage is empty.
+            "pippin": put("pippin", (0.1, 5.95, 0.32), 0.05)}
 
 
 def cam_1B():
@@ -282,7 +284,8 @@ def cam_1B():
     cables([[(2.9, 5.6, 0.02), (1.8, 4.2, 0.02), (0.2, 4.9, 0.02), (-1.2, 3.3, 0.02)], [(-0.4, 7.7, 0.02), (0.7, 6.2, 0.02), (0.1, 5, 0.02), (1.5, 3.2, 0.02)]])
     litter(8.5, 8.5, 80, 2)
     camera((-3.6, 0.3, 3.3), (0.6, 5.5, 0.9), lens=25)
-    return {"odette": put("odette", (0.8, 6.3, 0), -0.5), "wallace": put("wallace", (1.2, 4.9, 0), -0.6), "barnaby": put("barnaby", (0.5, 4.3, 0), -0.55)}
+    return {"odette": put("odette", (0.8, 6.3, 0), -0.5), "wallace": put("wallace", (1.2, 4.9, 0), -0.6), "barnaby": put("barnaby", (0.5, 4.3, 0), -0.55),
+            "pippin": put("pippin", (-0.75, 6.4, 0), -0.25)} # At the end of the folding chairs.
 
 
 def cam_2():
@@ -379,7 +382,7 @@ def cam_4A():
     strip_light(0, 4.6, 2.64, energy=24, along_y=True)
     strip_light(0, 8.6, 2.64, energy=10, color=(1, 0.7, 0.4), along_y=True)
     crate(0.95, 6.9, 0, 0.6, 0.2)
-    return {"odette": put("odette", (0.1, 5.0, 0), -0.15)}
+    return {"odette": put("odette", (0.1, 5.0, 0), -0.15), "pippin": put("pippin", (0.55, 7.75, 0), -0.25)} # Behind the crate.
 
 
 def cam_7A():
@@ -389,7 +392,8 @@ def cam_7A():
     strip_light(0, 8.8, 2.64, energy=9, along_y=True)
     rod((-1.05, 6.4, 0), (-1.05, 6.4, 0.5), 0.2, iron(), r2=0.24)
     rod((-1.05, 6.4, 0.3), (-0.95, 6.75, 1.5), 0.015, wood())
-    return {"wallace": put("wallace", (0.1, 5.0, 0), 0.1), "barnaby": put("barnaby", (-0.05, 6.1, 0), 0.08)}
+    return {"wallace": put("wallace", (0.1, 5.0, 0), 0.1), "barnaby": put("barnaby", (-0.05, 6.1, 0), 0.08),
+            "pippin": put("pippin", (0.45, 9.1, 0), 0.05)} # In the dark of the far doorway.
 
 
 def corner(cam_id, mirror, seed):
@@ -411,14 +415,15 @@ def cam_4B():
     """West Corner."""
     corner("4B", -1, 21)
     lamp((0.3, 2.3, 2.6), (0, 3, 0), 22, (0.8, 0.95, 0.8), size=0.4)
-    return {"odette": put("odette", (0.1, 2.75, 0), -0.35)}
+    return {"odette": put("odette", (0.1, 2.75, 0), -0.35), "pippin": put("pippin", (0.7, 3.15, 0), -0.5)}
 
 
 def cam_7B():
     """East Corner."""
     corner("7B", 1, 23)
     lamp((-0.3, 2.2, 2.6), (0, 3, 0), 20, (1, 0.75, 0.45), size=0.4)
-    return {"wallace": put("wallace", (-0.1, 3.0, 0), 0.35), "barnaby": put("barnaby", (0.0, 2.7, 0), 0.4)}
+    return {"wallace": put("wallace", (-0.1, 3.0, 0), 0.35), "barnaby": put("barnaby", (0.0, 2.7, 0), 0.4),
+            "pippin": put("pippin", (-0.7, 3.15, 0), 0.5)}
 
 
 def cam_5():
@@ -462,11 +467,17 @@ def abandon(avoid=()):
     return bbb_mess.scatter(x0, x1, y0, y1, seed, avoid)
 
 
+PIPPIN_FIRST = ("cam_2", "cam_3", "cam_5") # Where Pippin hid when the litter was first laid.
+
+
 def _messy(build):
     """A room as built, then left in a hurry. Nothing is dropped where the cast stand."""
     def wrapped():
         cast = build()
-        abandon([(ob.location.x, ob.location.y, 0.65) for ob in cast.values()])
+        # Pippin's later hiding places are left out, so the litter of rooms already
+        # rendered stays where it was; check_pippin.py makes sure none lands on him.
+        abandon([(ob.location.x, ob.location.y, 0.65) for name, ob in cast.items()
+                 if name != "pippin" or build.__name__ in PIPPIN_FIRST])
         return cast
     wrapped.__name__ = build.__name__
     return wrapped
@@ -478,11 +489,20 @@ ROOMS = {key: _messy(build) for key, build in (
 
 
 def line_ups(cam_id, cast):
-    """Every set of characters the rules allow on this camera, in game order."""
+    """Every set of characters the rules allow on this camera, in game order.
+    ONLY, when set, keeps the line-ups with that character in them."""
     names = [n for n in ("odette", "wallace", "barnaby", "pippin", "understudy") if n in cast]
     if cam_id != "1A":
-        return [[]] + [[n] for n in names]
-    return [[n for i, n in enumerate(names) if bits >> i & 1] for bits in range(2 ** len(names))]
+        sets = [[]] + [[n] for n in names]
+    else:
+        # The stage holds any of the others together; Pippin hides there only alone.
+        others = [n for n in names if n != "pippin"]
+        sets = [[n for i, n in enumerate(others) if bits >> i & 1] for bits in range(2 ** len(others))]
+        sets += [["pippin"]] if "pippin" in names else []
+    return [s for s in sets if ONLY is None or ONLY in s]
+
+
+ONLY = None
 
 
 # --- The control booth ------------------------------------------------------

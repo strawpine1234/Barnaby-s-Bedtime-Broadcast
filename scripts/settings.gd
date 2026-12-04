@@ -3,7 +3,7 @@ extends RefCounted
 ## The player's options, as the screens read them every frame. Loaded from the
 ## save at start-up and again whenever the settings page changes one.
 
-static var subtitles := true ## Phone call subtitles and sound captions.
+static var subtitles := true ## Phone call subtitles. Nothing else is subtitled.
 static var sensitivity := 1.0 ## How fast the view pans at the screen edges; 1 is normal.
 static var cctv := true ## The security-camera look on the monitor.
 static var vhs := true ## The camcorder tape look on everything seen first-hand.
@@ -16,7 +16,16 @@ static func use(save: Dictionary) -> void:
 	vhs = save["vhs"]
 
 
-## Whether a caption is shown. A caption that is only a sound, like "[pans clatter]",
-## is a subtitle; one that tells the player something always shows.
+## Whether a caption is shown. One that is only a sound, like "[pans clatter]" or
+## "[Pippin giggles]", never is: the hosts are heard, not read. One that tells the
+## player something always shows.
 static func shows(caption: String) -> bool:
-	return subtitles or not (caption.begins_with("[") and caption.ends_with("]"))
+	return not (caption.begins_with("[") and caption.ends_with("]"))
+
+
+## The cursor, when the game is not using it for looking around: kept inside the
+## screen in fullscreen, so a flick to the edge never lands on another window.
+static func free_mouse() -> void:
+	var mode := DisplayServer.window_get_mode()
+	var full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if full else Input.MOUSE_MODE_VISIBLE

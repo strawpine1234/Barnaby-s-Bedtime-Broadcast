@@ -126,10 +126,8 @@ func _run() -> void:
 	for key: String in ["subtitles", "cctv", "vhs"]:
 		await _click(key)
 	results["and back on"] = Settings.subtitles and Settings.cctv and Settings.vhs and view._camcorder._tape.visible
-	results["sound captions hide only with subtitles off"] = Settings.shows("[pans clatter]")
-	Settings.subtitles = false
-	results["but messages still show"] = not Settings.shows("[pans clatter]") and Settings.shows("[clunk]  Press F.")
-	Settings.subtitles = true
+	results["the hosts' sounds are never captioned"] = not Settings.shows("[pans clatter]") and not Settings.shows("[Pippin giggles]")
+	results["but messages always show"] = Settings.shows("[clunk]  Press F.") and Settings.shows("Found a spare battery.")
 	await _click("back")
 	results["back"] = view.page == "title"
 	await _click("fullscreen")

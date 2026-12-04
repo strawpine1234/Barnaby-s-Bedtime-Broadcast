@@ -21,7 +21,7 @@ const SLIDERS := {
 	"volume": [0, 100, 1, "Volume"],
 	"sensitivity": [SaveData.SENSITIVITY_MIN, SaveData.SENSITIVITY_MAX, 5, "Mouse sensitivity"],
 }
-const SWITCHES := {"subtitles": "Subtitles", "cctv": "CCTV filter", "vhs": "VHS filter"}
+const SWITCHES := {"subtitles": "Call subtitles", "cctv": "CCTV filter", "vhs": "VHS filter"}
 const SLIDER_PAD := 12.0 ## Tube pixels at each end of a slider that mean its lowest and highest.
 
 static var _warm := false ## It stays on once the player has seen it come on.

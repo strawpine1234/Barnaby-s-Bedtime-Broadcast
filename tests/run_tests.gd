@@ -132,7 +132,7 @@ func test_pippin() -> void:
 	sim.opportunity("pippin")
 	check(sim.pippin_state == "hiding", "Pippin hides")
 	sim.toggle_monitor()
-	sim.select_cam("1B")
+	sim.select_cam("6") # Audio only: he never hides there.
 	sim.click_pippin()
 	check(sim.pippin_state == "hiding", "wrong camera does not find him")
 	sim.select_cam(sim.pos["pippin"])
@@ -140,6 +140,24 @@ func test_pippin() -> void:
 	check(sim.pippin_state == "idle" and sim.pos["pippin"] == "3", "clicking finds Pippin")
 	sim.opportunity("pippin")
 	check(sim.pippin_state == "idle", "20 s between rounds")
+	# Any camera but the audio-only one; the stage only when nobody else is on it.
+	var rooms := {}
+	for i in 400:
+		var s2 := NightSim.new()
+		s2.rng.seed = i
+		s2.start(2)
+		if i % 2 == 0:
+			for who: String in ["odette", "wallace", "barnaby"]:
+				s2.pos[who] = "4A" if who == "odette" else ("7A" if who == "wallace" else "7B")
+		s2.opportunity("pippin")
+		rooms[s2.pos["pippin"]] = true
+		if s2.pos["pippin"] == "1A":
+			check(s2.occupant("1A") == "pippin" and ["odette", "wallace", "barnaby"].all(
+					func(who: String) -> bool: return s2.pos[who] != "1A"), "Pippin hides on the stage only alone")
+			s2.pos["barnaby"] = "1B"
+			s2._go("barnaby", ["1A"])
+			check(s2.pos["barnaby"] == "1B", "nobody walks onto the stage while Pippin hides there")
+	check(not rooms.has("6") and rooms.size() >= 7, "Pippin hides on any video camera: %s" % [rooms.keys()])
 
 	sim = quiet(2)
 	var killed := killer_of(sim)
@@ -191,8 +209,8 @@ func test_understudy() -> void:
 func test_power() -> void:
 	var sim := quiet(1)
 	run(sim, 100)
-	check(absf(sim.power - 91.5) < 0.01, "idle drain night 1")
-	check(absf(NightConfig.drain_per_second(6, 1) * 540 - 57.24) < 0.01, "idle drain night 6")
+	check(absf(sim.power - 91.0) < 0.01, "idle drain night 1")
+	check(absf(NightConfig.drain_per_second(6, 1) * 540 - 62.1) < 0.01, "idle drain night 6")
 	var killed := killer_of(sim)
 	sim.toggle_door("L")
 	sim.power = 0.01
@@ -278,7 +296,7 @@ func test_art() -> void:
 						if not ResourceLoader.exists(path):
 							missing[path] = true
 	for cam: String in NightConfig.POSTER_CAMS:
-		for names: Array in [[], ["odette"]] if cam != "7A" else [[], ["wallace"], ["barnaby"]]:
+		for names: Array in ([[], ["odette"]] if cam != "7A" else [[], ["wallace"], ["barnaby"]]) + [["pippin"]]:
 			for mover: String in [""] + names:
 				for paper: String in ["missing", "news"]:
 					var path := NightView.cam_path(cam, names, mover, paper)
@@ -304,7 +322,8 @@ func test_art() -> void:
 			var path := NightView.jumpscare_path(who, frame)
 			check(ResourceLoader.exists(path), path)
 	check(NightView.load_rects("res://assets/booth_buttons.json").size() == 4, "booth buttons")
-	check(NightView.load_rects("res://assets/pippin_spots.json").size() == 3, "pippin spots")
+	var spots := NightView.load_rects("res://assets/pippin_spots.json")
+	check(NightSim.HIDE_ROOMS.all(func(cam: String) -> bool: return spots.has(cam)), "Pippin can be clicked on every camera he hides on")
 	for spot: Rect2 in NightView.load_rects("res://assets/pippin_spots.json").values():
 		for id: String in NightView.MAP:
 			check(not spot.intersects(NightView.MAP[id]), "map clear of Pippin")

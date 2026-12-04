@@ -19,7 +19,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# The nights and objectives choose their own ambience.
-	if not (_screen is NightView or _screen is ObjectiveView):
+	if not (_screen is NightView or _screen is ObjectiveView or _screen is Pantry3D):
 		Sfx.ambience(_menu_loops)
 
 
@@ -30,6 +30,7 @@ func _swap(next: Control) -> void:
 		_screen.queue_free()
 	_screen = next
 	add_child(next)
+	_free_mouse()
 
 
 func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void:
@@ -64,7 +65,7 @@ func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void
 ## F1 on a menu: jump to any night or objective, for testing.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1 \
-			and not (_screen is NightView or _screen is ObjectiveView):
+			and not (_screen is NightView or _screen is ObjectiveView or _screen is Pantry3D):
 		_test_menu()
 
 
@@ -105,6 +106,19 @@ func _refresh_title() -> void:
 
 func _set_window(full: bool) -> void:
 	get_window().mode = Window.MODE_FULLSCREEN if full else Window.MODE_WINDOWED
+	_free_mouse()
+
+
+## Fullscreen keeps the cursor on the game's screen while the game has focus. The
+## 3D pantry captures the mouse itself.
+func _free_mouse() -> void:
+	if not (_screen is Pantry3D):
+		Settings.free_mouse()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree():
+		_free_mouse()
 
 
 func _game_over(buttons: Array) -> void:
@@ -131,6 +145,12 @@ func _on_night_finished(survived: bool, night: int) -> void:
 
 
 func start_objective(number: int) -> void:
+	if number == 1:
+		# Stock the Pantry is played in 3D.
+		var walk := Pantry3D.new()
+		walk.finished.connect(_on_objective_finished.bind(number))
+		_swap(walk)
+		return
 	var view := ObjectiveView.new()
 	view.sim.rng.randomize()
 	view.sim.start(number)

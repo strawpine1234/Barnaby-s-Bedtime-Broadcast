@@ -10,7 +10,7 @@ signal won
 signal blacked_out
 
 const CAMS := ["1A", "1B", "2", "3", "4A", "4B", "5", "6", "7A", "7B"]
-const HIDE_ROOMS := ["2", "3", "5"]
+const HIDE_ROOMS := ["1A", "1B", "2", "3", "4A", "4B", "5", "7A", "7B"] ## Every camera with a picture.
 const LEFT_DOOR := "LD"
 const RIGHT_DOOR := "RD"
 const INSIDE := "IN"
@@ -193,7 +193,8 @@ func _go(who: String, rooms: Array) -> bool:
 	for room: String in rooms:
 		if room == "5" and understudy_state == "cam":
 			continue # Nobody else joins the Understudy.
-		if room == "1A" or room == INSIDE or occupant(room) == "":
+		# The stage holds everyone at once, except while Pippin hides on it.
+		if (room == "1A" and pos["pippin"] != "1A") or room == INSIDE or occupant(room) == "":
 			pos[who] = room
 			if room == INSIDE:
 				_inside_time[who] = 0.0
@@ -300,7 +301,7 @@ func _start_hiding() -> void:
 	if pippin_state != "idle" or _pippin_timer > 0.0:
 		return
 	var free := HIDE_ROOMS.filter(func(room: String) -> bool:
-		return occupant(room) in ["", "pippin"] \
+		return pos.keys().all(func(who: String) -> bool: return who == "pippin" or pos[who] != room) \
 				and not (room == "5" and understudy_state == "cam"))
 	if free.is_empty():
 		return
