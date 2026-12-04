@@ -339,7 +339,7 @@ func _process(delta: float) -> void:
 	if not sim.monitor_up:
 		var x := get_local_mouse_position().x / VIEW.x
 		var dir := -1.0 if x < 0.2 else (1.0 if x > 0.8 else 0.0)
-		sim.pan = clampf(sim.pan + dir * 2.2 * delta, -1.0, 1.0)
+		sim.pan = clampf(sim.pan + dir * 2.2 * Settings.sensitivity * delta, -1.0, 1.0)
 	if _twitch_time > 0.0:
 		_twitch_time -= delta
 		if _twitch_time <= 0.0:
@@ -421,6 +421,8 @@ func _scroll() -> float:
 
 ## Where on the flat camera image a point on the bulging screen looks.
 static func through_lens(at: Vector2) -> Vector2:
+	if not Settings.cctv:
+		return at # No lens: the picture is flat.
 	var c := at / VIEW - Vector2(0.5, 0.5)
 	c *= (1.0 + LENS_BULGE * c.dot(c)) / (1.0 + LENS_BULGE * 0.5)
 	return (c + Vector2(0.5, 0.5)) * VIEW
@@ -441,8 +443,9 @@ func _static(amount: float) -> void:
 
 
 func _draw() -> void:
-	_cctv.visible = sim.monitor_up and _end_time < 0.0
-	_camcorder.visible = not _cctv.visible
+	var watching := sim.monitor_up and _end_time < 0.0
+	_cctv.visible = watching and Settings.cctv
+	_camcorder.visible = not watching
 	_camcorder.set_glitch(1.0 if _end_time >= 0.0 else 0.0)
 	_hud.visible = _end_time < 0.0
 	_hud.queue_redraw()
@@ -489,7 +492,7 @@ func _draw_monitor() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.06, 0.075, 0.06))
 	if sim.cam == "6":
 		_text(Vector2(470, 340), "VIDEO LOST - AUDIO ONLY", 26, Color(0.75, 0.72, 0.6), self)
-		if sim.pos["wallace"] == "6" and _static_time <= 0.0:
+		if sim.pos["wallace"] == "6" and _static_time <= 0.0 and Settings.subtitles:
 			_text(Vector2(520, 380), "[pans clatter]", 22, Color(0.75, 0.72, 0.6), self)
 	else:
 		draw_texture_rect(_texture(cam_path(sim.cam, cast, mover, poster)), Rect2(Vector2.ZERO, VIEW), false)
@@ -551,14 +554,14 @@ func _draw_hud() -> void:
 				HORIZONTAL_ALIGNMENT_CENTER, MONITOR_BAR.size.x, 18, Color(0.75, 0.72, 0.6))
 	_text(Vector2(1124, 66), "%d AM" % (12 if sim.hour() == 0 else sim.hour()), 30)
 	_text(Vector2(1124, 94), "Night %d" % sim.night, 18)
-	if _caption_time > 0.0:
+	if _caption_time > 0.0 and Settings.shows(caption):
 		_text(Vector2(440, 622), caption, 22, Color(0.9, 0.88, 0.75))
 	if on_call():
 		_hud.draw_rect(MUTE_BUTTON, Color(0.1, 0.1, 0.085, 0.75))
 		_hud.draw_rect(MUTE_BUTTON, Color(0.75, 0.72, 0.6, 0.5), false, 1.5)
 		_hud.draw_string(ThemeDB.fallback_font, MUTE_BUTTON.position + Vector2(0, 22), "Mute call  [M]",
 				HORIZONTAL_ALIGNMENT_CENTER, MUTE_BUTTON.size.x, 16, Color(0.78, 0.76, 0.66))
-		if subtitle() != "":
+		if subtitle() != "" and Settings.subtitles:
 			var font := ThemeDB.fallback_font
 			var size := font.get_multiline_string_size(subtitle(), HORIZONTAL_ALIGNMENT_CENTER, 760, 21)
 			_hud.draw_rect(Rect2(640 - size.x * 0.5 - 14, 82, size.x + 28, size.y + 14), Color(0, 0, 0, 0.6))

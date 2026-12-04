@@ -34,6 +34,42 @@ func _click(id: String) -> void:
 	await process_frame
 
 
+## Press on a slider, move to a share of its length, and let go.
+func _drag(id: String, share: float) -> void:
+	var middle := _find(id)
+	var button: Dictionary = main._screen.buttons.filter(func(b: Dictionary) -> bool: return b["id"] == id)[0]
+	# Search along the slider's row for the window point over the wanted tube x.
+	var rect: Rect2 = button["rect"]
+	var want := rect.position.x + TitleView.SLIDER_PAD + (rect.size.x - TitleView.SLIDER_PAD * 2.0) * share
+	var to := middle
+	for x in range(0, 1280):
+		var on: Vector2 = main._screen.tube_at(Vector2(x, middle.y))
+		if on.x >= 0.0 and absf(on.x - want) < absf(main._screen.tube_at(to).x - want):
+			to = Vector2(x, middle.y)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = middle
+	root.push_input(down)
+	var move := InputEventMouseMotion.new()
+	move.position = to
+	root.push_input(move)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = to
+	root.push_input(up)
+	await process_frame
+
+
+func _wheel(id: String, button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	event.position = _find(id)
+	root.push_input(event)
+	await process_frame
+
+
 func _snap(shot: String) -> void:
 	for i in 4:
 		await process_frame
@@ -69,8 +105,31 @@ func _run() -> void:
 	view._hover = "volume"
 	await create_timer(0.5).timeout
 	await _snap("title_settings")
-	await _click("volume")
-	results["volume goes down and is shown"] = SaveData.load_all()["volume"] == 80 and view.buttons[0]["text"] == "Volume: 80%"
+	await _drag("volume", 0.0)
+	results["dragging volume to the left end is silence"] = SaveData.load_all()["volume"] == 0 			and view.buttons[0]["text"] == "Volume  0%"
+	await _drag("volume", 0.5)
+	var half: int = SaveData.load_all()["volume"]
+	results["half way is about half (%d)" % half] = half >= 40 and half <= 60
+	await _wheel("volume", MOUSE_BUTTON_WHEEL_UP)
+	results["the wheel adds exactly 1"] = SaveData.load_all()["volume"] == half + 1
+	await _drag("sensitivity", 1.0)
+	results["mouse sensitivity reaches its top and is used"] = SaveData.load_all()["sensitivity"] == SaveData.SENSITIVITY_MAX 			and is_equal_approx(Settings.sensitivity, SaveData.SENSITIVITY_MAX / 100.0)
+	await _wheel("sensitivity", MOUSE_BUTTON_WHEEL_DOWN)
+	results["the wheel takes 5 off sensitivity"] = SaveData.load_all()["sensitivity"] == SaveData.SENSITIVITY_MAX - 5
+	for key: String in ["subtitles", "cctv", "vhs"]:
+		await _click(key)
+		results["%s turns off, is saved and used" % key] = SaveData.load_all()[key] == false and not {"subtitles": Settings.subtitles, "cctv": Settings.cctv, "vhs": Settings.vhs}[key]
+	results["no tape over the picture with VHS off"] = not view._camcorder._tape.visible
+	view._hover = ""
+	await _snap("title_settings_off")
+	results["night view shows no lens with CCTV off"] = NightView.through_lens(Vector2(5, 5)) == Vector2(5, 5)
+	for key: String in ["subtitles", "cctv", "vhs"]:
+		await _click(key)
+	results["and back on"] = Settings.subtitles and Settings.cctv and Settings.vhs and view._camcorder._tape.visible
+	results["sound captions hide only with subtitles off"] = Settings.shows("[pans clatter]")
+	Settings.subtitles = false
+	results["but messages still show"] = not Settings.shows("[pans clatter]") and Settings.shows("[clunk]  Press F.")
+	Settings.subtitles = true
 	await _click("back")
 	results["back"] = view.page == "title"
 	await _click("fullscreen")

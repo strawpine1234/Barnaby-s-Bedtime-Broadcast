@@ -35,6 +35,12 @@ func _ready() -> void:
 
 func advance(delta: float) -> void:
 	recorded += delta
+	# With the filter off the picture is shown as it is: no tape, no shake.
+	_tape.visible = Settings.vhs
+	_marks.visible = Settings.vhs
+	if not Settings.vhs:
+		_sway = Vector2.ZERO
+		return
 	# Slow breathing drift plus a small tremor; never fast enough to distract.
 	var t := recorded
 	_sway = Vector2(sin(t * 0.9) * 0.6 + sin(t * 2.3 + 1.0) * 0.3 + sin(t * 7.1) * 0.06,
@@ -50,6 +56,8 @@ func set_glitch(amount: float) -> void:
 ## Where on the steady picture a point on the shaking screen is, so that clicks
 ## and the flashlight land on what the player sees.
 func through(at: Vector2) -> Vector2:
+	if not Settings.vhs:
+		return at
 	return ((at / VIEW - Vector2(0.5, 0.5)) * ZOOM + Vector2(0.5, 0.5) + _sway) * VIEW
 
 

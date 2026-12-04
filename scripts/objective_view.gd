@@ -176,7 +176,8 @@ func advance(delta: float) -> void:
 		if lights_out():
 			var x := _aim.x / VIEW.x
 			if not sim.hidden:
-				pan = clampf(pan + (-1.0 if x < 0.15 else (1.0 if x > 0.85 else 0.0)) * 1.8 * delta, -1.0, 1.0)
+				pan = clampf(pan + (-1.0 if x < 0.15 else (1.0 if x > 0.85 else 0.0)) * 1.8 * Settings.sensitivity * delta,
+						-1.0, 1.0)
 			_look()
 			sim.tick(delta)
 			_play_changes()
@@ -401,7 +402,7 @@ func _draw_hud() -> void:
 		_draw_choices()
 	if sim.shutting_down:
 		_centered(300, "Shutting down: %d%%" % int(sim.shutdown / ObjectiveSim.SHUTDOWN_SEC * 100), 26, GOLD)
-	if _caption_time > 0.0:
+	if _caption_time > 0.0 and Settings.shows(caption):
 		_centered(574, caption, 22, Color(0.92, 0.9, 0.78))
 	if memo_text != "":
 		_hud.draw_rect(Rect2(290, 190, 700, 300), Color(0.6, 0.55, 0.4))

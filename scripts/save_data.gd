@@ -4,12 +4,16 @@ extends RefCounted
 ## unlocked: highest night the player may start. pending: the objective that must
 ## be finished before the next night unlocks (0 for none). memos: numbers found.
 ## volume: percent. notice: whether the missing notice has been seen in a hall.
+## subtitles, cctv, vhs: options, on by default. sensitivity: edge panning speed, percent.
 
 const DEFAULT_PATH := "user://save.json"
+const SENSITIVITY_MIN := 25
+const SENSITIVITY_MAX := 200
 
 
 static func load_all(path := DEFAULT_PATH) -> Dictionary:
-	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false}
+	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false,
+			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100}
 	if not FileAccess.file_exists(path):
 		return save
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -25,6 +29,11 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 		save["notice"] = data["notice"]
 	if data.get("fullscreen") is bool:
 		save["fullscreen"] = data["fullscreen"]
+	for option: String in ["subtitles", "cctv", "vhs"]:
+		if data.get(option) is bool:
+			save[option] = data[option]
+	if data.get("sensitivity") is float:
+		save["sensitivity"] = clampi(int(data["sensitivity"]), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	if data.get("memos") is Array:
 		for number: Variant in data["memos"]:
 			if number is float and int(number) not in save["memos"]:
@@ -61,6 +70,13 @@ static func complete_night(night: int, path := DEFAULT_PATH) -> void:
 static func set_volume(percent: int, path := DEFAULT_PATH) -> void:
 	var save := load_all(path)
 	save["volume"] = percent
+	_store(save, path)
+
+
+## One of the settings page's options: subtitles, cctv, vhs or sensitivity.
+static func set_option(key: String, value: Variant, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save[key] = value
 	_store(save, path)
 
 

@@ -11,6 +11,7 @@ var _menu_loops := {}
 func _ready() -> void:
 	var save := SaveData.load_all()
 	Sfx.set_volume(save["volume"])
+	Settings.use(save)
 	if save["fullscreen"]:
 		_set_window(true)
 	show_title()
@@ -85,20 +86,10 @@ func show_title() -> void:
 	var view := TitleView.new()
 	view.night_chosen.connect(start_night)
 	view.objective_chosen.connect(start_objective)
-	view.volume_pressed.connect(_turn_down)
 	view.fullscreen_pressed.connect(func() -> void: _set_fullscreen(not SaveData.load_all()["fullscreen"]))
 	view.quit_pressed.connect(get_tree().quit)
 	_menu_loops = TITLE_LOOPS
 	_swap(view)
-
-
-## Each press is a step quieter; after silence it is back to full.
-func _turn_down() -> void:
-	var from: int = SaveData.load_all()["volume"]
-	var percent := 100 if from <= 0 else maxi(from - 20, 0)
-	SaveData.set_volume(percent)
-	Sfx.set_volume(percent)
-	_refresh_title()
 
 
 func _set_fullscreen(on: bool) -> void:

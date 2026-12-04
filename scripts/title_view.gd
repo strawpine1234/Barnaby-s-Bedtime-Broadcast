@@ -5,7 +5,6 @@ extends Control
 
 signal night_chosen(night: int)
 signal objective_chosen(number: int)
-signal volume_pressed
 signal fullscreen_pressed
 signal quit_pressed
 
@@ -17,16 +16,24 @@ const START := Rect2(184, 358, 272, 96)
 const INK := Color(0.04, 0.05, 0.11)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
+## The settings page's sliders: saved key, lowest and highest value, wheel step, label.
+const SLIDERS := {
+	"volume": [0, 100, 1, "Volume"],
+	"sensitivity": [SaveData.SENSITIVITY_MIN, SaveData.SENSITIVITY_MAX, 5, "Mouse sensitivity"],
+}
+const SWITCHES := {"subtitles": "Subtitles", "cctv": "CCTV filter", "vhs": "VHS filter"}
+const SLIDER_PAD := 12.0 ## Tube pixels at each end of a slider that mean its lowest and highest.
 
 static var _warm := false ## It stays on once the player has seen it come on.
 
 var page := "title" ## "title", "nights" or "settings".
-var buttons := [] ## On the television: {"id", "rect", "text"}.
+var buttons := [] ## On the television: {"id", "rect", "text", "size"}, and "fill" (0-1) for sliders.
 var clock := 0.0
 
 var _save := {}
 var _spots := {}
 var _hover := ""
+var _dragging := "" ## The slider held down, saved when it is let go.
 var _glow := 0.0
 var _retuning := 0.0
 var _visitor := false
@@ -106,26 +113,42 @@ func open(to: String) -> void:
 				_add("night %d" % night, Rect2(60 + i % 2 * 270, 170 + i / 2 * 72, 250, 60), "Night %d" % night)
 			_add("back", Rect2(220, 396, 200, 58), "Back")
 		"settings":
-			_add("volume", Rect2(120, 130, 400, 66), "Volume: %d%%" % _save["volume"])
-			_add("quit", Rect2(120, 214, 400, 66), "Quit game")
-			_add("back", Rect2(220, 396, 200, 58), "Back")
+			var y := 92.0
+			for key: String in SLIDERS:
+				var range_: Array = SLIDERS[key]
+				_add(key, Rect2(70, y, 500, 46), "%s  %d%%" % [range_[3], _save[key]], 26)
+				buttons[-1]["fill"] = inverse_lerp(range_[0], range_[1], _save[key])
+				y += 54.0
+			for key: String in SWITCHES:
+				_add(key, Rect2(70, y, 500, 46), "%s: %s" % [SWITCHES[key], "On" if _save[key] else "Off"], 26)
+				y += 54.0
+			_add("quit", Rect2(70, 386, 240, 56), "Quit game", 30)
+			_add("back", Rect2(330, 386, 240, 56), "Back", 30)
 	_page_layer.queue_redraw()
 
 
-func _add(id: String, rect: Rect2, text: String) -> void:
-	buttons.append({"id": id, "rect": rect, "text": text})
+func _add(id: String, rect: Rect2, text: String, font_size := 34) -> void:
+	buttons.append({"id": id, "rect": rect, "text": text, "size": font_size})
+
+
+## Where on the television's own picture a point on the window falls, or (-1, -1) off it.
+func tube_at(at: Vector2) -> Vector2:
+	var p := _camcorder.through(at)
+	var rect := screen_rect()
+	if not rect.has_point(p):
+		return Vector2(-1, -1)
+	# The same bend as the shader.
+	var c := (p - rect.position) / rect.size - Vector2(0.5, 0.5)
+	return (Vector2(0.5, 0.5) + c * (1.0 + BULGE * c.dot(c)) / (1.0 + BULGE * 0.25)) * TUBE
 
 
 ## What is under a point on the window: a button's id, "settings", "fullscreen" or "".
 func spot_at(at: Vector2) -> String:
 	var p := _camcorder.through(at)
-	var rect := screen_rect()
-	if rect.has_point(p):
-		# The same bend as the shader.
-		var c := (p - rect.position) / rect.size - Vector2(0.5, 0.5)
-		var uv := Vector2(0.5, 0.5) + c * (1.0 + BULGE * c.dot(c)) / (1.0 + BULGE * 0.25)
+	if screen_rect().has_point(p):
+		var on := tube_at(at)
 		for button: Dictionary in buttons:
-			if button["rect"].has_point(uv * TUBE):
+			if button["rect"].has_point(on):
 				return button["id"]
 		return ""
 	for book: String in ["settings", "fullscreen"]:
@@ -148,8 +171,11 @@ func press(id: String) -> void:
 			_retune("title" if page == "settings" else "settings")
 		"fullscreen":
 			fullscreen_pressed.emit()
-		"volume":
-			volume_pressed.emit()
+		"subtitles", "cctv", "vhs":
+			SaveData.set_option(id, not _save[id])
+			_changed()
+		"volume", "sensitivity":
+			pass # Sliders are dragged, not pressed.
 		"objective":
 			objective_chosen.emit(int(_save["pending"]))
 		"quit":
@@ -168,8 +194,62 @@ func _retune(to: String) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		press(spot_at(event.position))
+	if event is InputEventMouseButton:
+		var over := spot_at(event.position)
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if over in SLIDERS and clock >= WARM_UP * 0.5:
+				_dragging = over
+				_slide(event.position)
+			else:
+				press(over)
+		elif event.button_index == MOUSE_BUTTON_LEFT and _dragging != "":
+			_let_go()
+		elif event.pressed and over in SLIDERS and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			# The wheel moves a slider one exact step.
+			var range_: Array = SLIDERS[over]
+			var step: int = range_[2] if event.button_index == MOUSE_BUTTON_WHEEL_UP else -range_[2]
+			_set_slider(over, _save[over] + step)
+			SaveData.set_option(over, _save[over])
+			_changed()
+	elif event is InputEventMouseMotion and _dragging != "":
+		_slide(event.position)
+
+
+## The slider being dragged follows the mouse, heard and seen at once; it is saved on release.
+func _slide(at: Vector2) -> void:
+	var x := tube_at(at).x
+	if x < 0.0:
+		return
+	var rect: Rect2
+	for button: Dictionary in buttons:
+		if button["id"] == _dragging:
+			rect = button["rect"]
+	var range_: Array = SLIDERS[_dragging]
+	var share := clampf((x - rect.position.x - SLIDER_PAD) / (rect.size.x - SLIDER_PAD * 2.0), 0.0, 1.0)
+	_set_slider(_dragging, roundi(lerpf(range_[0], range_[1], share) / range_[2]) * range_[2])
+
+
+func _set_slider(key: String, value: int) -> void:
+	var range_: Array = SLIDERS[key]
+	_save[key] = clampi(value, range_[0], range_[1])
+	if key == "volume":
+		Sfx.set_volume(_save[key])
+	open(page)
+
+
+func _let_go() -> void:
+	SaveData.set_option(_dragging, _save[_dragging])
+	_dragging = ""
+	Sfx.play("click")
+	_changed()
+
+
+## An option was saved: the game uses it from now on, and the page shows it.
+func _changed() -> void:
+	_save = SaveData.load_all()
+	Settings.use(_save)
+	Sfx.set_volume(_save["volume"])
+	open(page)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -186,7 +266,7 @@ func _process(delta: float) -> void:
 	_retuning = maxf(_retuning - delta, 0.0)
 	Sfx.mic(true)
 	_camcorder.advance(delta)
-	var over := spot_at(get_local_mouse_position())
+	var over := _dragging if _dragging != "" else spot_at(get_local_mouse_position())
 	if over != _hover:
 		_hover = over
 		_page_layer.queue_redraw()
@@ -240,13 +320,26 @@ func _draw_page() -> void:
 	_write("Tonight's episode" if page == "nights" else "Settings", Rect2(0, 22, TUBE.x, 60), 44, GOLD)
 	for button: Dictionary in buttons:
 		var lit: bool = button["id"] == _hover
+		var rect: Rect2 = button["rect"]
+		var radius := mini(26, int(rect.size.y / 2))
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(0.82, 0.41, 0.29) if lit else Color(0.5, 0.21, 0.16)
-		box.set_corner_radius_all(26)
+		box.set_corner_radius_all(radius)
 		box.border_color = INK
 		box.set_border_width_all(5)
-		paper.draw_style_box(box, button["rect"])
-		_write(button["text"], button["rect"], 34, CREAM)
+		if button.has("fill"):
+			# A slider: a dark groove, filled as far as its value.
+			var groove := box.duplicate()
+			groove.bg_color = Color(0.17, 0.08, 0.07)
+			paper.draw_style_box(groove, rect)
+			var full := SLIDER_PAD + (rect.size.x - SLIDER_PAD * 2.0) * float(button["fill"])
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = box.bg_color
+			fill.set_corner_radius_all(radius)
+			paper.draw_style_box(fill, Rect2(rect.position, Vector2(maxf(full, radius * 2.0), rect.size.y)))
+			box.draw_center = false
+		paper.draw_style_box(box, rect)
+		_write(button["text"], rect, button["size"], CREAM)
 
 
 func _write(text: String, rect: Rect2, font_size: int, color: Color) -> void:
