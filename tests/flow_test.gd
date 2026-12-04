@@ -20,10 +20,10 @@ func _run() -> void:
 	main._screen.sim.time = 539.99
 	for i in 5:
 		await process_frame
-	results["winning a night starts the 3D pantry"] = main._screen is Pantry3D
+	results["winning a night starts the 3D pantry"] = main._screen is Objective3D
 	results["checkpoint saved"] = SaveData.load_all()["pending"] == 1
 	# Inside the real game, the mouse turns the view: main.gd's own Control sits above it.
-	var walk: Pantry3D = main._screen
+	var walk: Objective3D = main._screen
 	var turned := walk._body.rotation.y
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var look := InputEventMouseMotion.new()
@@ -37,7 +37,7 @@ func _run() -> void:
 	main._screen._end_time = 0.01
 	for i in 5:
 		await process_frame
-	results["dying keeps the checkpoint"] = not main._screen is Pantry3D \
+	results["dying keeps the checkpoint"] = not main._screen is Objective3D \
 			and SaveData.load_all()["pending"] == 1
 	main.start_objective(1)
 	await process_frame
@@ -46,6 +46,10 @@ func _run() -> void:
 	for i in 5:
 		await process_frame
 	results["finishing unlocks night 2"] = SaveData.load_unlocked() == 2
+	for number in range(2, 7):
+		main.start_objective(number)
+		await process_frame
+		results["objective %d is played in 3D" % number] = main._screen is Objective3D and main._screen.number == number
 	for number in range(1, 7):
 		SaveData.add_memo(number)
 	main._on_objective_finished(true, 6)

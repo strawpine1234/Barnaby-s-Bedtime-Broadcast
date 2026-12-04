@@ -1,14 +1,16 @@
-"""Walkable 3D rooms, Wallace and a crate for the Stock the Pantry minigame.
+"""Walkable 3D rooms, hunters and items for the after-hours jobs (scripts/objective_3d.gd).
 
 Each room on the route is built as for the after-hours views, closed with a front
 wall, given real doorways, joined into one mesh, unwrapped and baked to a colour
 texture, then written to assets/pantry3d as a .glb with a .json beside it:
-  size      [w, d, h] in metres; the room runs x -w/2..w/2, y 0..d, z 0..h (Blender axes)
+  size      [w, d, h] in metres; bounds [x0, x1, y0, y1], the floor inside the walls (Blender axes)
   boxes     collision boxes [[cx, cy, cz], [sx, sy, sz]]
   doors     {"to", "at": [x, y], "normal": [nx, ny], "locked", "label"}
-  spots     free floor points where Wallace can stand
-  items     the after-hours item spots; memo: the memo spot, if the room has one
-Wallace is written in three poses, each one mesh with its own baked texture.
+  spots     free floor points [x, y, z] where a hunter can stand
+  items     the after-hours item spots; forms: costume form spots; memo: the memo spot, if any
+  hide      the hiding place, [centre, size], if any; fixtures: chart, fuse board, toy chest...
+Each hunter is written jointed (body, head, arms, forearms), each part in its own baked texture;
+the job items and the costume forms are small models of their own.
 
 Run in Blender over MCP. Progress goes to blender/preview/pantry3d.log.
 """
@@ -41,27 +43,58 @@ from bbb_rooms import wood
 OUT = r"C:\Users\antho\Desktop\FNAF Fangame\assets\pantry3d"
 LOG = ROOT + r"\preview\pantry3d.log"
 BAKED = ROOT + r"\preview\pantry3d" # The baked textures; the .glb files carry their own copies.
-ONLY = globals().get("ONLY")  # Set to a list of names to export only those.
+# Set ONLY (or the EXPORT_ONLY environment variable, comma separated) to export only those names.
+ONLY = globals().get("ONLY") or ([s for s in os.environ.get("EXPORT_ONLY", "").split(",") if s] or None)
 
 # Doorways in each room's own metres: where on the wall, the way into the room,
-# the room beyond, and whether it opens. "wall" makes a new frame; "keep" reuses
-# one the room already has.
+# the room beyond. "make" builds a new frame there; otherwise the room already has
+# one. A door with no "to" never opens. Which doors are locked is up to each job.
+FRONT = (0, 1)
 DOORS = {
-    "2": [dict(to="4A", at=(0.0, 0.0), normal=(0, 1), make=True)],
-    "4A": [dict(to="2", at=(-1.45, 2.6), normal=(1, 0)),
-           dict(to="3", at=(-1.45, 7.6), normal=(1, 0), locked=True),
-           dict(to="1B", at=(0.0, 10.0), normal=(0, -1)),
-           dict(to="B", at=(0.0, 0.0), normal=(0, 1), make=True, locked=True)],
-    "1B": [dict(to="4A", at=(-3.0, 0.0), normal=(0, 1), make=True),
+    "1A": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "1B": [dict(to="4A", at=(-3.0, 0.0), normal=FRONT, make=True),
            dict(to="6", at=(3.1, 9.0), normal=(0, -1)),
-           dict(to="1A", at=(0.7, 9.0), normal=(0, -1), locked=True)],
-    "6": [dict(to="1B", at=(0.0, 0.0), normal=(0, 1), make=True),
+           dict(to="1A", at=(0.7, 9.0), normal=(0, -1)),
+           dict(to="7A", at=(3.0, 0.0), normal=FRONT, make=True),
+           dict(to="5", at=(-4.5, 2.0), normal=(1, 0), make=True)],
+    "2": [dict(to="4A", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "3": [dict(to="4A", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "4A": [dict(to="2", at=(-1.45, 2.6), normal=(1, 0)),
+           dict(to="3", at=(-1.45, 7.6), normal=(1, 0)),
+           dict(to="1B", at=(0.0, 10.0), normal=(0, -1)),
+           dict(to="4B", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "4B": [dict(to="4A", at=(0.5, 0.0), normal=FRONT, make=True),
+           dict(to="B", at=(1.6, 2.2), normal=(-1, 0), make=True)],
+    "5": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "6": [dict(to="1B", at=(0.0, 0.0), normal=FRONT, make=True),
           dict(to="P", at=(2.75, 6.2), normal=(0, -1))],
-    "P": [dict(to="6", at=(0.0, 0.0), normal=(0, 1), make=True)],
+    "P": [dict(to="6", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "7A": [dict(to="7B", at=(0.0, 0.0), normal=FRONT, make=True),
+           dict(to="1B", at=(0.0, 10.0), normal=(0, -1)),
+           dict(to="G", at=(1.45, 7.6), normal=(-1, 0)),
+           dict(to="", at=(1.45, 2.6), normal=(-1, 0))],
+    "7B": [dict(to="7A", at=(-0.5, 0.0), normal=FRONT, make=True),
+           dict(to="B", at=(-1.6, 2.2), normal=(1, 0), make=True)],
+    "G": [dict(to="7A", at=(0.0, 0.0), normal=FRONT, make=True)],
+    "B": [dict(to="4B", at=(-2.2, 1.0), normal=(1, 0)),
+          dict(to="7B", at=(2.2, 1.0), normal=(-1, 0))],
+}
+# The booth is not a plain box: its walls are its own (bbb_rooms.booth).
+BOOTH_BOUNDS = (-2.2, 2.2, -1.2, 3.4)
+BOOTH_HEIGHT = 2.8
+# Things the jobs use that are part of a room: [x, y, z] in the room's metres.
+FIXTURES = {
+    "6": {"chart": [0.55, 6.15, 1.55]},
+    "G": {"board": [[0.52 + k * 0.23, 5.58, 1.6] for k in range(3)],
+          "lights": [[x - 0.2 + j * 0.1, 4.97, 1.12] for x in (1.75, 2.45) for j in range(5)],
+          "transmitter": [2.1, 4.99, 1.2]},
+    "3": {"chest": [-2.0, 5.2, 0.75]},
+    "B": {"desk": [0.0, 2.15, 0.8]},
 }
 ROOM_TEX = 4096
-WALLACE_TEX = 2048
-POSES = {"rest": None, "reach": "1B", "arms": "7A"}
+# The hunters, exported jointed so the game can move their heads and arms.
+HUNTERS = ("wallace", "odette", "pippin", "barnaby")
+ITEM_MODELS = ("form", "form_blood", "toy", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench")
 
 
 def in_scene(scene):
@@ -80,20 +113,34 @@ def log(text):
         f.write(f"{time.strftime('%H:%M:%S')} {text}\n")
 
 
-def front_door(x, y, w=1.05, z=2.15):
-    """A doorway in the front wall, opening into black, seen from inside the room."""
+def make_door(at, normal, w=1.05, z=2.15):
+    """A doorway on a wall, opening into black, seen from inside the room."""
     void = mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0)
-    box((x, y + 0.11, z / 2), (w, 0.03, z), void, name="opening", bevel=0)
-    for s in (-1, 1):
-        box((x + s * (w / 2 + 0.05), y + 0.14, z / 2), (0.1, 0.12, z + 0.1), wood(), name="jamb")
-    box((x, y + 0.14, z + 0.05), (w + 0.2, 0.12, 0.1), wood(), name="lintel")
+    nx, ny = normal
+    tx, ty = ny, -nx  # Along the wall.
+
+    def p(u, v, h):
+        return (at[0] + tx * u + nx * v, at[1] + ty * u + ny * v, h)
+
+    def s(a, b, c):
+        return (abs(tx) * a + abs(nx) * b, abs(ty) * a + abs(ny) * b, c)
+
+    box(p(0, 0.11, z / 2), s(w, 0.03, z), void, name="opening", bevel=0)
+    for k in (-1, 1):
+        box(p(k * (w / 2 + 0.05), 0.14, z / 2), s(0.1, 0.12, z + 0.1), wood(), name="jamb")
+    box(p(0, 0.14, z + 0.05), s(w + 0.2, 0.12, 0.1), wood(), name="lintel")
 
 
 def build_room(name):
     scene = bbb_roam.build(name)
+    # Nothing left lying in a doorway.
+    bbb_mess.clear_around([(d["at"][0] + d["normal"][0] * 0.8, d["at"][1] + d["normal"][1] * 0.8, 0.9) for d in DOORS[name]])
     for ob in list(scene.objects):
         if ob.type in ("CAMERA", "LIGHT") or ob.instance_type == "COLLECTION" or ob.hide_render:
             bpy.data.objects.remove(ob, do_unlink=True)
+    if name == "B":
+        x0, x1, y0, y1 = BOOTH_BOUNDS
+        return scene, (x1 - x0, y1 - y0, BOOTH_HEIGHT), BOOTH_BOUNDS
     # Other scenes in the file have their own "floor", so names may carry a number.
     floor = next(ob for ob in scene.objects if ob.name.startswith("floor"))
     back = next(ob for ob in scene.objects if ob.name.startswith("back"))
@@ -103,8 +150,8 @@ def build_room(name):
     box((0, -0.05, h / 2), (w + 0.2, 0.1, h), wall, name="front", bevel=0)
     for door in DOORS[name]:
         if door.get("make"):
-            front_door(door["at"][0], door["at"][1])
-    return scene, (w, d, h)
+            make_door(door["at"], door["normal"])
+    return scene, (w, d, h), (-w / 2, w / 2, 0.0, d)
 
 
 def solid(ob):
@@ -127,18 +174,45 @@ def solid(ob):
     return lo, hi
 
 
-def free_spots(w, d):
+def floor_z(scene, x, y):
+    """Height of the floor at a point: the stage on the Bedroom Stage, else 0."""
+    depsgraph = scene.view_layers[0].depsgraph
+    hit, loc, *_ = scene.ray_cast(depsgraph, Vector((x, y, 1.2)), Vector((0, 0, -1)))
+    return round(loc.z, 3) if hit and 0.02 < loc.z < 0.5 else 0.0
+
+
+def free_spots(scene, bounds):
+    x0, x1, y0, y1 = bounds
     obstacles = bbb_mess._obstacles()
     out = []
-    y = 0.6
-    while y < d - 0.4:
-        x = -w / 2 + 0.45
-        while x < w / 2 - 0.4:
+    y = y0 + 0.6
+    while y < y1 - 0.4:
+        x = x0 + 0.45
+        while x < x1 - 0.4:
             if bbb_mess._free(x, y, 0.38, obstacles, []):
-                out.append([round(x, 2), round(y, 2)])
+                out.append([round(x, 2), round(y, 2), floor_z(scene, x, y)])
             x += 0.5
         y += 0.5
     return out
+
+
+def keep_object_coords(ob):
+    """Store each vertex's own object-space position, so materials that are patterned by
+    object coordinates (the Understudy's blood) still bake right once the parts are joined."""
+    co = [0.0] * (len(ob.data.vertices) * 3)
+    ob.data.vertices.foreach_get("co", co)
+    attr = ob.data.attributes.new("objco", "FLOAT_VECTOR", "POINT")
+    attr.data.foreach_set("vector", co)
+
+
+def use_kept_coords(nt):
+    """In a material copy about to be baked: read the stored positions instead."""
+    for node in list(nt.nodes):
+        if node.type == "TEX_COORD" and node.outputs["Object"].links:
+            kept = nt.nodes.new("ShaderNodeAttribute")
+            kept.attribute_name = "objco"
+            for link in list(node.outputs["Object"].links):
+                nt.links.new(kept.outputs["Vector"], link.to_socket)
 
 
 def realise(scene):
@@ -152,6 +226,7 @@ def realise(scene):
             data = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph))
             twin = bpy.data.objects.new(ob.name, data)
             twin.matrix_world = ob.matrix_world.copy()
+            keep_object_coords(twin)
             if not data.materials:
                 data.materials.append(plain)
             meshes.append(twin)
@@ -222,6 +297,7 @@ def bake(ob, size, png):
         m.use_nodes = True
         nt = m.node_tree
         out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
+        use_kept_coords(nt)
         emit = nt.nodes.new("ShaderNodeEmission")
         source = _albedo_source(m)
         if source is None:
@@ -247,7 +323,10 @@ def bake(ob, size, png):
     image.save()
     # Godot drops textures embedded in a .glb, so the game loads this copy instead.
     jpg = os.path.join(OUT, os.path.basename(png).replace(".png", ".jpg"))
+    image.file_format = "JPEG"
     image.save(filepath=jpg, quality=90)
+    if open(jpg, "rb").read(2) != bytes((0xFF, 0xD8)):
+        raise RuntimeError("not a JPEG: " + jpg)
     _plain_jpeg(jpg)
     # The exported mesh wears only the baked texture.
     baked = bpy.data.materials.new(os.path.basename(png).replace(".png", ""))
@@ -271,46 +350,60 @@ def export(ob, glb):
 
 
 def export_now(ob, glb):
-    """Only this object is visible while it is written: the exporter's own selection
-    filter lets other objects through when Blender runs in the background."""
-    BASE.collection.objects.link(ob)
+    """Only this object and what hangs from it are visible while it is written: the
+    exporter's own selection filter lets other objects through when Blender runs in the background."""
+    obs = [ob, *ob.children_recursive]
+    linked = [o for o in obs if o.name not in BASE.collection.objects] # The booth is built in the file's own scene.
+    for o in linked:
+        BASE.collection.objects.link(o)
     layer = BASE.view_layers[0]
     hidden = []
     for other in layer.objects:
-        if other != ob and not other.hide_get(view_layer=layer):
+        if other not in obs and not other.hide_get(view_layer=layer):
             other.hide_set(True, view_layer=layer)
             hidden.append(other)
-    ob.hide_set(False, view_layer=layer)
     bpy.ops.object.select_all(action="DESELECT")
-    ob.select_set(True)
+    for o in obs:
+        o.hide_set(False, view_layer=layer)
+        o.select_set(True)
     layer.objects.active = ob
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, use_visible=True, use_active_scene=True,
                               export_apply=True, export_image_format="NONE", export_jpeg_quality=90, export_yup=True)
     for other in hidden:
         other.hide_set(False, view_layer=layer)
-    BASE.collection.objects.unlink(ob)
+    for o in linked:
+        BASE.collection.objects.unlink(o)
 
 
 def room(name):
-    with in_scene(scene_named("ROOM_" + name)):
+    # The booth builds its own scene, BOOTH; working from another scene while it does crashes Blender.
+    with in_scene(scene_named("BOOTH" if name == "B" else "ROOM_" + name)):
         _room(name)
 
 
 def _room(name):
     t = time.time()
-    scene, (w, d, h) = build_room(name)
+    scene, (w, d, h), bounds = build_room(name)
     boxes = []
     for ob in scene.objects:
         got = solid(ob)
         if got:
             lo, hi = got
+            if name == "B" and not (bounds[0] - 0.2 < (lo.x + hi.x) / 2 < bounds[1] + 0.2):
+                continue # The corner rooms seen through the booth doors are only scenery.
             boxes.append([[round(v, 3) for v in (lo + hi) / 2], [round(v, 3) for v in hi - lo]])
-    data = {"size": [round(w, 3), round(d, 3), round(h, 3)], "boxes": boxes, "spots": free_spots(w, d),
+    data = {"size": [round(w, 3), round(d, 3), round(h, 3)], "bounds": [round(v, 3) for v in bounds], "boxes": boxes,
+            "spots": free_spots(scene, bounds),
             "doors": [{"to": door["to"], "at": list(door["at"]), "normal": list(door["normal"]),
-                       "locked": door.get("locked", False), "label": bbb_roam_name(door["to"])} for door in DOORS[name]],
-            "items": [list(p) for p in bbb_roam.ITEMS.get(name, [])]}
+                       "locked": door["to"] == "", "label": bbb_roam_name(door["to"]) if door["to"] else "Staff door"}
+                      for door in DOORS[name]],
+            "items": [list(p) for p in bbb_roam.ITEMS.get(name, [])],
+            "forms": [list(p) for p in bbb_roam.FORMS.get(name, [])],
+            "fixtures": FIXTURES.get(name, {})}
     if name in bbb_roam.MEMO:
         data["memo"] = list(bbb_roam.MEMO[name])
+    if name in bbb_roam.HIDES:
+        data["hide"] = [list(v) for v in bbb_roam.HIDES[name]]
     meshes = realise(scene)
     ob = join(scene, meshes, "room_" + name)
     faces = len(ob.data.polygons)
@@ -323,61 +416,104 @@ def _room(name):
 
 
 NAMES = {"1A": "Bedroom Stage", "1B": "Studio Floor", "2": "Prop Store", "3": "Playroom Set", "4A": "West Hall",
-         "6": "Supper Set", "P": "Pantry", "B": "Control Booth"}
+         "4B": "West Corner", "5": "Wardrobe", "6": "Supper Set", "7A": "East Hall", "7B": "East Corner", "P": "Pantry",
+         "G": "Generator Room", "B": "Control Booth"}
 
 
 def bbb_roam_name(key):
     return NAMES.get(key, key)
 
 
-def wallace(pose_name, place):
+JOINTS = ("head", "arm_l", "fore_l", "arm_r", "fore_r") # Forearms hang from their arms.
+PART_TEX = {"body": 2048, "head": 1024}
+
+
+def rigged(name):
+    """A hunter as jointed parts, arms hanging, for the game to move: {name}_rig.glb holds
+    empties {name}_j_<joint> at each pivot, with a mesh {name}_<part> under each, each part
+    in its own baked texture {name}_<part>.jpg."""
     t = time.time()
     cast = bpy.data.scenes["BBB"]
-    root = cast.objects["wallace"]
-    bbb_pose.strike(place or "rest", "wallace")
-    depsgraph = cast.view_layers[0].depsgraph
-    depsgraph.update()
-    with in_scene(scene_named("EXPORT_wallace_" + pose_name)):
-        _wallace(pose_name, root, depsgraph, t)
+    root = cast.objects[name]
+    bbb_pose.strike("rest", name)
+    with in_scene(cast):
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        depsgraph.update()
+    with in_scene(scene_named(f"EXPORT_{name}_rig")):
+        _rigged(name, cast, root, depsgraph, t)
 
 
-def _wallace(pose_name, root, depsgraph, t):
-    scene = bbb_lib.fresh_scene("EXPORT_wallace_" + pose_name)
+def _part_of(ob, name):
+    p = ob
+    while p is not None:
+        for joint in JOINTS:
+            if p.name == f"{name}_{joint}":
+                return joint
+        p = p.parent
+    return "body"
+
+
+def _rigged(name, cast, root, depsgraph, t):
+    scene = bbb_lib.fresh_scene(f"EXPORT_{name}_rig")
     home = root.matrix_world.inverted()
-    parts = []
+    pivots = {"body": Vector()}
+    for joint in JOINTS:
+        pivots[joint] = (home @ cast.objects[f"{name}_{joint}"].matrix_world).translation.copy()
+    groups = {}
     for ob in [root, *root.children_recursive]:
-        if ob.type != "MESH" or ob.hide_render or ob.name.endswith("_fur") or "_fur" in ob.name:
+        # Strands and feathers are millions of faces; the baked shell under them carries their colour.
+        if ob.type != "MESH" or ob.hide_render or "_fur" in ob.name or "_feathers" in ob.name:
             continue
         data = bpy.data.meshes.new_from_object(ob.evaluated_get(depsgraph))
         twin = bpy.data.objects.new(ob.name, data)
         twin.matrix_world = home @ ob.matrix_world
         scene.collection.objects.link(twin)
-        parts.append(twin)
-    ob = join(scene, parts, "wallace_" + pose_name)
-    faces = len(ob.data.polygons)
-    if faces > 120000:
-        dec = ob.modifiers.new("fewer", "DECIMATE")
-        dec.ratio = 120000 / faces
-        bpy.ops.object.modifier_apply(modifier=dec.name)
-    unwrap(ob)
-    bake(ob, WALLACE_TEX, os.path.join(BAKED, f"wallace_{pose_name}.png"))
-    export(ob, os.path.join(OUT, f"wallace_{pose_name}.glb"))
-    log(f"wallace {pose_name}: {faces} faces -> {len(ob.data.polygons)}, {round(time.time() - t)} s")
+        keep_object_coords(twin)
+        groups.setdefault(_part_of(ob, name), []).append(twin)
+    total = sum(len(o.data.polygons) for parts in groups.values() for o in parts)
+    ratio = min(1.0, (120000 if name == "wallace" else 70000) / total)
+    top = bpy.data.objects.new(name + "_rig", None)
+    scene.collection.objects.link(top)
+    empties = {"body": top}
+    for joint in JOINTS:
+        e = bpy.data.objects.new(f"{name}_j_{joint}", None)
+        scene.collection.objects.link(e)
+        above = "arm_" + joint[-1] if joint.startswith("fore") else "body"
+        e.parent = empties[above]
+        e.location = pivots[joint] - pivots[above]
+        empties[joint] = e
+    faces = 0
+    for part, parts in groups.items():
+        ob = join(scene, parts, f"{name}_{part}")
+        if ratio < 1.0:
+            dec = ob.modifiers.new("fewer", "DECIMATE")
+            dec.ratio = ratio
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+        faces += len(ob.data.polygons)
+        unwrap(ob)
+        bake(ob, PART_TEX.get(part, 1024), os.path.join(BAKED, f"{name}_{part}.png"))
+        ob.data.transform(Matrix.Translation(-pivots[part])) # Turns about its own joint.
+        ob.parent = empties[part]
+        ob.matrix_parent_inverse = Matrix.Identity(4)
+        ob.location = (0, 0, 0)
+    export(top, os.path.join(OUT, name + "_rig.glb"))
+    log(f"{name} rig: {total} faces -> {faces}, parts {sorted(groups)}, {round(time.time() - t)} s")
 
 
-def crate_model():
-    with in_scene(scene_named("EXPORT_crate")):
-        _crate()
+def small_model(name, build, tex=1024):
+    """A crate, a job item or a costume form, standing on its own origin."""
+    with in_scene(scene_named("EXPORT_" + name)):
+        scene = bbb_lib.fresh_scene("EXPORT_" + name)
+        build()
+        ob = join(scene, realise(scene), name)
+        unwrap(ob)
+        bake(ob, tex, os.path.join(BAKED, name + ".png"))
+        export(ob, os.path.join(OUT, name + ".glb"))
+        log(name + " done")
 
 
-def _crate():
-    scene = bbb_lib.fresh_scene("EXPORT_crate")
-    bbb_rooms.crate(0, 0, 0, 0.42, 0.0)
-    ob = join(scene, realise(scene), "crate")
-    unwrap(ob)
-    bake(ob, 1024, os.path.join(BAKED, "crate.png"))
-    export(ob, os.path.join(OUT, "crate.glb"))
-    log("crate done")
+def wanted(name):
+    return ONLY is None or name in ONLY
 
 
 LEFTOVER = []
@@ -388,13 +524,16 @@ os.makedirs(BAKED, exist_ok=True)
 open(LOG, "w").close()
 with bbb_lib.cycles_gpu():
     for name in DOORS:
-        if ONLY is None or name in ONLY:
+        if wanted(name):
             room(name)
-    for pose_name, place in POSES.items():
-        if ONLY is None or "wallace" in ONLY:
-            wallace(pose_name, place)
-    if ONLY is None or "crate" in ONLY:
-        crate_model()
+    for who in HUNTERS:
+        if wanted(who):
+            rigged(who)
+    if wanted("crate"):
+        small_model("crate", lambda: bbb_rooms.crate(0, 0, 0, 0.42, 0.0))
+    for item in ITEM_MODELS:
+        if wanted(item):
+            small_model(item, bbb_roam.SPRITES[item][0], 1024 if item.startswith("form") else 512)
 if bpy.context.window:
     bpy.context.window.scene = BASE
 for ob, glb in EXPORTS:

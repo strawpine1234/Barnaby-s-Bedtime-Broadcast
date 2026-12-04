@@ -165,7 +165,7 @@ func _run() -> void:
 	await process_frame
 	await _click("start")
 	await _click("objective")
-	results["continue goes to the objective"] = main._screen is ObjectiveView
+	results["continue goes to the objective, in 3D"] = main._screen is Objective3D and main._screen.number == 6
 	DirAccess.remove_absolute(SaveData.DEFAULT_PATH)
 	if had:
 		FileAccess.open(SaveData.DEFAULT_PATH, FileAccess.WRITE).store_string(backup)

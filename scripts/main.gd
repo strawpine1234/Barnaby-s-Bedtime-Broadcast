@@ -19,7 +19,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# The nights and objectives choose their own ambience.
-	if not (_screen is NightView or _screen is ObjectiveView or _screen is Pantry3D):
+	if not (_screen is NightView or _screen is ObjectiveView or _screen is Objective3D):
 		Sfx.ambience(_menu_loops)
 
 
@@ -65,7 +65,7 @@ func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void
 ## F1 on a menu: jump to any night or objective, for testing.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1 \
-			and not (_screen is NightView or _screen is ObjectiveView or _screen is Pantry3D):
+			and not (_screen is NightView or _screen is ObjectiveView or _screen is Objective3D):
 		_test_menu()
 
 
@@ -110,9 +110,9 @@ func _set_window(full: bool) -> void:
 
 
 ## Fullscreen keeps the cursor on the game's screen while the game has focus. The
-## 3D pantry captures the mouse itself.
+## The 3D jobs capture the mouse themselves.
 func _free_mouse() -> void:
-	if not (_screen is Pantry3D):
+	if not (_screen is Objective3D):
 		Settings.free_mouse()
 
 
@@ -145,17 +145,11 @@ func _on_night_finished(survived: bool, night: int) -> void:
 
 
 func start_objective(number: int) -> void:
-	if number == 1:
-		# Stock the Pantry is played in 3D.
-		var walk := Pantry3D.new()
-		walk.finished.connect(_on_objective_finished.bind(number))
-		_swap(walk)
-		return
-	var view := ObjectiveView.new()
-	view.sim.rng.randomize()
-	view.sim.start(number)
-	view.finished.connect(_on_objective_finished.bind(number))
-	_swap(view)
+	# Every after-hours job is played in 3D.
+	var walk := Objective3D.new()
+	walk.number = number
+	walk.finished.connect(_on_objective_finished.bind(number))
+	_swap(walk)
 
 
 func _on_objective_finished(survived: bool, number: int) -> void:

@@ -1,0 +1,501 @@
+extends SceneTree
+## Jobs 2 to 6 in 3D: every room, hiding, each hunter's rules, and each job finished.
+## godot --path . -s tests/jobs3d_test.gd -- <output folder>
+## Uses a save file of its own; the player's real save is not touched.
+
+var out := ""
+var results := {}
+const SAVE := "user://jobs3d_test_save.json"
+const POSES_LATER := {"wallace": "arms", "odette": "wings", "pippin": "wave", "barnaby": "bell"}
+
+
+func _initialize() -> void:
+	_run()
+
+
+func fresh(number: int, still := true) -> Objective3D:
+	var view := Objective3D.new()
+	view.number = number
+	view.save_path = SAVE
+	root.add_child(view)
+	if still:
+		for who: String in view.hunters:
+			view.hunters[who]["next"] = 9999.0 # Hold them still unless a check wants them.
+		view.pair_time = -9999.0
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return view
+
+
+func _snap(shot: String) -> void:
+	for i in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out.path_join(shot + ".png"))
+
+
+## Stand at a point of a room, looking towards another.
+func stand(view: Objective3D, id: String, at: Vector3, look_at: Vector3) -> void:
+	if view.room != id:
+		view._show_room(id)
+	view._body.global_position = view._room_node(id).global_position + at
+	var d := look_at - at
+	view._body.rotation.y = atan2(-d.x, -d.z)
+	view._camera.rotation.x = atan2(d.y - Objective3D.EYE, Vector2(d.x, d.z).length())
+
+
+## Put a hunter right in front of the player.
+func in_front(view: Objective3D, who: String, metres: float) -> void:
+	var me := view._local_player()
+	var ahead := -view._body.global_transform.basis.z
+	view._place(who, view.room, me + ahead * metres, me)
+
+
+func ticks(view: Objective3D, seconds: float, step := 1.0 / 30.0) -> void:
+	for i in int(seconds / step):
+		view.tick(step)
+
+
+## Stand within reach of this room's hiding place and get in.
+func hide(view: Objective3D, id: String) -> void:
+	if view.room != id:
+		view._show_room(id)
+	var spot: Array = view.rooms[id]["data"]["hide"]
+	var centre := Objective3D.b2g(spot[0][0], spot[0][1])
+	var best := Vector3.ZERO
+	var near := INF
+	for s: Vector3 in view.rooms[id]["spots"]:
+		view._body.global_position = view._room_node(id).global_position + s
+		if view.can_hide() and Objective3D._flat(s - centre) < near:
+			near = Objective3D._flat(s - centre)
+			best = s
+	stand(view, id, best, centre + Vector3(0, 0.5, 0))
+	view.toggle_hide()
+
+
+func take_all(view: Objective3D, kind: String) -> void:
+	for id: String in view.sim.items:
+		var info: Dictionary = view.sim.items[id]
+		if info["kind"] == kind and view.items.has(id):
+			view._show_room(info["room"])
+			for who: String in view.awake:
+				if view.hunters[who]["room"] == view.room:
+					view._place(who, "", Vector3.ZERO) # Out of the way: this check is about the items.
+			view.light_on = true
+			view.take(id)
+
+
+func _run() -> void:
+	out = OS.get_cmdline_user_args()[0]
+	DirAccess.remove_absolute(SAVE)
+	root.size = Vector2i(1280, 720)
+
+	# --- Every room ---------------------------------------------------------
+	var view := fresh(2)
+	await process_frame
+	results["jobs 2-6 start in the booth with every room"] = view.room == "B" and view.rooms.size() == 13
+	results["the booth leads to both corners"] = not view._door_to("B", "4B")["locked"] and not view._door_to("B", "7B")["locked"]
+	var unpaired := []
+	for id: String in view.rooms:
+		for door: Dictionary in view.rooms[id]["doors"]:
+			if door["to"] != "" and view._door_to(door["to"], id).is_empty():
+				unpaired.append("%s>%s" % [id, door["to"]])
+	results["every door has a door back: %s" % [unpaired]] = unpaired.is_empty()
+	var linked := []
+	for id: String in ObjectiveData.LINKS:
+		for to: String in ObjectiveData.LINKS[id]:
+			if view._door_to(id, to).is_empty():
+				linked.append("%s>%s" % [id, to])
+	results["every link of the map is a door: %s" % [linked]] = linked.is_empty()
+	results["every room has floor for the hunters"] = view.rooms.values().all(
+			func(r: Dictionary) -> bool: return r["spots"].size() >= 10)
+	view.toggle_light()
+	await _snap("j3d_booth")
+	# Walk out of each doorway of each room and straight back: nothing wedges you.
+	var wedged := []
+	for id: String in view.rooms:
+		for door: Dictionary in view.rooms[id]["doors"]:
+			view._enter(id, door)
+			view._cut = 0.0
+			view._body.rotation.y = atan2(door["normal"].x, door["normal"].z) + 0.3 # Back towards it, at a slant.
+			for i in 90:
+				await physics_frame
+				view.tick(1.0 / 60.0, Vector2(0, 1), true)
+			if view.room != id:
+				continue # Went through: fine.
+			var there := view._local_player()
+			for i in 40:
+				await physics_frame
+				view.tick(1.0 / 60.0, Vector2(0, -1))
+			if view.room == id and Objective3D._flat(view._local_player() - there) < 0.8:
+				wedged.append("%s>%s" % [id, door["to"]])
+	results["no doorway wedges you: %s" % [wedged]] = wedged.is_empty()
+	# The Bedroom Stage can be walked up onto.
+	view._enter("1A", view._door_to("1A", "1B"))
+	view._cut = 0.0
+	var climbed := false
+	for i in 200:
+		await physics_frame
+		view.tick(1.0 / 60.0, Vector2(0, 1))
+		if view._body.global_position.y > 0.25:
+			climbed = true
+			break
+	results["you can step up onto the Bedroom Stage"] = climbed
+	view.light_on = true
+	view._torch.visible = true
+	await _snap("j3d_stage")
+	view.queue_free()
+
+	# --- Hiding -------------------------------------------------------------
+	view = fresh(3)
+	await process_frame
+	view._show_room("4A")
+	view._body.global_position = view._room_node("4A").global_position + Objective3D.b2g(0, 1.0)
+	results["too far from the locker to hide"] = not view.can_hide()
+	view.toggle_light()
+	hide(view, "4A")
+	results["in reach, E hides you, light off"] = view.hiding and not view.light_on
+	view.toggle_light()
+	results["no flashlight while hiding"] = not view.light_on
+	ticks(view, 0.6)
+	results["hiding, you crouch"] = view._camera.position.y < 1.0
+	var spot := view._local_player()
+	view.tick(0.1, Vector2(0, 1))
+	results["hiding, you cannot walk"] = Objective3D._flat(view._local_player() - spot) < 0.01
+	await _snap("j3d_hidden")
+	view.toggle_hide()
+	ticks(view, 0.6)
+	results["E again and you come out"] = not view.hiding and view._camera.position.y > 1.4
+	view.queue_free()
+
+	# --- Job 2: Odette and the generator ------------------------------------
+	view = fresh(2)
+	await process_frame
+	results["three fuses and two batteries lie about"] = view.items.size() == 5
+	results["Odette starts far off"] = view.hunters["odette"]["room"] != "" \
+			and ObjectiveData.distance(view.hunters["odette"]["room"], "B") >= 2
+	var fuse := ""
+	for id: String in view.sim.items:
+		if view.sim.items[id]["kind"] == "fuse":
+			fuse = id
+	view._show_room(view.sim.items[fuse]["room"])
+	view.take(fuse)
+	results["too dark to take anything"] = view.items.has(fuse)
+	view.light_on = true
+	view._place("odette", view.room, view._spot_far_from(view.rooms[view.room], view._local_player()))
+	view.take(fuse)
+	results["not while Odette watches"] = view.items.has(fuse)
+	view._place("odette", "", Vector3.ZERO)
+	view.take(fuse)
+	results["with the light, taken into the hand"] = not view.items.has(fuse) and view.held == fuse
+	# Odette in the beam: dazzled in 2 seconds, a flinch, and gone.
+	view._show_room("6")
+	stand(view, "6", Objective3D.b2g(0, 1.5), Objective3D.b2g(0, 4.5, 1.5))
+	view.light_on = true
+	in_front(view, "odette", 3.0)
+	await process_frame
+	results["Odette can be lit"] = view.is_lit("odette")
+	ticks(view, 1.9)
+	results["under 2 seconds she stays"] = view.hunters["odette"]["room"] == "6"
+	var flinched := false
+	for i in 40:
+		view.tick(1.0 / 30.0)
+		flinched = flinched or (view.hunters["odette"]["pivot"] as Node3D).rotation.x < -0.05
+	results["dazzled, she flinches and leaves"] = flinched and view.hunters["odette"]["room"] != "6" and not view.over
+	results["her flinch is under a second"] = Objective3D.FLINCH_SEC < 1.0
+	in_front(view, "odette", 3.0)
+	view.light_on = false
+	ticks(view, Objective3D.ODETTE_REACT_SEC + 0.2)
+	results["left in the dark, Odette gets you"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(2)
+	await process_frame
+	take_all(view, "fuse")
+	results["all three fuses in hand"] = view.sim.bag.size() == 3
+	view._show_room("6")
+	view.use_fixture("chart")
+	results["the wall chart gives the order"] = view.sim.knows_order
+	view._show_room("G")
+	var order: Array = view.sim.fuse_order
+	var wrong := ""
+	for id: String in view.sim.bag:
+		if view.sim.items[id]["key"] == order[2]:
+			wrong = id
+	var right := ""
+	for id: String in view.sim.bag:
+		if view.sim.items[id]["key"] == order[0]:
+			right = id
+	view._hold(right)
+	view.use_fixture("board")
+	view._hold(wrong)
+	view.use_fixture("board")
+	await create_timer(0.4).timeout
+	results["wrong order: they pop out, back into the hand"] = view.sim.fitted.is_empty() and view.sim.bag.size() == 3 \
+			and view._carried.size() == 3 and view.noise >= 0.9
+	for key: String in order:
+		for id: String in view.sim.bag.duplicate():
+			if view.sim.items[id]["key"] == key:
+				view._hold(id)
+				view.use_fixture("board")
+	results["the right order wins"] = view.over and view._survived
+	view.queue_free()
+
+	# --- Job 3: Pippin and the toys -----------------------------------------
+	view = fresh(3)
+	await process_frame
+	var toy := ""
+	for id: String in view.sim.items:
+		if view.sim.items[id]["kind"] == "toy" and view.sim.items[id]["room"] != "3":
+			toy = id
+	view._show_room(view.sim.items[toy]["room"])
+	view.light_on = true
+	view.take(toy)
+	results["a toy starts Pippin counting"] = view.pippin_count > 9.0
+	results["he counts on the Playroom Set, face to the wall"] = view.hunters["pippin"]["room"] == "3" \
+			and view.hunters["pippin"]["pose"] == "count"
+	ticks(view, Objective3D.COUNT_SEC + 0.2)
+	results["not hiding by ten: Pippin gets you"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(3)
+	await process_frame
+	view.hunters["pippin"]["next"] = 9999.0
+	view._start_count()
+	hide(view, "6")
+	ticks(view, Objective3D.COUNT_SEC + 0.1)
+	view.holding = true
+	results["hiding: he comes looking, in your room"] = not view.over and view.hunters["pippin"]["room"] == "6" \
+			and view.searched()
+	ticks(view, Objective3D.PIPPIN_SEARCH_SEC + 0.2)
+	results["breath held: he gives up"] = not view.over and view.hunters["pippin"]["room"] == ""
+	view.holding = false
+	view._start_count()
+	ticks(view, Objective3D.COUNT_SEC + 0.2)
+	results["the same hiding place twice running: found"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(3)
+	await process_frame
+	view._start_count()
+	hide(view, "6")
+	view.holding = false
+	ticks(view, Objective3D.COUNT_SEC + 0.1)
+	ticks(view, 1.2)
+	results["breathing while he searches: found"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(3)
+	await process_frame
+	view.hunters["pippin"]["next"] = 9999.0
+	for id: String in view.sim.items:
+		if view.sim.items[id]["kind"] != "toy":
+			continue
+		view._show_room(view.sim.items[id]["room"])
+		view.light_on = true
+		view.take(id)
+		view.pippin_count = -1.0
+		view._show_room("3")
+		view.use_fixture("chest")
+	results["four toys in the chest wins"] = view.over and view._survived and view.sim.placed == 4
+	view.queue_free()
+
+	# --- Job 4: the Understudy and the tapes --------------------------------
+	view = fresh(4)
+	await process_frame
+	var forms_ok := true
+	for id: String in ObjectiveData.FORMS:
+		var count := view._room_node(id).find_children("*", "Node3D", false, false).filter(
+				func(n: Node) -> bool: return n.scene_file_path.ends_with("form.glb")).size()
+		forms_ok = forms_ok and count == ObjectiveData.FORMS[id] and view._form_spare.has(id)
+	results["each room has the forms on its tag, and a spare place"] = forms_ok
+	view._show_room("5")
+	view._place("understudy", "5", view._form_spare["5"])
+	results["one form too many"] = view.understudy_here()
+	ticks(view, Objective3D.FORM_SEC - 0.5)
+	results["it waits a while"] = not view.over
+	view._enter("1B", view._door_to("1B", "5"))
+	ticks(view, 1.0)
+	view._enter("5", view._door_to("5", "1B"))
+	ticks(view, Objective3D.FORM_SEC - 0.5)
+	results["leaving the room starts its patience over"] = not view.over
+	ticks(view, 0.7)
+	results["stay too long and it has you"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(4)
+	await process_frame
+	var tape := ""
+	for id: String in view.sim.items:
+		if view.sim.items[id]["kind"] == "tape" and ObjectiveData.FORMS.has(view.sim.items[id]["room"]):
+			tape = id
+	var where: String = view.sim.items[tape]["room"]
+	view._show_room(where)
+	view.light_on = true
+	view._place("understudy", where, view._form_spare[where])
+	ticks(view, 2.0)
+	view.take(tape)
+	results["touch anything with it there: it has you"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(4)
+	await process_frame
+	take_all(view, "tape")
+	view._show_room("B")
+	view.use_fixture("desk")
+	results["six tapes locked in the desk wins"] = view.over and view._survived
+	view.queue_free()
+
+	# --- Job 5: Barnaby and the bell -----------------------------------------
+	view = fresh(5)
+	await process_frame
+	results["Barnaby and Wallace are both awake"] = view.awake.has("barnaby") and view.awake.has("wallace")
+	take_all(view, "clapper")
+	results["no clapper without a wrench"] = view.sim.bag.is_empty()
+	take_all(view, "wrench")
+	take_all(view, "clapper")
+	results["with the wrench, the clapper comes out"] = view.sim.bag.size() == 1
+	view._show_room("B")
+	view.use_fixture("desk")
+	results["locked in the drawer wins"] = view.over and view._survived
+	view.queue_free()
+	view = fresh(5)
+	await process_frame
+	view._place("wallace", "", Vector3.ZERO)
+	view._enter("1B", view._door_to("1B", "4A"))
+	view._cut = 0.0
+	view.light_on = true
+	in_front(view, "barnaby", 5.0)
+	var away: Vector3 = view._local_player() - view.hunters["barnaby"]["at"]
+	view.hunters["barnaby"]["node"].rotation.y = atan2(away.x, away.z) + 0.6 # Facing a little away.
+	await process_frame
+	var at: Vector3 = view.hunters["barnaby"]["at"]
+	var joints: Dictionary = view.hunters["barnaby"]["joints"]
+	var arm: Basis = joints["arm_l"].basis
+	var head: Basis = joints["head"].basis
+	ticks(view, 4.0)
+	results["in your light, Barnaby never moves"] = view.hunters["barnaby"]["at"] == at and not view.over
+	results["lit, his arms hold still"] = joints["arm_l"].basis.is_equal_approx(arm)
+	results["but his head turns to follow you"] = not joints["head"].basis.is_equal_approx(head) 			and signf(view.hunters["barnaby"]["look"].y) == -signf(0.6)
+	view.light_on = false
+	ticks(view, Objective3D.BARNABY_STEP_SEC + 0.1)
+	var nearer: float = Objective3D._flat(view._local_player() - view.hunters["barnaby"]["at"])
+	results["out of it, a step nearer"] = nearer < 4.6 and not view.over
+	ticks(view, Objective3D.BARNABY_STEP_SEC * 4)
+	results["and in the end he has you"] = view.over and not view._survived
+	view.queue_free()
+	view = fresh(5)
+	await process_frame
+	view._place("wallace", "", Vector3.ZERO)
+	view._enter("1B", view._door_to("1B", "4A"))
+	view._cut = 0.0
+	in_front(view, "barnaby", 4.0)
+	view.go_through(view._door_to("1B", "6"))
+	results["leave him unlit and he follows, right behind you"] = view.room == "6" and view.hunters["barnaby"]["room"] == "6"
+	view._cut = 0.0
+	view.light_on = true
+	view._place("barnaby", "6", view._local_player() + (-view._body.global_transform.basis.z) * 3.0, view._local_player())
+	await process_frame
+	view.go_through(view._door_to("6", "1B"))
+	results["leave with your light on him and he stays"] = view.room == "1B" and view.hunters["barnaby"]["room"] == "6"
+	view.queue_free()
+
+	# --- Job 6: all of them, two at a time ----------------------------------
+	view = fresh(6, false)
+	await process_frame
+	results["two awake at a time"] = view.awake == ObjectiveData.PAIRS[0]
+	for who: String in view.hunters:
+		view.hunters[who]["next"] = 9999.0
+	view.pair_time = ObjectiveData.PAIR_SEC
+	view.tick(0.05)
+	results["then the next two"] = view.awake == ObjectiveData.PAIRS[1]
+	view.pair_time = -9999.0
+	for who: String in view.hunters:
+		view.hunters[who]["next"] = 9999.0
+	for who: String in view.awake:
+		view._place(who, "", Vector3.ZERO)
+	take_all(view, "page")
+	view._show_room("G")
+	view.use_fixture("transmitter")
+	results["with the pages, the transmitter starts shutting down"] = view.sim.shutting_down
+	ticks(view, 2.6)
+	var dark := view._pilots.filter(func(b: MeshInstance3D) -> bool: return not b.visible).size()
+	results["its lights go out one by one"] = dark > 2 and dark < view._pilots.size()
+	view._enter("7A", view._door_to("7A", "G"))
+	results["walking away stops it"] = not view.sim.shutting_down
+	view._enter("G", view._door_to("G", "7A"))
+	view.use_fixture("transmitter")
+	view.light_on = true
+	stand(view, "G", Objective3D.b2g(1.0, 2.5), Objective3D.b2g(2.1, 5.0, 1.2))
+	await _snap("j3d_transmitter")
+	ticks(view, Objective3D.SHUTDOWN_SEC + 0.2)
+	results["stay five seconds and the broadcast ends"] = view.over and view._survived
+	view.queue_free()
+
+	# --- Alive where they stand: they move, but never step ---------------------
+	view = fresh(6)
+	await process_frame
+	var lively := []
+	for who: String in ["wallace", "odette", "pippin", "barnaby"]:
+		for each: String in view.hunters:
+			view._place(each, "", Vector3.ZERO)
+		view._enter("1B", view._door_to("1B", "4A"))
+		view._cut = 0.0
+		view.light_on = false # Barnaby holds still in the light; in the dark he does not.
+		in_front(view, who, 2.6)
+		var h: Dictionary = view.hunters[who]
+		var d: Vector3 = view._local_player() - h["at"]
+		h["node"].rotation.y = atan2(d.x, d.z) + 0.6 # Facing a little away from you.
+		var stood: Vector3 = h["node"].global_position
+		var parts := {}
+		for j: String in h["joints"]:
+			parts[j] = h["joints"][j].transform
+		var changed := {}
+		var turned := 0.0
+		for i in 300: # Ten seconds, of the motion alone: the rules are checked elsewhere.
+			view._animate(who, 1.0 / 30.0)
+			for j: String in parts:
+				if not h["joints"][j].transform.is_equal_approx(parts[j]):
+					changed[j] = true
+			turned = maxf(turned, absf(h["look"].y))
+		var still: bool = h["node"].global_position.is_equal_approx(stood) and h["room"] == "1B"
+		if not (still and changed.has("arm_l") and changed.has("arm_r") and changed.has("head") 				and changed.has("body") and turned > 0.3):
+			lively.append("%s %s %s %.2f" % [who, still, changed.keys(), turned])
+	results["each one breathes, sways, moves its arms and follows you with its head, without a step: %s" 			% [lively]] = lively.is_empty()
+	var limit := 0.0
+	var wal: Dictionary = view.hunters["wallace"]
+	in_front(view, "wallace", 2.6)
+	var before: Basis = wal["joints"]["arm_r"].basis
+	for i in 30:
+		view._animate("wallace", 1.0 / 30.0)
+		limit = maxf(limit, wal["joints"]["arm_r"].basis.get_rotation_quaternion().angle_to(before.get_rotation_quaternion()))
+		before = wal["joints"]["arm_r"].basis
+	results["slowly: no limb jumps in a frame (%.3f rad)" % limit] = limit < 0.08
+	view.queue_free()
+
+	# --- Each hunter in the beam, for a look ----------------------------------
+	view = fresh(6)
+	await process_frame
+	for who: String in ["wallace", "odette", "pippin", "barnaby", "understudy"]:
+		for each: String in view.hunters:
+			view._place(each, "", Vector3.ZERO)
+		view._enter("1B", view._door_to("1B", "4A"))
+		view._cut = 0.0
+		view.time = 20.0 # Past the briefing.
+		view.light_on = true
+		view._torch.visible = true
+		view._spill.visible = true
+		view._camera.rotation.x = -0.12
+		in_front(view, who, 2.6)
+		view.hunters[who]["node"].rotation.y += 0.4
+		await _snap("j3d_" + who)
+		if who != "understudy":
+			view.light_on = false
+			view._pose(who, POSES_LATER[who])
+			for i in 150:
+				view._animate(who, 1.0 / 30.0)
+			view.light_on = true
+			await _snap("j3d_%s_later" % who)
+	view.queue_free()
+
+	DirAccess.remove_absolute(SAVE)
+	var failures := 0
+	for what: String in results:
+		if not results[what]:
+			failures += 1
+			print("FAIL: ", what)
+	print("%d 3D job checks, %d failures" % [results.size(), failures])
+	quit(1 if failures > 0 else 0)

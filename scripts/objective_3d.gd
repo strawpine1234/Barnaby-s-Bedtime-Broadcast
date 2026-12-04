@@ -1,0 +1,2070 @@
+class_name Objective3D
+extends Control
+## The after-hours jobs as walkable 3D: WASD and mouselook through the studio's
+## rooms, with a flashlight, while the hunters of that job stalk the rooms around you.
+## Rooms, hunters and items come from blender/export_pantry3d.py.
+##
+## No hunter is ever seen walking. Each changes place only when nobody is looking at
+## it: out of view, behind a wall, or in the dark (the flashlight dies for a moment
+## whenever one moves in or next to your room). Where it stands it is alive: it
+## breathes, sways, lifts and lowers its arms, and turns its head to follow you.
+##
+## Job 1 (Stock the Pantry) keeps its own crates and clock. Jobs 2 to 6 keep their
+## items, fuse order and deliveries in an ObjectiveSim, as the 2D version does; this
+## screen only places things in 3D and runs the hunters.
+
+signal finished(survived: bool)
+
+const VIEW := Vector2(1280, 720)
+const DIR := "res://assets/pantry3d/"
+const ALL_ROOMS := ["B", "4B", "4A", "2", "3", "1B", "1A", "5", "6", "P", "7A", "7B", "G"]
+const PANTRY_ROOMS := ["4A", "2", "1B", "6", "P"]
+const SPACING := 80.0 ## Metres between rooms in the world; each is seen on its own.
+const EYE := 1.55
+const CROUCH := 0.72 ## Eye height while hiding.
+const HEAD := 1.6 ## Top of the player's body; anything wholly above it cannot stop a walker.
+const STEP_UP := 0.36 ## Low enough to walk up onto: the Bedroom Stage.
+const WALK := 2.1
+const CREEP := 0.95
+const CARRY_SLOW := 0.8
+const LOOK := 0.0026 ## Radians per pixel of mouse movement, before sensitivity.
+const REACH := 2.4 ## How far the hands reach for crates, items and notes.
+const DOOR_DEPTH := 0.8 ## How close to a doorway counts as walking into it.
+const DOOR_HALF := 0.6
+const HIDE_REACH := 1.5 ## How close to a hiding place you must be to get in.
+const BATTERY_DRAIN := 0.45 ## Percent per second with the flashlight on.
+const BATTERY_REST := 0.6 ## Percent per second back, while off, up to 15%.
+const TORCH_ANGLE := 24.0
+const TORCH_RANGE := 13.0
+const KILL_RANGE := 1.5
+const GRACE_SEC := 1.4 ## In reach and unlit this long, and Wallace has you.
+const RETREAT_MIN := 3.0 ## Held in the light between these many seconds (picked
+const RETREAT_MAX := 5.0 ## afresh each time he settles), and Wallace leaves the room.
+const OUT_NEAR := Vector2(0.9, 1.3) ## How long the flashlight dies when one moves in your room.
+const OUT_FAR := 0.45 ## And when one shuffles about next door.
+const SETTLE_SEC := 6.0 ## After you change rooms nobody follows for this long.
+const BREATH_SEC := 8.0
+const EXPOSED_SEC := 0.9 ## Breathing while something searches your hiding place.
+const SEARCH_SEC := 5.0
+const SEARCH_REPEATS := 4 ## Hide in the same room this many times running and you are found.
+const DAZZLE_SEC := 2.0
+const ODETTE_REACT_SEC := 8.0
+const ODETTE_MOVE_SEC := 5.0
+const ODETTE_HIDDEN_SEC := 6.0
+const BARNABY_STEP_SEC := 1.8
+const BARNABY_MOVE_SEC := 3.4
+const BARNABY_REACH := 2.2
+const COUNT_SEC := 10.0
+const PIPPIN_SEARCH_SEC := 4.0
+const PIPPIN_EVERY_SEC := 14.0
+const FORM_SEC := 8.0
+const FORM_GRACE_SEC := 1.5
+const UNDERSTUDY_MOVE_SEC := 8.0
+const SHUTDOWN_SEC := 5.0
+const FLINCH_SEC := 0.5
+const BRIEF_SEC := 10.0
+const CUT_SEC := 0.45 ## Static between rooms.
+const LIGHTS_ON_SEC := 3.5
+const WIN_SEC := 1.8
+const GOLD := Color(0.85, 0.75, 0.48)
+const PALE := Color(0.78, 0.76, 0.66)
+const RED := Color(0.9, 0.3, 0.2)
+const POSES := {"wallace": ["rest", "reach", "arms"], "odette": ["rest", "lean", "wings"],
+		"pippin": ["rest", "wave", "count"], "barnaby": ["rest", "bell", "reach"], "understudy": ["rest"]}
+## What each pose does to the joints. l and r: (forward, outward, elbow bend) for the arm
+## on the hunter's -x and +x side; head: (nod, turn, tilt); lean: the whole body tipped forward.
+## Hunters move between these slowly in plain view, but never step from where they stand.
+const GESTURES := {
+	"wallace": {"rest": {}, "reach": {"r": Vector3(1.2, 0.1, 0.3), "lean": 0.08, "head": Vector3(0.1, 0, 0)},
+		"arms": {"l": Vector3(1.25, 0, 0.2), "r": Vector3(1.35, 0, 0.2), "lean": 0.06}},
+	"odette": {"rest": {"l": Vector3(0.5, 0.15, 0), "r": Vector3(0.5, 0.15, 0), "head": Vector3(0.12, 0, 0)},
+		"lean": {"l": Vector3(0.2, 0.35, 0), "r": Vector3(-0.3, 0.1, 0), "lean": 0.16, "head": Vector3(-0.1, 0, 0.5)},
+		"wings": {"l": Vector3(0.1, 1.15, 0), "r": Vector3(0.1, 1.0, 0), "head": Vector3(0.05, 0, -0.3)}},
+	"pippin": {"rest": {}, "wave": {"l": Vector3(0.4, 2.0, 0.5), "r": Vector3(0.2, 0.2, 0.2), "head": Vector3(0, 0, -0.2)},
+		"count": {"l": Vector3(1.5, -0.35, 1.0), "r": Vector3(1.5, -0.35, 1.0), "head": Vector3(0.1, 0, 0)}},
+	"barnaby": {"rest": {}, "bell": {"l": Vector3(1.5, 0.15, 0.7), "head": Vector3(0, 0, -0.3)},
+		"reach": {"l": Vector3(1.3, 0, 0.4), "r": Vector3(1.65, 0.1, 0.3), "lean": 0.08}},
+}
+const GESTURE_MIN := 3.0 ## Seconds a hunter holds one pose before easing into another.
+const GESTURE_MAX := 7.0
+const GESTURE_RATE := 0.9 ## How quickly limbs ease toward a new pose: slow, like a tired motor.
+const LOOK_RATE := 0.8 ## How quickly a head turns to follow you.
+const LOOK_TURN := 0.75 ## The furthest a head turns from where the body faces.
+const CHEST := {"wallace": 1.3, "odette": 1.55, "pippin": 0.7, "barnaby": 1.6, "understudy": 1.25}
+const LOOPS := {"wallace": "breath_loop", "odette": "pages_loop"} ## Heard from where they stand.
+const COUNT_SPOT := Vector3(-0.5, 0.0, -3.9) ## Pippin counts here, on the Playroom Set, facing the wall.
+const HAND := Vector3(0.3, -0.42, -0.62)
+const BREATH_HINT := "SOMETHING IS HERE.  Hold the left mouse button to hold your breath."
+const HINTS := {
+	1: "Listen for Wallace's breathing. Keep your light on him and he cannot come closer.",
+	2: "Odette perches in the dark. Find her with your light and hold it on her for 2 seconds.",
+	3: "Each toy starts Pippin counting to ten. Be hidden by then, never in the same room twice running.",
+	4: "Count the costume forms against the room's tag. One too many? Touch nothing and leave.",
+	5: "Barnaby moves only out of your light: keep it on him as you back out. Wallace follows noise.",
+	6: "They are all awake, two at a time. Everything you learned still works.",
+}
+
+var number := 1 ## Which job; set before the screen is added.
+var job := {}
+var sim := ObjectiveSim.new() ## Items and deliveries for jobs 2 to 6.
+var rng := RandomNumberGenerator.new()
+var save_path := SaveData.DEFAULT_PATH
+var rooms := {} ## id -> {"node", "data", "doors": [{to, at, normal, locked, label}], "spots", "lamp"}
+var room := ""
+var time := 0.0 ## Seconds played; in the Pantry the lights come back on at the time limit.
+var battery := 100.0
+var light_on := false
+var noise := 0.0
+var carrying := -1 ## Job 1: index of the crate in hand, or -1.
+var placed := 0
+var crates: Array = [] ## Job 1: {"node", "room", "done"}
+var items := {} ## Jobs 2-6: item id -> its node, while it lies somewhere.
+var held := "" ## The item id in hand, of those in sim.bag.
+var memo_room := ""
+var over := false
+var paused := false
+var memo_text := ""
+var caption := ""
+var hunters := {} ## who -> {"room", "at", "pose", "lit", "here", "next", ...}
+var awake: Array = []
+var wallace := {} ## The same dictionary as hunters["wallace"], when he is in this job.
+var hiding := false ## In this room's hiding place.
+var holding := false ## Holding your breath, while hiding.
+var breath := BREATH_SEC
+var pippin_count := -1.0 ## Seconds left of Pippin's count, or -1.
+var shutdown := 0.0
+var pair := 0
+var pair_time := 0.0
+
+var _survived := false
+var _end_time := -1.0
+var _lit_up := false
+var _caption_time := 0.0
+var _cut := 0.0
+var _blink := 0.0
+var _settle := 0.0
+var _stride := 0.0
+var _bob := 0.0
+var _exposed := 0.0
+var _gasp := false
+var _hide_room := ""
+var _hide_repeats := 0
+var _pippin_spot := ""
+var _jumpscare: Array[Texture2D] = []
+var _prompt := ""
+var _world := Node3D.new()
+var _env := Environment.new()
+var _body := CharacterBody3D.new()
+var _camera := Camera3D.new()
+var _torch := SpotLight3D.new()
+var _spill := SpotLight3D.new()
+var _hand := Node3D.new()
+var _wallace: Node3D ## Wallace's node, when he is in this job.
+var _breath: AudioStreamPlayer3D
+var _hud := Control.new()
+var _camcorder := CamcorderLayer.new()
+var _memo_node: Node3D
+var _carried := {} ## Item id -> its node in the hand.
+var _board: Array = [] ## [item id, node] of the fuses fitted into the board, in order.
+var _pilots: Array[MeshInstance3D] = []
+var _hum: AudioStreamPlayer3D
+var _form_spare := {} ## Room -> where the Understudy stands among that room's forms.
+var _requested := {}
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	# Let mouse movement and clicks through the GUI to _input.
+	mouse_filter = MOUSE_FILTER_IGNORE
+	rng.randomize()
+	job = ObjectiveData.job(number)
+	add_child(_world)
+	_build_environment()
+	var list := room_list()
+	for i in list.size():
+		_build_room(list[i], Vector3(i * SPACING, 0, 0))
+	_build_player()
+	for who: String in cast():
+		_build_hunter(who)
+	if number == 1:
+		_build_crates()
+	else:
+		_start_job()
+	_build_memo()
+	if uses_forms():
+		_build_forms()
+	add_child(_camcorder)
+	_camcorder.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_hud)
+	_hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_hud.mouse_filter = MOUSE_FILTER_IGNORE
+	_hud.draw.connect(_draw_hud)
+	if number == 1:
+		_enter("4A", _door_to("4A", "4B")) # Coming in from the booth's corridor.
+		_wake(["wallace"])
+		_place_wallace("6", _spot_far_from(rooms["6"], Vector3.ZERO))
+	else:
+		_start_in_booth()
+		_wake(ObjectiveData.PAIRS[0] if number == 6 else job["hunters"])
+	Sfx.mic(true)
+	say("[clunk]  The power is out.  Press F for your flashlight.")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _exit_tree() -> void:
+	Settings.free_mouse()
+
+
+func room_list() -> Array:
+	return PANTRY_ROOMS if number == 1 else ALL_ROOMS
+
+
+## Every hunter this job can wake.
+func cast() -> Array:
+	if number == 1:
+		return ["wallace"]
+	if number == 6:
+		return ["wallace", "odette", "pippin", "barnaby", "understudy"]
+	return job["hunters"]
+
+
+func uses_forms() -> bool:
+	return "understudy" in cast()
+
+
+# --- Building the world -------------------------------------------------------
+
+## Blender's metres (x right, y away, z up) in Godot's (x right, y up, z towards you).
+static func b2g(x: float, y: float, z := 0.0) -> Vector3:
+	return Vector3(x, z, -y)
+
+
+static func _point(p: Array) -> Vector3:
+	return b2g(p[0], p[1], p[2] if p.size() > 2 else 0.0)
+
+
+func _build_environment() -> void:
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color.BLACK
+	# Pitch black: nothing is seen that the flashlight does not reach.
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.45, 0.5, 0.55)
+	_env.ambient_light_energy = 0.0
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.fog_enabled = true
+	_env.fog_light_color = Color.BLACK
+	_env.fog_density = 0.05
+	var holder := WorldEnvironment.new()
+	holder.environment = _env
+	_world.add_child(holder)
+
+
+func _build_room(id: String, origin: Vector3) -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "room_%s.json" % id))
+	var node := Node3D.new()
+	node.name = "room_" + id
+	node.position = origin
+	_world.add_child(node)
+	var walls := StaticBody3D.new()
+	node.add_child(walls)
+	for b: Array in data["boxes"]:
+		if b[0][2] - b[1][2] / 2.0 >= HEAD:
+			continue # Lintels and things on high shelves: walking under them must never wedge you.
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(b[1][0], b[1][2], b[1][1]).max(Vector3(0.05, 0.05, 0.05))
+		shape.shape = box
+		shape.position = b2g(b[0][0], b[0][1], b[0][2])
+		walls.add_child(shape)
+	var doors := []
+	for d: Dictionary in data["doors"]:
+		doors.append({"to": d["to"], "at": b2g(d["at"][0], d["at"][1]), "normal": b2g(d["normal"][0], d["normal"][1]),
+				"locked": d["locked"] or d["to"] not in room_list(), "label": d["label"]})
+	var spots: Array[Vector3] = []
+	for s: Array in data["spots"]:
+		spots.append(_point(s))
+	var bounds: Array = data["bounds"]
+	# The light that comes back on when time is up.
+	var lamp := OmniLight3D.new()
+	lamp.position = b2g((bounds[0] + bounds[1]) / 2.0, (bounds[2] + bounds[3]) / 2.0, data["size"][2] - 0.3)
+	lamp.omni_range = maxf(data["size"][0], data["size"][1]) * 1.2
+	lamp.light_color = Color(1, 0.88, 0.7)
+	lamp.light_energy = 0.55
+	lamp.visible = false
+	node.add_child(lamp)
+	rooms[id] = {"node": node, "data": data, "doors": doors, "spots": spots, "lamp": lamp}
+	node.visible = false
+
+
+## The room's own model, loaded the first time it is needed.
+func _ensure_model(id: String) -> void:
+	if not rooms[id].has("model"):
+		var model := _model("room_" + id)
+		rooms[id]["model"] = model
+		rooms[id]["node"].add_child(model)
+
+
+## Start loading the rooms next door, so walking in does not wait for the disk.
+func _preload_near(id: String) -> void:
+	for next: String in _neighbours(id):
+		if rooms[next].has("model"):
+			continue
+		for path: String in [DIR + "room_%s.glb" % next, DIR + "room_%s.jpg" % next]:
+			if not _requested.has(path) and not ResourceLoader.has_cached(path):
+				if ResourceLoader.load_threaded_request(path) == OK:
+					_requested[path] = true
+
+
+func _resource(path: String) -> Resource:
+	if _requested.has(path):
+		_requested.erase(path)
+		return ResourceLoader.load_threaded_get(path)
+	return load(path)
+
+
+## A baked model in the baked texture that sits beside it (Godot drops the copy in the .glb).
+func _model(name: String) -> Node3D:
+	var model: Node3D = (_resource(DIR + name + ".glb") as PackedScene).instantiate()
+	var skin := StandardMaterial3D.new()
+	skin.albedo_texture = _resource(DIR + name + ".jpg")
+	skin.roughness = 0.85
+	skin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = skin
+	return model
+
+
+func _build_player() -> void:
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.28
+	capsule.height = HEAD - 0.1 # A hand's width under anything that is kept.
+	shape.shape = capsule
+	shape.position.y = capsule.height / 2.0
+	_body.add_child(shape)
+	_body.collision_mask = 1
+	_body.floor_snap_length = 0.4
+	_world.add_child(_body)
+	_camera.position.y = EYE
+	_camera.fov = 70.0
+	_camera.near = 0.05
+	_camera.current = true
+	_body.add_child(_camera)
+	_torch.position = Vector3(0.16, -0.14, 0.0)
+	_torch.spot_angle = TORCH_ANGLE
+	_torch.spot_angle_attenuation = 1.4
+	_torch.spot_range = TORCH_RANGE
+	_torch.light_energy = 3.2
+	_torch.light_color = Color(1, 0.92, 0.78)
+	_torch.shadow_enabled = true
+	_camera.add_child(_torch)
+	_spill.position = _torch.position
+	_spill.spot_angle = 34.0 # A thin halo round the beam; past it, nothing.
+	_spill.spot_range = 7.0
+	_spill.light_energy = 0.05
+	_spill.light_color = _torch.light_color
+	_camera.add_child(_spill)
+	_hand.position = HAND
+	_camera.add_child(_hand)
+	_set_light(false)
+
+
+## A hunter in jointed parts, each in its own baked texture: the body, and under it
+## empties at the neck, shoulders and elbows that the game turns.
+func _rig(who: String) -> Dictionary:
+	var model: Node3D = (_resource(DIR + who + "_rig.glb") as PackedScene).instantiate()
+	var joints := {"body": model}
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var part := "body"
+		var above := mesh.get_parent()
+		if above.name.begins_with(who + "_j_"):
+			part = above.name.trim_prefix(who + "_j_")
+			joints[part] = above
+		var skin := StandardMaterial3D.new()
+		skin.albedo_texture = _resource(DIR + "%s_%s.jpg" % [who, part])
+		skin.roughness = 0.85
+		skin.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mesh.material_override = skin
+	return joints
+
+
+func _build_hunter(who: String) -> void:
+	var node := Node3D.new()
+	node.name = who
+	var pivot := Node3D.new() # Odette's flinch tips this, never the hunter's place.
+	node.add_child(pivot)
+	var joints := {}
+	if who == "understudy":
+		pivot.add_child(_model("form_blood")) # As still as the dummies it stands among.
+	else:
+		joints = _rig(who)
+		pivot.add_child(joints["body"])
+	node.visible = false
+	_world.add_child(node)
+	var still := {"l": Vector3.ZERO, "r": Vector3.ZERO, "head": Vector3.ZERO, "lean": 0.0}
+	var h := {"room": "", "at": Vector3.ZERO, "pose": "rest", "lit": 0.0, "reach": 0.0, "next": 5.0, "since": 0.0,
+			"hold": RETREAT_MIN, "here": 0.0, "dazzle": 0.0, "unseen": 0.0, "flinch": 0.0,
+			"state": "", "node": node, "pivot": pivot, "joints": joints, "loop": null,
+			"goal": still.duplicate(), "now": still.duplicate(), "look": Vector2.ZERO,
+			"clock": rng.randf_range(0.0, 60.0), "gesture": rng.randf_range(GESTURE_MIN, GESTURE_MAX)}
+	if LOOPS.has(who):
+		var loop := AudioStreamPlayer3D.new()
+		loop.stream = load(Sfx.path(LOOPS[who]))
+		loop.bus = &"Mic"
+		loop.unit_size = 3.0
+		loop.max_db = 3.0
+		loop.finished.connect(loop.play)
+		_world.add_child(loop)
+		h["loop"] = loop
+	hunters[who] = h
+	if who == "wallace":
+		wallace = h
+		_wallace = node
+		_breath = h["loop"]
+
+
+func _build_crates() -> void:
+	var store: Dictionary = rooms["2"]
+	for i in job["count"]:
+		var at: Array = store["data"]["items"][i]
+		var crate := _pickable("crate", 0.46, 0.21)
+		crate.position = _point(at)
+		crate.rotation.y = rng.randf_range(-0.6, 0.6)
+		crate.set_meta("crate", i)
+		store["node"].add_child(crate)
+		crates.append({"node": crate, "room": "2", "done": false})
+
+
+## Something the hands can take: its model, and a box the eye can land on.
+func _pickable(model: String, size: float, lift: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	body.add_child(_model(model))
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * size
+	shape.shape = box
+	shape.position.y = lift
+	body.add_child(shape)
+	return body
+
+
+## Jobs 2 to 6: the job's items, batteries and fixtures, placed as the ObjectiveSim decides.
+func _start_job() -> void:
+	sim.rng = rng
+	sim.start(number)
+	sim._wake([]) # The hunters are run here, in 3D.
+	sim.cue.connect(say)
+	sim.won.connect(_win)
+	for id: String in sim.items:
+		var info: Dictionary = sim.items[id]
+		var at: Array = rooms[info["room"]]["data"]["items"][info["slot"]]
+		var kind: String = info["kind"]
+		var node := _pickable("fuse_" + info["key"] if kind == "fuse" else kind, 0.34, 0.1)
+		node.position = _point(at)
+		node.rotation.y = rng.randf_range(-PI, PI)
+		node.set_meta("item", id)
+		rooms[info["room"]]["node"].add_child(node)
+		items[id] = node
+	_build_fixtures()
+
+
+func _build_fixtures() -> void:
+	var wanted := {2: ["chart", "board"], 3: ["chest"], 4: ["desk"], 5: ["desk"], 6: ["transmitter"]}
+	for id: String in rooms:
+		var fixtures: Dictionary = rooms[id]["data"].get("fixtures", {})
+		for name: String in fixtures:
+			if name not in wanted.get(number, []):
+				continue
+			var at: Array = fixtures[name] if name != "board" else fixtures[name][1]
+			var size: Vector3 = {"chart": Vector3(0.5, 0.65, 0.08), "board": Vector3(0.8, 0.5, 0.2),
+					"chest": Vector3(1.4, 0.9, 0.8), "desk": Vector3(3.3, 0.35, 0.95),
+					"transmitter": Vector3(1.4, 1.8, 0.3)}[name]
+			var body := StaticBody3D.new()
+			body.collision_layer = 4
+			body.collision_mask = 0
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = size
+			shape.shape = box
+			body.add_child(shape)
+			body.position = _point(at)
+			body.set_meta("fixture", name)
+			rooms[id]["node"].add_child(body)
+		if number == 6 and fixtures.has("lights"):
+			# The transmitter's pilot lights, which go out one by one as it shuts down.
+			var glow := StandardMaterial3D.new()
+			glow.albedo_color = Color(1, 0.15, 0.05)
+			glow.emission_enabled = true
+			glow.emission = Color(1, 0.12, 0.03)
+			glow.emission_energy_multiplier = 4.0
+			for p: Array in fixtures["lights"]:
+				var bulb := MeshInstance3D.new()
+				var ball := SphereMesh.new()
+				ball.radius = 0.024
+				ball.height = 0.048
+				bulb.mesh = ball
+				bulb.material_override = glow
+				bulb.position = _point(p) + Vector3(0, 0, 0.01)
+				rooms[id]["node"].add_child(bulb)
+				_pilots.append(bulb)
+			_hum = AudioStreamPlayer3D.new()
+			_hum.stream = load(Sfx.path("transmitter_loop"))
+			_hum.bus = &"Mic"
+			_hum.unit_size = 2.0
+			_hum.volume_db = -6.0
+			_hum.finished.connect(_hum.play)
+			rooms[id]["node"].add_child(_hum)
+			_hum.position = _point(fixtures["transmitter"])
+			_hum.play()
+
+
+## The costume forms: as many as each room's tag says, in its form spots. The spot
+## left over is where the Understudy stands when it is in that room.
+func _build_forms() -> void:
+	for id: String in rooms:
+		var spots: Array = rooms[id]["data"].get("forms", [])
+		if spots.is_empty() or not ObjectiveData.FORMS.has(id):
+			continue
+		var order := range(spots.size())
+		for i in range(order.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var keep: int = order[i]
+			order[i] = order[j]
+			order[j] = keep
+		var count: int = ObjectiveData.FORMS[id]
+		for k in count:
+			var form := _model("form")
+			form.position = _point(spots[order[k]])
+			form.rotation.y = rng.randf_range(-0.5, 0.5)
+			rooms[id]["node"].add_child(form)
+		_form_spare[id] = _point(spots[order[count]])
+
+
+## The optional note, on a wall in one of the rooms that has a spot for one.
+func _build_memo() -> void:
+	if number in SaveData.load_all(save_path)["memos"]:
+		return
+	if number == 1:
+		var choices := room_list().filter(func(id: String) -> bool: return rooms[id]["data"].has("memo"))
+		if choices.is_empty():
+			return
+		memo_room = choices[rng.randi_range(0, choices.size() - 1)]
+	else:
+		memo_room = sim.memo_room
+	if not rooms.has(memo_room) or not rooms[memo_room]["data"].has("memo"):
+		memo_room = ""
+		return
+	var at: Array = rooms[memo_room]["data"]["memo"]
+	var note := StaticBody3D.new()
+	note.collision_layer = 4
+	note.collision_mask = 0
+	var sheet := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.24, 0.32)
+	sheet.mesh = quad
+	var paper := StandardMaterial3D.new()
+	paper.albedo_color = Color(0.62, 0.57, 0.44)
+	sheet.material_override = paper
+	note.add_child(sheet)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 0.38, 0.06)
+	shape.shape = box
+	note.add_child(shape)
+	note.position = b2g(at[0], at[1] - 0.04, at[2]) # Just off the back wall, facing the room.
+	note.set_meta("memo", true)
+	rooms[memo_room]["node"].add_child(note)
+	_memo_node = note
+
+
+# --- Rooms and doors ----------------------------------------------------------
+
+func _room_node(id: String) -> Node3D:
+	return rooms[id]["node"]
+
+
+func _show_room(id: String) -> void:
+	if room != "":
+		_room_node(room).visible = false
+	room = id
+	sim.room = id
+	_ensure_model(id)
+	_room_node(id).visible = true
+	_preload_near(id)
+	for who: String in hunters:
+		hunters[who]["here"] = 0.0
+		(hunters[who]["node"] as Node3D).visible = hunters[who]["room"] == id
+	_exposed = 0.0
+
+
+## Jobs 2 to 6 begin in the Control Booth, in front of the desk.
+func _start_in_booth() -> void:
+	_show_room("B")
+	_body.global_position = _room_node("B").global_position + b2g(0.0, 0.3)
+	_body.rotation.y = 0.0
+	_settle = SETTLE_SEC
+
+
+## Walk in through a doorway: appear just inside it, facing into the room.
+func _enter(id: String, door: Dictionary) -> void:
+	_show_room(id)
+	var node := _room_node(id)
+	var at: Vector3 = door["at"] + door["normal"] * 1.05
+	_body.global_position = node.global_position + at
+	_body.velocity = Vector3.ZERO
+	_body.rotation.y = atan2(-door["normal"].x, -door["normal"].z)
+	_camera.rotation.x = 0.0
+	_settle = SETTLE_SEC
+	if sim.shutting_down and id != "G":
+		_stop_shutdown()
+	for who: String in awake:
+		var h: Dictionary = hunters[who]
+		if h["room"] == id and who in ["wallace", "odette", "barnaby"] and _flat(_local_player() - h["at"]) < 3.5:
+			# Never right on top of you as you come in.
+			_place(who, id, _spot_far_from(rooms[id], at))
+
+
+func _door_to(from: String, to: String) -> Dictionary:
+	for door: Dictionary in rooms[from]["doors"]:
+		if door["to"] == to:
+			return door
+	return {}
+
+
+func _neighbours(id: String) -> Array:
+	var out := []
+	for door: Dictionary in rooms[id]["doors"]:
+		if not door["locked"] and rooms.has(door["to"]):
+			out.append(door["to"])
+	return out
+
+
+## Where a hunter can go from a room: never into the booth.
+func _ways(id: String) -> Array:
+	return _neighbours(id).filter(func(to: String) -> bool: return to != "B")
+
+
+## The doorway the player stands in, if any.
+func door_here() -> Dictionary:
+	var me := _local_player()
+	for door: Dictionary in rooms[room]["doors"]:
+		var off: Vector3 = me - door["at"]
+		var side := Vector3(door["normal"].z, 0, -door["normal"].x)
+		if off.dot(door["normal"]) < DOOR_DEPTH and absf(off.dot(side)) < DOOR_HALF:
+			return door
+	return {}
+
+
+func go_through(door: Dictionary) -> void:
+	if door.is_empty() or _cut > 0.0 or hiding:
+		return
+	if door["locked"]:
+		say("Not until the job is done." if number == 1 and door["to"] in ["4B", "B"] else "Locked.")
+		return
+	var from := room
+	# Barnaby follows you out of a room unless your light is on him as you go.
+	var follows: bool = "barnaby" in awake and hunters["barnaby"]["room"] == room and not is_lit("barnaby") \
+			and door["to"] != "B"
+	_cut = CUT_SEC
+	noise = minf(noise + 0.08, 1.0)
+	Sfx.play("door_open", 0.0, -9.0)
+	_enter(door["to"], _door_to(door["to"], from))
+	if follows and _occupant(room, "barnaby") == "":
+		var me := _local_player()
+		var behind := me + _body.global_transform.basis.z * 1.8
+		var origin := _room_node(room).global_position + Vector3(0, 1.3, 0)
+		_place("barnaby", room, behind if _clear_line(origin + me, origin + behind) else _entry_spot(), me)
+		hunters["barnaby"]["next"] = BARNABY_MOVE_SEC
+		say("[a bell, right behind you]")
+
+
+func _local_player() -> Vector3:
+	return _body.global_position - _room_node(room).global_position
+
+
+static func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
+
+
+## The shortest way from one room towards another, keeping out of the booth.
+func _step_toward(from: String, to: String) -> String:
+	if from == to:
+		return from
+	var back := {to: to}
+	var queue := [to]
+	while not queue.is_empty():
+		var at: String = queue.pop_front()
+		for next: String in _neighbours(at):
+			if not back.has(next) and next != "B":
+				back[next] = at
+				queue.append(next)
+	return back.get(from, from)
+
+
+## Another hunter standing in a room ("" if none). The Understudy is among the forms, and
+## Pippin counting on the Playroom Set is not in anyone's way.
+func _occupant(id: String, who: String) -> String:
+	for other: String in awake:
+		if other != who and other != "understudy" and hunters[other]["room"] == id \
+				and hunters[other]["state"] != "count":
+			return other
+	return ""
+
+
+## Somewhere far from the player that nobody else is in.
+func _far_room() -> String:
+	var choices := []
+	for least: int in [3, 2, 1]:
+		choices = room_list().filter(func(id: String) -> bool:
+			return id != "B" and id != room and _occupant(id, "") == "" \
+					and ObjectiveData.distance(id, room) >= least)
+		if not choices.is_empty():
+			break
+	if choices.is_empty():
+		return ""
+	return choices[rng.randi_range(0, choices.size() - 1)]
+
+
+# --- Hunters: where they are, and whether they are seen ----------------------
+
+func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> void:
+	var h: Dictionary = hunters[who]
+	h["room"] = id
+	h["at"] = at
+	h["reach"] = 0.0
+	h["lit"] = 0.0
+	h["here"] = 0.0
+	h["dazzle"] = 0.0
+	h["unseen"] = 0.0
+	h["flinch"] = 0.0
+	h["hold"] = rng.randf_range(RETREAT_MIN, RETREAT_MAX)
+	var node: Node3D = h["node"]
+	(h["pivot"] as Node3D).rotation = Vector3.ZERO
+	if id == "":
+		node.visible = false
+		return
+	var choices: Array = POSES[who].filter(func(p: String) -> bool: return p != "count")
+	_pose(who, choices[rng.randi_range(0, choices.size() - 1)], true)
+	node.global_position = _room_node(id).global_position + at
+	var look := facing if facing != Vector3.ZERO else (_local_player() if id == room else Vector3(0, 0, -3))
+	var d := look - at
+	# Sometimes they face somewhere they have no reason to.
+	var turn := atan2(d.x, d.z) + (PI if rng.randf() < 0.15 and who != "understudy" else rng.randf_range(-0.3, 0.3))
+	node.rotation.y = turn
+	node.visible = id == room
+
+
+## Sets the pose a hunter eases into. snap puts it there at once: only ever unseen.
+func _pose(who: String, pose: String, snap := false) -> void:
+	var h: Dictionary = hunters[who]
+	h["pose"] = pose
+	if not GESTURES.has(who):
+		return
+	var shape: Dictionary = GESTURES[who][pose]
+	var goal: Dictionary = h["goal"]
+	var wobble := 0.0 if pose == "count" else 0.12 # Never quite the same twice.
+	for side: String in ["l", "r"]:
+		goal[side] = shape.get(side, Vector3.ZERO) + Vector3(rng.randf_range(-wobble, wobble),
+				rng.randf_range(-wobble, wobble) * 0.5, rng.randf_range(0.0, wobble))
+	goal["head"] = shape.get("head", Vector3.ZERO)
+	goal["lean"] = shape.get("lean", 0.0)
+	h["gesture"] = rng.randf_range(GESTURE_MIN, GESTURE_MAX)
+	if snap:
+		h["now"] = goal.duplicate()
+		h["look"] = Vector2.ZERO
+		_animate(who, 0.0)
+
+
+## Kept for the Pantry's own checks.
+func _place_wallace(id: String, at: Vector3, facing := Vector3.ZERO) -> void:
+	_place("wallace", id, at, facing)
+
+
+func _chest(who := "wallace") -> Vector3:
+	return (hunters[who]["node"] as Node3D).global_position + Vector3(0, CHEST[who], 0)
+
+
+## Can the player's camera see this hunter at all, lit or not?
+func in_view(who: String) -> bool:
+	if hunters[who]["room"] != room or not _camera.is_position_in_frustum(_chest(who)):
+		return false
+	return _clear_line(_camera.global_position, _chest(who))
+
+
+## Is the flashlight on this hunter?
+func is_lit(who: String) -> bool:
+	if not light_on or _blink > 0.0 or not in_view(who):
+		return false
+	var to := _chest(who) - _camera.global_position
+	var ahead := -_camera.global_transform.basis.z
+	return to.length() < TORCH_RANGE and rad_to_deg(ahead.angle_to(to)) < TORCH_ANGLE * 0.9
+
+
+func wallace_in_view() -> bool:
+	return in_view("wallace")
+
+
+func wallace_lit() -> bool:
+	return is_lit("wallace")
+
+
+func _clear_line(from: Vector3, to: Vector3) -> bool:
+	var space := _world.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	query.exclude = [_body.get_rid()]
+	return space.intersect_ray(query).is_empty()
+
+
+## Would someone be seen standing at this spot of the player's room?
+func _seen_at(at: Vector3) -> bool:
+	var p := _room_node(room).global_position + at + Vector3(0, 1.3, 0)
+	return _camera.is_position_in_frustum(p) and _clear_line(_camera.global_position, p)
+
+
+func _spot_far_from(info: Dictionary, from: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var far := -1.0
+	for s: Vector3 in info["spots"]:
+		var d := _flat(s - from) + rng.randf() * 0.5
+		if d > far:
+			far = d
+			best = s
+	return best
+
+
+func _any_spot(id: String) -> Vector3:
+	var spots: Array = rooms[id]["spots"]
+	return spots[rng.randi_range(0, spots.size() - 1)] if not spots.is_empty() else Vector3.ZERO
+
+
+## Where a hunter steps in: the doorway it came by if that is out of sight, else
+## somewhere far off and unseen.
+func _entry_spot(came := "") -> Vector3:
+	var me := _local_player()
+	var door := _door_to(room, came) if came != "" else {}
+	if not door.is_empty():
+		var inside: Vector3 = door["at"] + door["normal"] * 0.6
+		if not _seen_at(inside) and _flat(inside - me) > 3.0:
+			return inside
+	var spot := _spot_far_from(rooms[room], me)
+	var best := -1.0
+	for s: Vector3 in rooms[room]["spots"]:
+		var score := _flat(s - me) + (3.0 if not _seen_at(s) else 0.0)
+		if _flat(s - me) > 3.0 and score > best:
+			best = score
+			spot = s
+	return spot
+
+
+## A spot about `by` metres nearer the player than `dist`, out of sight if there is one
+## (right behind the player, with `behind_too`, when already close). INF if none.
+func _nearer(me: Vector3, by: Vector2, behind_too: bool, dist: float) -> Vector3:
+	var want := maxf(dist - rng.randf_range(by.x, by.y), 1.0)
+	var choices: Array[Vector3] = []
+	var unseen: Array[Vector3] = []
+	for s: Vector3 in rooms[room]["spots"]:
+		var d := _flat(s - me)
+		if d >= want - 0.6 and d <= want + 0.6:
+			choices.append(s)
+			if not _seen_at(s):
+				unseen.append(s)
+	if behind_too and dist < 3.0:
+		# Right behind you, if there is floor there.
+		var behind := me + _body.global_transform.basis.z * 1.1
+		var origin := _room_node(room).global_position + Vector3(0, 1.3, 0)
+		if _clear_line(origin + me, origin + behind):
+			unseen.clear()
+			unseen.append(behind)
+	var pool := unseen if not unseen.is_empty() else choices
+	return pool[rng.randi_range(0, pool.size() - 1)] if not pool.is_empty() else Vector3.INF
+
+
+## Put a hunter in another room, nowhere near the player.
+func _leave(who: String) -> void:
+	var h: Dictionary = hunters[who]
+	if h["room"] == room:
+		_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+	var to := _far_room()
+	_place(who, to, _any_spot(to) if to != "" else Vector3.ZERO)
+	h["next"] = rng.randf_range(6.0, 9.0)
+	h["state"] = ""
+	_exposed = 0.0
+
+
+## Move a hunter into a room that is not the player's.
+func _move_to(who: String, id: String) -> void:
+	_place(who, id, _any_spot(id))
+	if id in _neighbours(room):
+		_lights_out(OUT_FAR)
+
+
+## Come into the player's room, out of sight.
+func _come_in(who := "wallace") -> void:
+	var came: String = hunters[who]["room"]
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+	_place(who, room, _entry_spot(came))
+	hunters[who]["next"] = rng.randf_range(2.5, 4.0)
+	match who:
+		"wallace": say("[heavy breathing, close by]")
+		"odette": say("[pages rustle, close]")
+		"barnaby": say("[a bedside bell rings once]")
+
+
+## The flashlight dies for a moment whenever a hunter moves, then comes back by itself.
+func _lights_out(seconds: float) -> void:
+	if not light_on:
+		return
+	if _blink <= 0.0:
+		Sfx.play("flicker", 0.0, -6.0)
+	_blink = maxf(_blink, seconds)
+	_torch.visible = false
+	_spill.visible = false
+
+
+## A warning from the next room: its sound from the doorway between.
+func _warn(who: String) -> void:
+	var h: Dictionary = hunters[who]
+	var door := _door_to(room, h["room"])
+	if door.is_empty():
+		return
+	var sound: String = {"wallace": "pans", "odette": "pages", "barnaby": "bell"}.get(who, "")
+	if sound != "":
+		_sound_at(sound, door["at"] + Vector3(0, 1.2, 0), -5.0)
+
+
+# --- Hunters: what each does ---------------------------------------------------
+
+func _wake(list: Array) -> void:
+	for who: String in hunters:
+		if who not in list:
+			_place(who, "", Vector3.ZERO)
+			hunters[who]["state"] = ""
+	if "pippin" not in list:
+		pippin_count = -1.0
+	awake = list.filter(func(who: String) -> bool: return hunters.has(who))
+	for who: String in awake:
+		var h: Dictionary = hunters[who]
+		h["state"] = ""
+		match who:
+			"pippin":
+				_place(who, "", Vector3.ZERO)
+				h["next"] = PIPPIN_EVERY_SEC
+			"understudy":
+				_place(who, "", Vector3.ZERO)
+				h["next"] = UNDERSTUDY_MOVE_SEC
+			_:
+				var to := _far_room()
+				_place(who, to, _any_spot(to) if to != "" else Vector3.ZERO)
+				h["next"] = rng.randf_range(3.0, 6.0)
+
+
+func _tick_hunters(delta: float) -> void:
+	_settle = maxf(_settle - delta, 0.0)
+	for who: String in awake.duplicate():
+		if over:
+			return
+		var h: Dictionary = hunters[who]
+		h["since"] += delta
+		match who:
+			"wallace": _tick_wallace(delta)
+			"odette": _tick_odette(delta)
+			"pippin": _tick_pippin(delta)
+			"barnaby": _tick_barnaby(delta)
+			"understudy": _tick_understudy(delta)
+		_animate(who, delta)
+	_place_loops()
+
+
+## Hunters are never still and never walk while you can see them: they breathe and sway,
+## ease from one pose to the next, and turn their heads to follow you. Barnaby, caught in
+## the light, holds where he is; only his head keeps turning. Odette flinches when dazzled.
+func _animate(who: String, delta: float) -> void:
+	var h: Dictionary = hunters[who]
+	var pivot: Node3D = h["pivot"]
+	if h["flinch"] > 0.0:
+		h["flinch"] = maxf(h["flinch"] - delta, 0.0)
+		pivot.rotation = Vector3(-0.22 * sin(PI * (1.0 - h["flinch"] / FLINCH_SEC)), 0, 0)
+	else:
+		pivot.rotation = Vector3.ZERO
+	var joints: Dictionary = h["joints"]
+	if joints.is_empty():
+		return
+	var held: bool = who == "barnaby" and h["room"] == room and room != "" and is_lit(who)
+	if not held:
+		h["clock"] += delta
+		h["gesture"] -= delta
+		if h["gesture"] <= 0.0 and h["state"] != "count":
+			var choices: Array = POSES[who].filter(func(p: String) -> bool: return p != "count" and p != h["pose"])
+			_pose(who, choices[rng.randi_range(0, choices.size() - 1)])
+		var step := 1.0 - exp(-GESTURE_RATE * delta)
+		var now: Dictionary = h["now"]
+		var goal: Dictionary = h["goal"]
+		for key: String in ["l", "r", "head"]:
+			now[key] = (now[key] as Vector3).lerp(goal[key], step)
+		now["lean"] = lerpf(now["lean"], goal["lean"], step)
+	# The head follows you, slowly, as far as a neck turns.
+	var want := Vector2.ZERO
+	var node: Node3D = h["node"]
+	if h["room"] == room and room != "" and h["state"] != "count" and joints.has("head"):
+		var neck: Vector3 = (joints["head"] as Node3D).global_position
+		var eye: Vector3 = node.global_transform.affine_inverse() * _camera.global_position
+		var local: Vector3 = node.global_transform.affine_inverse() * neck
+		var to := eye - local
+		var turn := atan2(to.x, to.z)
+		if absf(turn) < 2.2: # Not when you are behind it.
+			want = Vector2(clampf(atan2(-to.y, Vector2(to.x, to.z).length()), -0.35, 0.3),
+					clampf(turn, -LOOK_TURN, LOOK_TURN))
+	h["look"] = (h["look"] as Vector2).lerp(want, 1.0 - exp(-LOOK_RATE * delta))
+	_set_joints(h)
+
+
+func _set_joints(h: Dictionary) -> void:
+	var joints: Dictionary = h["joints"]
+	var now: Dictionary = h["now"]
+	var t: float = h["clock"]
+	var counting: bool = h["state"] == "count"
+	# Breathing and a slow sway; while counting, the head bobs with each number.
+	var body: Node3D = joints["body"]
+	body.rotation = Vector3(now["lean"] + 0.012 * sin(t * 1.4), 0, 0.025 * sin(t * 0.55))
+	for side: String in ["l", "r"]:
+		if not joints.has("arm_" + side):
+			continue
+		var s := -1.0 if side == "l" else 1.0
+		var arm: Vector3 = now[side] + Vector3(0.05 * sin(t * 0.8 + s), 0, 0.06 * sin(t * 1.1 + 2.0 * s))
+		(joints["arm_" + side] as Node3D).basis = Basis(Vector3.BACK, s * arm.y) * Basis(Vector3.RIGHT, -arm.x)
+		(joints["fore_" + side] as Node3D).basis = Basis(Vector3.RIGHT, -maxf(arm.z, 0.0))
+	if joints.has("head"):
+		var head: Vector3 = now["head"] + Vector3(h["look"].x + (0.08 * maxf(sin(t * 6.0), 0.0) if counting else 0.0),
+				h["look"].y, 0.03 * sin(t * 0.7))
+		(joints["head"] as Node3D).basis = Basis(Vector3.UP, head.y) * Basis(Vector3.BACK, -head.z) * Basis(Vector3.RIGHT, head.x)
+
+
+## The shared hide-and-hold-your-breath rule. True once the searcher gives up.
+func _search(who: String, delta: float, seconds: float, repeats: int) -> bool:
+	var h: Dictionary = hunters[who]
+	h["here"] += delta
+	if not holding:
+		_exposed += delta
+		if _exposed > EXPOSED_SEC:
+			_die(who)
+			return false
+	if _hide_repeats >= repeats and h["here"] > seconds * 0.6:
+		_die(who)
+		return false
+	return h["here"] >= seconds
+
+
+func _tick_wallace(delta: float) -> void:
+	if wallace["room"] == room:
+		if hiding:
+			if _search("wallace", delta, SEARCH_SEC, SEARCH_REPEATS):
+				_leave("wallace")
+			return
+		_stalk(delta)
+	else:
+		wallace["next"] -= delta
+		if wallace["next"] <= 0.0:
+			wallace["next"] = rng.randf_range(3.5, 7.0)
+			_roam()
+
+
+## In the same room: closer whenever unwatched, gone if held in the light.
+func _stalk(delta: float) -> void:
+	var me := _local_player()
+	var dist := _flat(me - wallace["at"])
+	if wallace_lit():
+		wallace["lit"] += delta
+		wallace["reach"] = 0.0
+		if wallace["lit"] >= wallace["hold"]:
+			_retreat()
+		return
+	wallace["lit"] = maxf(wallace["lit"] - delta * 0.5, 0.0)
+	if dist < KILL_RANGE:
+		wallace["reach"] += delta
+		if wallace["reach"] >= GRACE_SEC:
+			_die("wallace")
+		return
+	wallace["next"] -= delta * (1.0 + noise)
+	if wallace["next"] > 0.0:
+		return
+	wallace["next"] = rng.randf_range(2.0, 3.6)
+	# Somewhere nearer, preferably where the player is not looking.
+	var spot := _nearer(me, Vector2(1.4, 2.4), true, dist)
+	if spot == Vector3.INF:
+		return
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y)) # Your light dies, and he is elsewhere.
+	_place_wallace(room, spot, me)
+
+
+## Elsewhere: he keeps to the rooms next to the player's, and comes in when he hears you.
+func _roam() -> void:
+	var near := _ways(room).filter(func(id: String) -> bool: return _occupant(id, "wallace") == "")
+	if near.is_empty():
+		return
+	var chance := 0.1 + noise * 0.55 + (0.12 if carrying >= 0 else 0.0)
+	if wallace["room"] in near and _settle <= 0.0 and room != "B" and _occupant(room, "wallace") == "" \
+			and rng.randf() < chance:
+		_come_in("wallace")
+		return
+	var to: String = near[rng.randi_range(0, near.size() - 1)]
+	var door := _door_to(to, room)
+	if rng.randf() < 0.35 and not door.is_empty():
+		# Standing in the doorway that leads to you, facing it.
+		_place_wallace(to, door["at"] + door["normal"] * 0.5, door["at"])
+	else:
+		_place_wallace(to, _any_spot(to))
+	_lights_out(OUT_FAR)
+	# Something to listen for: a pan, or a drag, from that doorway.
+	var here := _door_to(room, to)
+	if not here.is_empty() and rng.randf() < 0.6:
+		_sound_at(["pans", "drag"][rng.randi_range(0, 1)], here["at"] + Vector3(0, 1.0, 0), -6.0)
+
+
+func _retreat() -> void:
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+	var near := _ways(room)
+	if near.is_empty():
+		_leave("wallace")
+		return
+	var to: String = near[rng.randi_range(0, near.size() - 1)]
+	_place_wallace(to, _any_spot(to))
+	wallace["next"] = rng.randf_range(6.0, 9.0)
+	_settle = SETTLE_SEC
+	_sound_at("drag_away", _door_to(room, to)["at"] + Vector3(0, 1.0, 0), -4.0)
+
+
+## Odette perches in the dark and watches. Find her and hold your light on her.
+func _tick_odette(delta: float) -> void:
+	var h: Dictionary = hunters["odette"]
+	if h["room"] == room:
+		if h["flinch"] > 0.0:
+			if h["flinch"] <= delta:
+				say("[wings retreat]")
+				_leave("odette")
+			return
+		h["here"] += delta
+		if hiding:
+			if h["here"] >= ODETTE_HIDDEN_SEC:
+				_leave("odette")
+			return
+		if is_lit("odette"):
+			h["dazzle"] += delta
+			if h["dazzle"] >= DAZZLE_SEC:
+				h["flinch"] = FLINCH_SEC
+			return
+		h["dazzle"] = 0.0
+		if h["here"] >= ODETTE_REACT_SEC:
+			_die("odette")
+		return
+	h["next"] -= delta
+	if h["next"] > 0.0:
+		return
+	h["next"] = ODETTE_MOVE_SEC
+	var next := _step_toward(h["room"], room) if rng.randf() < 0.8 else _random_way(h["room"])
+	if next == room:
+		if _settle <= 0.0 and room != "B" and _occupant(room, "odette") == "":
+			_come_in("odette")
+	elif next != "" and _occupant(next, "odette") == "":
+		_move_to("odette", next)
+		_warn("odette")
+
+
+func _random_way(id: String) -> String:
+	var ways := _ways(id)
+	return ways[rng.randi_range(0, ways.size() - 1)] if not ways.is_empty() else ""
+
+
+## Barnaby moves only out of the light: a step nearer each time, and a bell.
+func _tick_barnaby(delta: float) -> void:
+	var h: Dictionary = hunters["barnaby"]
+	if h["room"] == room:
+		if hiding:
+			if _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS):
+				_leave("barnaby")
+			return
+		if is_lit("barnaby"):
+			return
+		h["unseen"] += delta
+		if h["unseen"] < BARNABY_STEP_SEC:
+			return
+		h["unseen"] = 0.0
+		var me := _local_player()
+		var dist := _flat(me - h["at"])
+		if dist <= BARNABY_REACH:
+			_die("barnaby")
+			return
+		var spot := _nearer(me, Vector2(1.6, 2.4), false, dist)
+		if spot == Vector3.INF:
+			return
+		_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+		_place("barnaby", room, spot, me)
+		_sound_at("bell_near", spot + Vector3(0, 1.6, 0), -2.0)
+		say("[a bell, much closer]")
+		return
+	h["next"] -= delta
+	if h["next"] > 0.0:
+		return
+	h["next"] = BARNABY_MOVE_SEC
+	var next := _step_toward(h["room"], room)
+	if next == room:
+		if _settle <= 0.0 and room != "B" and _occupant(room, "barnaby") == "":
+			_come_in("barnaby")
+	elif next != h["room"] and _occupant(next, "barnaby") == "":
+		_move_to("barnaby", next)
+		_warn("barnaby")
+
+
+func _start_count() -> void:
+	var h: Dictionary = hunters["pippin"]
+	pippin_count = COUNT_SEC
+	say("[Pippin: One... two...]")
+	# He counts on the Playroom Set, face to the wall, if he can get there unseen.
+	if rooms.has("3") and not (room == "3" and _seen_at(COUNT_SPOT)):
+		_place("pippin", "3", COUNT_SPOT, COUNT_SPOT + Vector3(0, 0, -1))
+		_pose("pippin", "count", true)
+		h["state"] = "count"
+
+
+## Pippin counts to ten, then looks for you. Be hiding, and not where you hid last time.
+func _tick_pippin(delta: float) -> void:
+	var h: Dictionary = hunters["pippin"]
+	if h["state"] == "seek":
+		if _search("pippin", delta, PIPPIN_SEARCH_SEC, 99):
+			say("[Pippin: You win!]")
+			_place("pippin", "", Vector3.ZERO)
+			h["state"] = ""
+			h["next"] = PIPPIN_EVERY_SEC
+		return
+	if pippin_count >= 0.0:
+		pippin_count -= delta
+		if pippin_count > 0.0:
+			return
+		pippin_count = -1.0
+		say("[Pippin: Ready or not!]")
+		if not hiding or _pippin_spot == room:
+			_die("pippin")
+			return
+		_pippin_spot = room
+		var other := _occupant(room, "pippin")
+		if other != "":
+			_leave(other)
+		var me := _local_player()
+		var spot := _nearer(me, Vector2(-2.0, -1.5), false, 0.5) # Two metres or so from you.
+		_place("pippin", room, spot if spot != Vector3.INF else _entry_spot(), me)
+		h["state"] = "seek"
+		_exposed = 0.0
+		return
+	if number == 6:
+		h["next"] -= delta
+		if h["next"] <= 0.0:
+			_start_count()
+
+
+func understudy_here() -> bool:
+	return "understudy" in awake and hunters["understudy"]["room"] == room
+
+
+## The Understudy stands among the costume forms as one of them. Stay too long in a
+## room with one form too many, or touch anything there, and it has you.
+func _tick_understudy(delta: float) -> void:
+	var h: Dictionary = hunters["understudy"]
+	var node: Node3D = h["node"]
+	if h["room"] == room:
+		h["here"] += delta
+		if not in_view("understudy"):
+			# Whenever you look away, it has turned to face you.
+			var d: Vector3 = _local_player() - h["at"]
+			node.rotation.y = atan2(d.x, d.z)
+		if h["here"] >= FORM_SEC:
+			_die("understudy")
+		return
+	h["next"] -= delta
+	if h["next"] > 0.0:
+		return
+	h["next"] = UNDERSTUDY_MOVE_SEC
+	var near := ([room] + _ways(room)).filter(func(id: String) -> bool: return _form_spare.has(id))
+	if near.is_empty():
+		return
+	var to: String = near[rng.randi_range(0, near.size() - 1)]
+	if to == room:
+		if _seen_at(_form_spare[to]) or _settle > 0.0:
+			h["next"] = 1.0
+			return
+		_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+	_place("understudy", to, _form_spare[to], _local_player() if to == room else Vector3.ZERO)
+
+
+func _tick_pairs(delta: float) -> void:
+	pair_time += delta
+	if pair_time < ObjectiveData.PAIR_SEC or hiding or pippin_count >= 0.0 \
+			or awake.any(func(who: String) -> bool: return hunters[who]["room"] == room):
+		return
+	pair_time = 0.0
+	pair = (pair + 1) % ObjectiveData.PAIRS.size()
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
+	_wake(ObjectiveData.PAIRS[pair])
+	say("[something powers down. Something else wakes.]")
+
+
+## Breathing and rustling: from them in the same room, through the doorway from next door.
+func _place_loops() -> void:
+	for who: String in hunters:
+		var h: Dictionary = hunters[who]
+		var loop: AudioStreamPlayer3D = h["loop"]
+		if loop == null:
+			continue
+		var where := Vector3.INF
+		var db := 0.0
+		if over or who not in awake or h["room"] == "":
+			pass
+		elif h["room"] == room:
+			where = _chest(who) + Vector3(0, 0.3, 0)
+		else:
+			var door := _door_to(room, h["room"])
+			if not door.is_empty():
+				where = _room_node(room).global_position + door["at"] + Vector3(0, 1.4, 0)
+				db = -9.0
+		if where == Vector3.INF:
+			loop.stop()
+			continue
+		loop.global_position = where
+		loop.volume_db = db
+		if not loop.playing:
+			loop.play()
+
+
+func _sound_at(sound: String, local: Vector3, db: float) -> void:
+	var player := AudioStreamPlayer3D.new()
+	player.stream = load(Sfx.path(sound))
+	player.bus = &"Mic"
+	player.unit_size = 3.0
+	player.volume_db = db
+	_world.add_child(player)
+	player.global_position = _room_node(room).global_position + local
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+# --- Hiding -------------------------------------------------------------------
+
+## Close enough to this room's hiding place to get in.
+func can_hide() -> bool:
+	if hiding or not rooms[room]["data"].has("hide"):
+		return false
+	var hide: Array = rooms[room]["data"]["hide"]
+	var me := _local_player()
+	var dx := maxf(absf(me.x - hide[0][0]) - hide[1][0] / 2.0, 0.0)
+	var dy := maxf(absf(-me.z - hide[0][1]) - hide[1][1] / 2.0, 0.0)
+	return Vector2(dx, dy).length() <= HIDE_REACH
+
+
+func toggle_hide() -> void:
+	if over or _cut > 0.0:
+		return
+	if hiding:
+		hiding = false
+		holding = false
+		Sfx.play("hide", 0.0, -3.0)
+		return
+	if not can_hide():
+		return
+	hiding = true
+	holding = false
+	_set_light(false)
+	_exposed = 0.0
+	_hide_repeats = _hide_repeats + 1 if _hide_room == room else 1
+	_hide_room = room
+	if sim.shutting_down:
+		_stop_shutdown()
+	Sfx.play("hide", 0.0, -3.0)
+
+
+func searched() -> bool:
+	return hiding and awake.any(func(who: String) -> bool:
+		return hunters[who]["room"] == room and who != "understudy" and hunters[who]["state"] != "count")
+
+
+func _breathe(delta: float) -> void:
+	breath = clampf(breath + (-delta if hiding and holding else delta * 1.5), 0.0, BREATH_SEC)
+	if breath <= 0.0:
+		_gasp = true
+		holding = false
+	elif breath >= 2.0:
+		_gasp = false
+
+
+# --- Crates, items, notes and the flashlight -----------------------------------
+
+## What the player is looking at, within reach: a crate, an item, a fixture, the note, or null.
+func looking_at() -> Node3D:
+	var from := _camera.global_position
+	var to := from - _camera.global_transform.basis.z * REACH
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1 | 2 | 4)
+	query.exclude = [_body.get_rid()]
+	var hit := _world.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not (hit["collider"] is Node3D):
+		return null
+	var thing: Node3D = hit["collider"]
+	for meta: String in ["crate", "memo", "item", "fixture"]:
+		if thing.has_meta(meta):
+			return thing
+	return null
+
+
+func use() -> void:
+	if over or _cut > 0.0:
+		return
+	if hiding:
+		toggle_hide()
+		return
+	if number == 1 and carrying >= 0:
+		if room == "P":
+			shelve()
+		else:
+			say("Take it to the Pantry.")
+		return
+	var thing := looking_at()
+	if thing == null:
+		if can_hide():
+			toggle_hide()
+		return
+	if thing.has_meta("crate"):
+		pick_up(int(thing.get_meta("crate")))
+	elif thing.has_meta("memo"):
+		read_memo()
+	elif thing.has_meta("item"):
+		take(thing.get_meta("item"))
+	elif thing.has_meta("fixture"):
+		use_fixture(thing.get_meta("fixture"))
+
+
+## Into the hand, in a quarter of a second.
+func _to_hand(node: Node3D, at: Vector3, turn: Vector3, size: float) -> void:
+	node.reparent(_hand if node is StaticBody3D and not node.has_meta("crate") else _camera, true)
+	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(node, "position", at, 0.25)
+	tween.tween_property(node, "rotation", turn, 0.25)
+	tween.tween_property(node, "scale", Vector3.ONE * size, 0.25)
+
+
+## Out of the hand to a place in a room, then left there (or gone, with `free`).
+func _to_place(node: Node3D, id: String, at: Vector3, turn: float, free := false) -> void:
+	node.reparent(_room_node(id), true)
+	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(node, "position", at, 0.3)
+	tween.tween_property(node, "rotation", Vector3(0, turn, 0), 0.3)
+	tween.tween_property(node, "scale", Vector3.ONE, 0.3)
+	if free:
+		tween.chain().tween_callback(node.queue_free)
+
+
+func pick_up(i: int) -> void:
+	var crate: Dictionary = crates[i]
+	if carrying >= 0 or crate["done"]:
+		return
+	carrying = i
+	var node: StaticBody3D = crate["node"]
+	node.collision_layer = 0
+	_to_hand(node, Vector3(0.3, -0.62, -0.75), Vector3(0, 0.2, 0), 0.8)
+	noise = minf(noise + 0.12, 1.0)
+	Sfx.play("pickup", 0.0, -4.0)
+
+
+func shelve() -> void:
+	if carrying < 0 or room != "P":
+		return
+	var crate: Dictionary = crates[carrying]
+	var node: StaticBody3D = crate["node"]
+	var at: Array = rooms["P"]["data"]["items"][placed]
+	_to_place(node, "P", _point(at), rng.randf_range(-0.5, 0.5))
+	crate["done"] = true
+	crate["room"] = "P"
+	carrying = -1
+	placed += 1
+	noise = minf(noise + 0.25, 1.0)
+	Sfx.play("place", 0.0, -2.0)
+	if placed >= job["count"]:
+		_win()
+
+
+func item_label(id: String) -> String:
+	var info: Dictionary = sim.items[id]
+	return {"fuse": "%s fuse" % info["key"], "toy": "toy", "tape": "tape", "clapper": "bell clapper",
+			"page": "script page", "battery": "battery", "wrench": "wrench"}.get(info["kind"], info["kind"])
+
+
+## Jobs 2 to 6: take an item, if the room allows it.
+func take(id: String) -> void:
+	if over or hiding or not items.has(id):
+		return
+	if not light_on:
+		say("Too dark to see. Use your flashlight.")
+		return
+	if "odette" in awake and hunters["odette"]["room"] == room:
+		say("Not while she is watching. Dazzle her first.")
+		return
+	if understudy_here() and hunters["understudy"]["here"] > FORM_GRACE_SEC:
+		_die("understudy")
+		return
+	sim.room = room
+	sim.light_on = true
+	sim.pick(id)
+	if sim.items[id]["room"] != "":
+		return # Not allowed: the sim said why.
+	var kind: String = sim.items[id]["kind"]
+	var node: StaticBody3D = items[id]
+	items.erase(id)
+	node.collision_layer = 0
+	noise = minf(noise + 0.1, 1.0)
+	Sfx.play("pickup", 0.0, -4.0)
+	if kind == "battery" or kind == "wrench":
+		if kind == "battery":
+			battery = minf(battery + 50.0, 100.0)
+		_to_hand(node, Vector3(0, -0.3, -0.3), Vector3.ZERO, 0.2) # Into a pocket.
+		get_tree().create_timer(0.3).timeout.connect(node.queue_free)
+		return
+	_to_hand(node, Vector3.ZERO, Vector3(-0.2, 0.5, 0.1), 0.5)
+	_carried[id] = node
+	_hold(id)
+	if kind == "toy" and "pippin" in awake and pippin_count < 0.0 and hunters["pippin"]["state"] != "seek":
+		_start_count()
+
+
+## Show one carried item in the hand; the rest are in the pockets.
+func _hold(id: String) -> void:
+	held = id
+	for each: String in _carried:
+		(_carried[each] as Node3D).visible = each == id
+
+
+## Mouse wheel: the next thing carried.
+func cycle_held(step: int) -> void:
+	var ids := sim.bag.filter(func(id: String) -> bool: return _carried.has(id))
+	if ids.is_empty():
+		return
+	var i := maxi(ids.find(held), 0)
+	_hold(ids[posmod(i + step, ids.size())])
+
+
+func _action(id: String) -> bool:
+	sim.room = room
+	return sim.actions().any(func(entry: Array) -> bool: return entry[0] == id)
+
+
+func use_fixture(name: String) -> void:
+	sim.room = room
+	match name:
+		"chart":
+			if _action("chart"):
+				sim.act("chart")
+				Sfx.play("paper")
+		"board":
+			if held != "" and sim.items[held]["kind"] == "fuse" and _action("fit " + held):
+				_fit(held)
+			else:
+				say("Three empty sockets. Bring the fuses.")
+		"chest":
+			if _action("deliver"):
+				var id := held
+				sim.act("deliver")
+				_drop(id, "3", _point(rooms["3"]["data"]["fixtures"]["chest"]) + Vector3(0, 0.2, 0), true)
+				Sfx.play("place", 0.0, -2.0)
+		"desk":
+			if _action("deliver"):
+				for id: String in sim.bag.duplicate():
+					_drop(id, "B", _point(rooms["B"]["data"]["fixtures"]["desk"]) + Vector3(rng.randf_range(-0.4, 0.4), 0.05, 0), false)
+				sim.act("deliver")
+			else:
+				say("Not yet.  " + sim.progress_text())
+		"transmitter":
+			if _action("shutdown"):
+				sim.act("shutdown")
+				shutdown = 0.0
+				noise = minf(noise + 0.8, 1.0)
+				say("Shutting down...  stay with it.")
+			elif not sim.shutting_down:
+				say("It is still on air.  Find the 3 script pages first.")
+
+
+## An item out of the hand into the room: into the toy chest, onto the desk...
+func _drop(id: String, where: String, at: Vector3, free: bool, turn := INF) -> void:
+	if not _carried.has(id):
+		return
+	var node: Node3D = _carried[id]
+	_carried.erase(id)
+	node.visible = true
+	_to_place(node, where, at, rng.randf_range(-0.6, 0.6) if turn == INF else turn, free)
+	if held == id:
+		held = ""
+		var rest := sim.bag.filter(func(each: String) -> bool: return _carried.has(each) and each != id)
+		if not rest.is_empty():
+			_hold(rest[0])
+
+
+func _fit(id: String) -> void:
+	var before := sim.fitted.size()
+	sim.act("fit " + id)
+	var sockets: Array = rooms["G"]["data"]["fixtures"]["board"]
+	if sim.fitted.size() > before:
+		# Pushed home into its socket.
+		_board.append([id, _carried[id]])
+		_drop(id, "G", _point(sockets[before]) + Vector3(0, 0, 0.05), false, 0.0)
+		Sfx.play("fuse", 0.0, -3.0)
+		return
+	# Wrong order: every fitted fuse jumps out of the board and back into the hand.
+	noise = 1.0
+	for entry: Array in _board:
+		var node: Node3D = entry[1]
+		var back := node.position + Vector3(0, 0.25, 0.45)
+		var tween := create_tween()
+		tween.tween_property(node, "position", back, 0.18).set_ease(Tween.EASE_OUT)
+		tween.tween_callback(_pocket.bind(entry[0], node))
+	_board.clear()
+
+
+## A fuse that popped out of the board goes back in your pocket.
+func _pocket(id: String, node: Node3D) -> void:
+	_carried[id] = node
+	node.reparent(_hand, false)
+	node.position = Vector3.ZERO
+	node.visible = held == ""
+	if held == "":
+		held = id
+
+
+func _stop_shutdown() -> void:
+	sim.shutting_down = false
+	shutdown = 0.0
+	for bulb: MeshInstance3D in _pilots:
+		bulb.visible = true
+
+
+func _tick_shutdown(delta: float) -> void:
+	if not sim.shutting_down:
+		return
+	shutdown += delta
+	noise = maxf(noise, 0.6)
+	var dark := int(shutdown / SHUTDOWN_SEC * _pilots.size())
+	for i in _pilots.size():
+		_pilots[i].visible = i >= dark
+	if _hum != null:
+		_hum.volume_db = lerpf(-6.0, -30.0, clampf(shutdown / SHUTDOWN_SEC, 0.0, 1.0))
+	if shutdown >= SHUTDOWN_SEC:
+		if _hum != null:
+			_hum.stop()
+		_win()
+
+
+func read_memo() -> void:
+	if memo_room != room or _memo_node == null:
+		return
+	if not light_on:
+		say("Too dark to read.")
+		return
+	memo_text = ObjectiveData.MEMOS[number - 1]
+	SaveData.add_memo(number, save_path)
+	_memo_node.queue_free()
+	_memo_node = null
+	memo_room = ""
+	Sfx.play("paper")
+
+
+func toggle_light() -> void:
+	if hiding:
+		say("Not while hiding.")
+		return
+	if battery <= 0.0 and not light_on:
+		say("[click]  The battery is dead. Leave it off a while.")
+		return
+	_set_light(not light_on)
+	Sfx.play("flashlight", 0.0, -6.0)
+
+
+func _set_light(on: bool) -> void:
+	light_on = on
+	_torch.visible = on
+	_spill.visible = on
+
+
+# --- Time and endings -----------------------------------------------------------
+
+## Seconds before the lights come back on, or -1 for a job with no clock.
+func time_left() -> float:
+	if not job.has("time_limit"):
+		return -1.0
+	return maxf(float(job["time_limit"]) - time, 0.0)
+
+
+func say(text: String) -> void:
+	caption = text
+	_caption_time = 4.0
+	Sfx.cue(text, 0.0)
+
+
+func _win() -> void:
+	if over:
+		return
+	over = true
+	_survived = true
+	Sfx.quiet()
+	Sfx.play("done")
+	_end_time = WIN_SEC
+
+
+func _die(who: String) -> void:
+	if over:
+		return
+	over = true
+	for h: Dictionary in hunters.values():
+		if h["loop"] != null:
+			(h["loop"] as AudioStreamPlayer3D).stop()
+	Sfx.quiet(true)
+	if who == "lights":
+		_lit_up = true
+		for id: String in rooms:
+			rooms[id]["lamp"].visible = true
+		_env.ambient_light_energy = 0.12
+		_set_light(false)
+		Sfx.play("flicker")
+		Sfx.play("light_on", 0.0, 2.0)
+		_end_time = LIGHTS_ON_SEC
+		return
+	Sfx.play("scare_" + who)
+	for i in NightConfig.JUMPSCARE_FRAMES:
+		_jumpscare.append(load(NightView.jumpscare_path(who, i)))
+	_end_time = NightConfig.jumpscare_seconds() + 1.3
+
+
+## Everything that happens in a step of play, apart from reading the keyboard and mouse.
+func tick(delta: float, move := Vector2.ZERO, creeping := false) -> void:
+	if over:
+		return
+	time += delta
+	if time_left() == 0.0:
+		_die("lights")
+		return
+	_cut = maxf(_cut - delta, 0.0)
+	_blink = maxf(_blink - delta, 0.0)
+	_caption_time = maxf(_caption_time - delta, 0.0)
+	if light_on:
+		battery = maxf(battery - BATTERY_DRAIN * delta, 0.0)
+		if battery <= 0.0:
+			_set_light(false)
+			say("[the flashlight dies]  Leave it off to let it recover.")
+	elif battery < 15.0:
+		battery += BATTERY_REST * delta
+	_torch.visible = light_on and _blink <= 0.0
+	_spill.visible = _torch.visible
+	# A weak battery gives a weak beam.
+	_torch.light_energy = 3.2 * clampf(0.35 + battery / 25.0, 0.35, 1.0)
+	_breathe(delta)
+	if hiding:
+		_camera_height(delta, CROUCH, 0.0)
+	else:
+		_walk(delta, move, creeping)
+	noise = maxf(noise - 0.08 * delta, 0.0)
+	_tick_hunters(delta)
+	if over:
+		return
+	_tick_shutdown(delta)
+	if number == 6:
+		_tick_pairs(delta)
+	var door := door_here()
+	if not hiding and not door.is_empty() and move.y > 0.5 and _into(door):
+		go_through(door)
+
+
+## Is the player pushing into the doorway rather than along it?
+func _into(door: Dictionary) -> bool:
+	var ahead := -_body.global_transform.basis.z
+	return ahead.dot(-door["normal"]) > 0.45
+
+
+## Eye height, with a gentle bob while walking; it eases to `target` (lower when hiding).
+func _camera_height(delta: float, target: float, bob: float) -> void:
+	var y := lerpf(_camera.position.y, target, clampf(delta * 8.0, 0.0, 1.0))
+	_camera.position.y = y if bob == 0.0 else target + bob
+	_hand.position = HAND + Vector3(bob * 0.4, bob * 0.6, 0)
+
+
+func _walk(delta: float, move: Vector2, creeping: bool) -> void:
+	var speed := (CREEP if creeping else WALK) * (CARRY_SLOW if carrying >= 0 else 1.0)
+	var basis := _body.global_transform.basis
+	var wish := (-basis.z * move.y + basis.x * move.x)
+	wish.y = 0.0
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	# move_and_slide steps by the frame it is called in, whatever delta this tick covers.
+	var frame := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+	var steps := maxf(delta / maxf(frame, 0.0001), 0.001)
+	_body.velocity = Vector3(wish.x * speed, -4.0, wish.z * speed) * steps
+	var before := _body.global_position
+	_body.move_and_slide()
+	_body.velocity /= steps
+	var walked := _flat(_body.global_position - before)
+	if wish.length() > 0.1 and walked < speed * delta * 0.5 and _body.is_on_wall():
+		_step_up(wish.normalized())
+		walked = _flat(_body.global_position - before)
+	if walked <= 0.0005:
+		_camera_height(delta, EYE, 0.0)
+		return
+	noise = minf(noise + walked * (0.04 if creeping else 0.13) * (1.6 if carrying >= 0 else 1.0), 1.0)
+	_stride += walked
+	_bob += walked
+	_camera_height(delta, EYE, sin(_bob * TAU / 1.25) * (0.012 if creeping else 0.03))
+	var step := 0.75 if creeping else 0.6
+	if _stride >= step:
+		_stride = 0.0
+		Sfx.play("step_slow" if creeping else "step_quick", 0.0, -18.0 if creeping else -10.0)
+
+
+## Up onto something low, such as the Bedroom Stage, when walking into its edge.
+func _step_up(ahead: Vector3) -> void:
+	var up := Vector3.UP * STEP_UP
+	var start := _body.global_transform
+	if _body.test_move(start, up):
+		return
+	var raised := start.translated(up)
+	var forward := ahead * 0.15
+	if _body.test_move(raised, forward):
+		return
+	_body.global_position += up + forward
+
+
+# --- Input and drawing ----------------------------------------------------------
+
+## The mouse is read here, before the GUI: any Control above this screen (main.gd's
+## own root is one) would otherwise take the events and the view would never turn.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not paused and not over:
+		var turn: Vector2 = event.relative * LOOK * Settings.sensitivity
+		_body.rotation.y -= turn.x
+		_camera.rotation.x = clampf(_camera.rotation.x - turn.y, -1.35, 1.35)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and not paused:
+		if memo_text != "":
+			memo_text = ""
+		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_LEFT and not hiding:
+			use()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			cycle_held(-1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cycle_held(1)
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if memo_text != "":
+			memo_text = ""
+			return
+		match event.keycode:
+			KEY_ESCAPE:
+				paused = not paused
+				if paused:
+					Settings.free_mouse()
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			KEY_F:
+				if not paused and not over:
+					toggle_light()
+			KEY_E:
+				if not paused:
+					use()
+			KEY_Q:
+				if not paused:
+					cycle_held(1)
+
+
+func _physics_process(delta: float) -> void:
+	_camcorder.advance(delta)
+	_camcorder.set_glitch(1.0 if not _jumpscare.is_empty() or _cut > 0.0 else 0.0)
+	if paused or memo_text != "":
+		queue_redraw()
+		_hud.queue_redraw()
+		return
+	if _end_time >= 0.0:
+		_end_time -= delta
+		if _end_time < 0.0:
+			finished.emit(_survived)
+			return
+	var move := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		move.y += 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		move.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		move.x += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		move.x -= 1.0
+	var was := holding
+	holding = hiding and not _gasp and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			or Input.is_physical_key_pressed(KEY_SPACE))
+	if holding != was and hiding:
+		Sfx.play("breath_in" if holding else "breath_out")
+	tick(delta, move, Input.is_physical_key_pressed(KEY_SHIFT))
+	Sfx.ambience(_ambience())
+	_prompt = _prompt_now()
+	_hud.queue_redraw()
+
+
+func _ambience() -> Dictionary:
+	if over:
+		return {}
+	var loops := {"roam_loop": -11.0, "camcorder_loop": -22.0, "mic_loop": -19.0}
+	if awake.any(func(who: String) -> bool: return hunters[who]["room"] == room and hunters[who]["state"] != "count"):
+		loops["heart_loop"] = -5.0
+	return loops
+
+
+func _prompt_now() -> String:
+	if over:
+		return ""
+	if hiding:
+		return "E   Come out"
+	if number == 1 and carrying >= 0 and room == "P":
+		return "E   Shelve the crate"
+	var door := door_here()
+	if not door.is_empty():
+		return door["label"] + ("   (locked)" if door["locked"] else "   >")
+	var thing := looking_at()
+	if thing != null:
+		if thing.has_meta("crate"):
+			return "E   Pick up the crate" if carrying < 0 else ""
+		if thing.has_meta("memo"):
+			return "E   Read the note"
+		if thing.has_meta("item"):
+			return "E   Pick up the " + item_label(thing.get_meta("item"))
+		if thing.has_meta("fixture"):
+			return _fixture_prompt(thing.get_meta("fixture"))
+	if can_hide():
+		return "E   Hide " + ObjectiveData.HIDES[room]
+	return ""
+
+
+func _fixture_prompt(name: String) -> String:
+	match name:
+		"chart":
+			return "E   Read the wall chart" if not sim.knows_order else "Wall chart: %s, %s, %s" % sim.fuse_order
+		"board":
+			if held != "" and sim.items[held]["kind"] == "fuse":
+				return "E   Fit the %s fuse" % sim.items[held]["key"]
+			return "The fuse board"
+		"chest":
+			return "E   " + job["verb"] if _action("deliver") else "The toy chest"
+		"desk":
+			return "E   " + job["verb"] if _action("deliver") else "The desk drawer"
+		"transmitter":
+			if sim.shutting_down:
+				return "Shutting down..."
+			return "E   Shut down the transmitter" if _action("shutdown") else "The transmitter, still on air"
+	return ""
+
+
+func _progress() -> String:
+	if number == 1:
+		return "%d / %d delivered%s" % [placed, job["count"], "  (carrying one)" if carrying >= 0 else ""]
+	return sim.progress_text()
+
+
+func _draw_hud() -> void:
+	var hud := _hud
+	if not _jumpscare.is_empty():
+		var t := NightConfig.jumpscare_seconds() + 1.3 - _end_time
+		var frame := int(t * NightConfig.JUMPSCARE_FPS)
+		if frame < _jumpscare.size():
+			hud.draw_texture_rect(_jumpscare[frame], Rect2(Vector2.ZERO, VIEW), false)
+		else:
+			hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color.BLACK)
+		return
+	if _cut > 0.0:
+		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, clampf(_cut / CUT_SEC, 0.0, 1.0) * 0.85))
+	if _lit_up:
+		_centered(330, "The lights are back on.", 40, GOLD)
+		_centered(376, "Out of time.", 24, PALE)
+		return
+	if over:
+		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color.BLACK)
+		_centered(360, "Done.", 44, GOLD)
+		return
+	if hiding:
+		_draw_hiding()
+	_text(Vector2(64, 64), job["title"], 26, GOLD)
+	var left := time_left()
+	if left >= 0.0:
+		var secs := ceili(left)
+		_text(Vector2(330, 64), "Lights on in %d:%02d" % [secs / 60, secs % 60], 22, RED if secs <= 60 else PALE)
+	_text(Vector2(64, 92), _progress(), 18, PALE)
+	_text(Vector2(966, 64), ObjectiveData.NAMES.get(room, room), 24, PALE)
+	var y := 120.0
+	if uses_forms() and ObjectiveData.FORMS.has(room):
+		var count: int = ObjectiveData.FORMS[room]
+		_text(Vector2(966, 92), "Room tag: %d costume form%s" % [count, "" if count == 1 else "s"], 16, GOLD)
+	if number == 2 and sim.knows_order:
+		_text(Vector2(64, y - 6), "Wall chart: %s, %s, %s" % sim.fuse_order, 16, GOLD)
+		y += 18
+	_bar(Vector2(64, y - 10), "Battery", battery / 100.0, Color(0.75, 0.65, 0.3))
+	_bar(Vector2(64, y + 10), "Noise", noise, Color(0.7, 0.25, 0.12))
+	if hiding or breath < BREATH_SEC:
+		_bar(Vector2(64, y + 30), "Breath", breath / BREATH_SEC, Color(0.35, 0.55, 0.65))
+	if sim.shutting_down:
+		_bar(Vector2(64, y + 50), "Shutdown", shutdown / SHUTDOWN_SEC, Color(0.8, 0.2, 0.1))
+	if held != "":
+		var more := sim.bag.filter(func(id: String) -> bool: return _carried.has(id)).size() > 1
+		_text(Vector2(820, 680), "In hand: " + item_label(held) + ("   (wheel or Q: next)" if more else ""), 16, PALE)
+	if pippin_count >= 0.0:
+		_centered(150, "Pippin is counting...  %d" % ceili(pippin_count), 22, RED)
+	if not hiding:
+		hud.draw_circle(VIEW * 0.5, 2.5, Color(PALE, 0.6))
+	if searched():
+		_centered(420, BREATH_HINT, 20, RED)
+	if _prompt != "":
+		_centered(470, _prompt, 20, PALE)
+	if time < BRIEF_SEC:
+		_centered(190, job["brief"], 22, PALE)
+		_centered(222, HINTS[number], 18, GOLD)
+		_centered(252, "WASD move    Mouse look    Shift creep    F flashlight    E or click: use, hide    Hold left mouse while hiding: hold breath    Esc pause", 15, PALE)
+	if _caption_time > 0.0 and Settings.shows(caption):
+		_centered(574, caption, 22, Color(0.92, 0.9, 0.78))
+	if memo_text != "":
+		hud.draw_rect(Rect2(290, 190, 700, 300), Color(0.6, 0.55, 0.4))
+		hud.draw_multiline_string(ThemeDB.fallback_font, Vector2(330, 250), memo_text,
+				HORIZONTAL_ALIGNMENT_LEFT, 620, 22, -1, Color(0.12, 0.09, 0.07))
+		hud.draw_string(ThemeDB.fallback_font, Vector2(330, 465), "Click to put it away",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.3, 0.25, 0.2))
+	if paused:
+		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.7))
+		_centered(350, "PAUSED", 36, PALE)
+		_centered(390, "Esc to go on", 18, PALE)
+
+
+## Peering out from the hiding place: a narrow gap, the rest in the dark.
+func _draw_hiding() -> void:
+	var hud := _hud
+	var locker: bool = ObjectiveData.HIDES.get(room, "") == "in the locker"
+	hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.55))
+	if locker:
+		for k in 9:
+			hud.draw_rect(Rect2(0, 60 + k * 72, VIEW.x, 46), Color(0.02, 0.025, 0.025, 0.95))
+	else:
+		hud.draw_rect(Rect2(0, 0, VIEW.x, 250), Color(0.01, 0.008, 0.006, 0.92))
+		hud.draw_rect(Rect2(0, 470, VIEW.x, 250), Color(0.01, 0.008, 0.006, 0.92))
+	_centered(640, "Hidden %s" % ObjectiveData.HIDES.get(room, ""), 18, PALE)
+
+
+func _text(at: Vector2, text: String, font_size: int, color: Color) -> void:
+	_hud.draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _centered(y: float, text: String, font_size: int, color: Color) -> void:
+	_hud.draw_string(ThemeDB.fallback_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, VIEW.x, font_size, color)
+
+
+func _bar(at: Vector2, label: String, amount: float, color: Color) -> void:
+	_text(at + Vector2(0, 10), label, 14, PALE)
+	_hud.draw_rect(Rect2(at + Vector2(80, 0), Vector2(130, 12)), Color(0.12, 0.12, 0.1, 0.9))
+	_hud.draw_rect(Rect2(at + Vector2(80, 0), Vector2(130 * clampf(amount, 0, 1), 12)), color)
