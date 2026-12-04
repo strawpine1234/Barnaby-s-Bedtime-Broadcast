@@ -23,8 +23,8 @@ const SIGNAL_LOSS_MAX_SEC := 3.0
 const POSTER_CAMS := ["4A", "4B", "7A"]
 const POSTER_CHANCE := [0.01, 0.01, 0.01, 0.02, 0.02, 0.02]
 
-const DRAIN_PER_BAR := 0.10
-const DRAIN_PER_EXTRA_NIGHT := 0.006
+const DRAIN_PER_BAR := 0.085 ## Percent per second for each usage bar (was 0.10, lowered 15%).
+const DRAIN_PER_EXTRA_NIGHT := 0.0042 ## Passive drain added per night after the first (was 0.006, lowered 30%).
 
 const MAX_LEVEL := 20
 const OPPORTUNITY_SEC := {

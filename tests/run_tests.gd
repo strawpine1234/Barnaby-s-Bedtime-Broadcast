@@ -191,8 +191,8 @@ func test_understudy() -> void:
 func test_power() -> void:
 	var sim := quiet(1)
 	run(sim, 100)
-	check(absf(sim.power - 90.0) < 0.01, "idle drain night 1")
-	check(absf(NightConfig.drain_per_second(6, 1) * 540 - 70.2) < 0.01, "idle drain night 6")
+	check(absf(sim.power - 91.5) < 0.01, "idle drain night 1")
+	check(absf(NightConfig.drain_per_second(6, 1) * 540 - 57.24) < 0.01, "idle drain night 6")
 	var killed := killer_of(sim)
 	sim.toggle_door("L")
 	sim.power = 0.01
