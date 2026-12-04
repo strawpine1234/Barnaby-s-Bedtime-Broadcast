@@ -17,6 +17,8 @@ func fresh() -> Pantry3D:
 	view.save_path = SAVE
 	root.add_child(view)
 	view.wallace["next"] = 999.0 # Hold him still unless a check wants him.
+	# Give the cursor back at once, so moving the real mouse during the run changes nothing.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return view
 
 
@@ -45,6 +47,20 @@ func _run() -> void:
 	results["three crates in the Prop Store"] = view.crates.size() == 3 \
 			and view.crates.all(func(c: Dictionary) -> bool: return c["room"] == "2")
 	results["six minutes on the clock"] = view.time_left() > 359.0 and view.time_left() <= 360.0
+	# Real mouse input, through the window as the player sends it.
+	var turned := view._body.rotation.y
+	var pitched := view._camera.rotation.x
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var look := InputEventMouseMotion.new()
+	look.relative = Vector2(120, 40)
+	look.position = Vector2(640, 360)
+	root.push_input(look)
+	await process_frame
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	results["moving the mouse turns and tilts the view"] = view._body.rotation.y < turned - 0.05 \
+			and view._camera.rotation.x < pitched - 0.02
+	view._body.rotation.y = turned
+	view._camera.rotation.x = pitched
 	view.toggle_light()
 	await _snap("p3d_hall")
 	var start: Vector3 = view._body.global_position
@@ -70,7 +86,14 @@ func _run() -> void:
 		await process_frame
 	await _snap("p3d_store")
 	results["looking at a crate shows it"] = view.looking_at() == crate
-	view.use()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(640, 360)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	root.push_input(click)
+	await process_frame
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	results["E picks it up"] = view.carrying == 0
 	view.use()
 	results["it can only go to the Pantry"] = view.carrying == 0 and view.placed == 0
@@ -122,7 +145,8 @@ func _run() -> void:
 	view._settle = 0.0
 	view.noise = 1.0
 	var came := false
-	for i in 40:
+	for i in 120:
+		view.noise = 1.0 # Keep making a racket: the check is that noise draws him, not luck.
 		view.tick(0.5)
 		if view.wallace["room"] == view.room:
 			came = true

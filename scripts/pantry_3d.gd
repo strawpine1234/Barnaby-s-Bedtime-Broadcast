@@ -88,6 +88,8 @@ var _memo_node: Node3D
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	# Let mouse movement and clicks through the GUI to _unhandled_input.
+	mouse_filter = MOUSE_FILTER_IGNORE
 	rng.randomize()
 	add_child(_world)
 	_build_environment()
