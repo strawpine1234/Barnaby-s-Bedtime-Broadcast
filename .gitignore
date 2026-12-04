@@ -8,3 +8,5 @@ backups/
 *.blend1
 *.blend2
 __pycache__/
+# Exported game
+build/
