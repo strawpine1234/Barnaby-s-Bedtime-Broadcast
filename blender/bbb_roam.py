@@ -233,13 +233,9 @@ def spots(name):
 # --- Things the game draws on top -------------------------------------------
 
 def form(blood=False):
-    cloth = hide("form_cloth", (0.3, 0.26, 0.19))
+    cloth = bbb_rooms.bbb_props.linen()
     # The odd one out: something has soaked through the cloth.
-    ball((0, 0, 1.28), (0.2, 0.14, 0.3), blood_cloth(2) if blood else cloth)
-    ball((0, 0, 0.98), (0.19, 0.15, 0.16), cloth)
-    rod((0, 0, 1.52), (0, 0, 1.64), 0.055, cloth)
-    rod((0, 0, 0.03), (0, 0, 0.95), 0.02, wood())
-    rod((0, 0, 0), (0, 0, 0.04), 0.2, wood())
+    bbb_rooms.bbb_props.dress_form(0, 0, cloth, blood=blood_cloth(2) if blood else None)
 
 
 def sprite_crate():

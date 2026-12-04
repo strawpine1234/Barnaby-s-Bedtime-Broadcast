@@ -13,6 +13,8 @@ from mathutils import Vector
 
 import bbb_mess
 importlib.reload(bbb_mess)
+import bbb_props
+importlib.reload(bbb_props)
 
 from bbb_cast import Batch, hide, tinted, wire
 from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, ring, rod
@@ -445,13 +447,9 @@ def cam_5():
             ob = curtain(-0.28, 0.28, 0, 1.82, rng.choice(colors), seed=k + int(y), z0=rng.uniform(.4, .9))
             ob.location = (x, y, 0)
             ob.rotation_euler.z = math.pi / 2 + rng.uniform(-.25, .25)
-    cloth = hide("form_cloth", (0.3, 0.26, 0.19))
+    cloth = bbb_props.linen()
     for x, y in ((-2.4, 3.7), (1.75, 4.2), (-0.6, 4.75)) if DRESS_FORMS else ():
-        ball((x, y, 1.28), (0.2, 0.14, 0.3), cloth)
-        ball((x, y, 0.98), (0.19, 0.15, 0.16), cloth)
-        rod((x, y, 1.52), (x, y, 1.64), 0.055, cloth)
-        rod((x, y, 0.03), (x, y, 0.95), 0.02, wood())
-        rod((x, y, 0), (x, y, 0.04), 0.2, wood())
+        bbb_props.dress_form(x, y, cloth, turn=x * 0.4)
     # Cracked make-up mirror with one working bulb.
     box((2.9, 3.2, 1.5), (0.05, 1.1, 0.9), mat("mirror", (0.25, 0.27, 0.26), rough=0.12, metal=1, grime=0.7, scale=3, bump_strength=0.02))
     box((2.65, 3.2, 0.8), (0.5, 1.3, 0.05), wood())
@@ -591,11 +589,13 @@ def booth():
         for j in range(3):
             y = 2.16 + j * 0.07
             rod((x, y, 0.88 + j * 0.011), (x, y, 0.91 + j * 0.011), 0.014, rng.choice((iron(), paint("knob_r", (0.3, 0.04, 0.03)), paint("knob_k", (0.03, 0.03, 0.03)))))
-    for i, (x, size) in enumerate(((-1.15, 0.46), (1.1, 0.5), (0.0, 0.36))):
-        z = 0.77 + size * 0.42 + (0.18 if i == 2 else 0)
-        box((x, 2.42, z), (size, 0.36, size * 0.82), paint("crt_case", (0.2, 0.185, 0.14)), bevel=0.06)
-        box((x, 2.235, z), (size * 0.78, 0.02, size * 0.6), mat("crt_dead" if i else "crt_live", (0.1, 0.22, 0.13) if i == 0 else (0.008, 0.011, 0.01),
-                                                                 rough=0.08, emit=0.12 if i == 0 else 0, grime=0.5, scale=9, bump_strength=0), bevel=0.15)
+    # Three old all-in-one computers; the left one still shows its last screen of text.
+    for i, (x, width, turn) in enumerate(((-1.15, 0.4, 0.22), (1.1, 0.42, -0.2), (0.0, 0.32, 0.0))):
+        z = 0.77
+        if i == 2: # Up on a riser behind the console.
+            box((0, 2.43, 0.86), (0.42, 0.36, 0.18), wood())
+            z = 0.95
+        bbb_props.computer(x, 2.2, z, width, live=i == 0, turn=turn)
     lamp((-1.15, 2.15, 1.0), (-1.1, 0.5, 0.8), 2.5, (0.45, 1, 0.6), size=0.3)
     rod((0.78, 1.85, 0.77), (0.78, 1.85, 0.87), 0.042, paint("mug", (0.35, 0.3, 0.2)))
     ring((0.83, 1.85, 0.82), 0.028, 0.007, paint("mug", (0.35, 0.3, 0.2)), rot=(math.pi / 2, 0, 0))
