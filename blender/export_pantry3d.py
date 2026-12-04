@@ -103,6 +103,13 @@ FIXTURES = {
     "B": {"desk": [0.0, 2.15, 0.8]},
 }
 ROOM_TEX = 4096
+# Walls, floors and ceilings are not baked: the game draws them sharp, in a tiling look of
+# their own, in the colour they have here. Material name -> look (shaders/surface.gdshader).
+LOOKS = {"room_ceiling": "ceiling", "room_hall": "plaster", "room_pantry": "plaster", "room_studio": "studio",
+         "room_brick": "brick", "paint_play_wall": "painted", "room_wardrobe": "wallpaper", "paint_supper_wall": "painted",
+         "room_plant": "block", "room_booth": "panel", "paint_studio_floor": "studio_floor", "paint_concrete": "concrete",
+         "paint_play_floor": "playmat", "paint_boards": "boards", "paint_supper_floor": "lino", "paint_lino": "lino",
+         "paint_carpet": "carpet"}
 # The hunters, exported jointed so the game can move their heads and arms.
 HUNTERS = ("wallace", "odette", "pippin", "barnaby")
 ITEM_MODELS = ("form", "form_blood", "toy", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench")
@@ -510,6 +517,55 @@ def _minus_doors(name, lo, hi):
     return pieces
 
 
+def _base_name(m):
+    return m.name.split(".")[0]
+
+
+def _shell_materials(scene):
+    """The room's floor, wall and ceiling materials: {material name: part}."""
+    out = {}
+    for ob in scene.objects:
+        if ob.type != "MESH" or not ob.active_material:
+            continue
+        part = "floor" if ob.name.startswith("floor") else "ceiling" if ob.name.startswith("ceiling")             else "wall" if ob.name.startswith(("back", "side", "front")) else None
+        if part and _base_name(ob.active_material) in LOOKS:
+            out.setdefault(_base_name(ob.active_material), part)
+    if "room_booth" in [_base_name(m) for m in bpy.data.materials] and scene.name.startswith("BOOTH"):
+        out.setdefault("room_booth", "wall")
+    return out
+
+
+def _colour(m):
+    ramp = next((n for n in m.node_tree.nodes if n.type == "VALTORGB"), None) if m.node_tree else None
+    c = ramp.color_ramp.elements[-1].color if ramp else (0.2, 0.2, 0.2, 1)
+    return [round(c[0], 4), round(c[1], 4), round(c[2], 4)]
+
+
+def _export_shell(scene, name, meshes, shell_of):
+    """Take the floor, walls and ceiling out of the room, joined one mesh per part, into
+    room_<name>_shell.glb; return each part's look and colour for the game."""
+    parts = {}
+    info = {}
+    used = set()
+    for ob in meshes:
+        names = [_base_name(m) for m in ob.data.materials if m]
+        part = next((shell_of[n] for n in names if n in shell_of), None)
+        if part is None or any(n not in shell_of for n in names if n != "export_grey"):
+            continue # Only what is wholly wall, floor or ceiling.
+        parts.setdefault(part, []).append(ob)
+        used.add(id(ob))
+        m = next(m for m in ob.data.materials if m and _base_name(m) in shell_of)
+        info.setdefault(part, {"look": LOOKS[_base_name(m)], "color": _colour(m)})
+    top = bpy.data.objects.new(f"room_{name}_shell", None)
+    scene.collection.objects.link(top)
+    for part, obs in parts.items():
+        ob = join(scene, obs, "shell_" + part)
+        ob.data.materials.clear()
+        ob.parent = top
+    export(top, os.path.join(OUT, f"room_{name}_shell.glb"))
+    return info, used
+
+
 def _room(name):
     t = time.time()
     scene, (w, d, h), bounds = build_room(name)
@@ -535,7 +591,10 @@ def _room(name):
         data["memo"] = list(bbb_roam.MEMO[name])
     if name in bbb_roam.HIDES:
         data["hide"] = [list(v) for v in bbb_roam.HIDES[name]]
+    shell_of = _shell_materials(scene)
     meshes = realise(scene)
+    data["shell"], used = _export_shell(scene, name, meshes, shell_of)
+    meshes = [m for m in meshes if id(m) not in used] # The others were joined into the shell, and are gone.
     ob = join(scene, meshes, "room_" + name)
     faces = len(ob.data.polygons)
     unwrap(ob)

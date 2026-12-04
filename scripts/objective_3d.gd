@@ -182,7 +182,7 @@ func _ready() -> void:
 	_build_environment()
 	# The whole studio, every room in its place on one floor plan, walked through seamlessly.
 	for id: String in ALL_ROOMS:
-		for path: String in [DIR + "room_%s.glb" % id, DIR + "room_%s.jpg" % id]:
+		for path: String in [DIR + "room_%s.glb" % id, DIR + "room_%s.jpg" % id, DIR + "room_%s_shell.glb" % id]:
 			if not ResourceLoader.has_cached(path) and ResourceLoader.load_threaded_request(path) == OK:
 				_requested[path] = true
 	for id: String in ALL_ROOMS:
@@ -343,6 +343,41 @@ func _ensure_model(id: String) -> void:
 		var model := _model("room_" + id)
 		rooms[id]["model"] = model
 		rooms[id]["node"].add_child(model)
+		_add_shell(id)
+
+
+## Looks of the floors, walls and ceilings, as numbered in shaders/surface.gdshader.
+const LOOKS := ["plaster", "painted", "brick", "block", "wallpaper", "studio", "panel", "ceiling",
+		"concrete", "lino", "boards", "carpet", "playmat", "studio_floor"]
+static var _surfaces := {}
+
+
+## The room's floor, walls and ceiling, drawn in fine detail by the surface shader.
+func _add_shell(id: String) -> void:
+	var path := DIR + "room_%s_shell.glb" % id
+	var looks: Dictionary = rooms[id]["data"].get("shell", {})
+	if looks.is_empty() or not ResourceLoader.exists(path):
+		return
+	var shell: Node3D = (_resource(path) as PackedScene).instantiate()
+	for mesh: MeshInstance3D in shell.find_children("shell_*", "MeshInstance3D", true, false):
+		var part := mesh.name.trim_prefix("shell_").get_slice("_", 0) # Blender's .002 arrives as _002.
+		if looks.has(part):
+			mesh.material_override = _surface(looks[part]["look"], looks[part]["color"])
+	rooms[id]["node"].add_child(shell)
+
+
+static func _surface(look: String, color: Array) -> ShaderMaterial:
+	var key := "%s %s" % [look, color]
+	if not _surfaces.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/surface.gdshader")
+		mat.set_shader_parameter("look", maxi(LOOKS.find(look), 0))
+		mat.set_shader_parameter("base_color", Vector3(color[0], color[1], color[2]))
+		mat.set_shader_parameter("fine_tex", preload("res://assets/surfaces/fine.png"))
+		mat.set_shader_parameter("blot_tex", preload("res://assets/surfaces/blot.png"))
+		mat.set_shader_parameter("cells_tex", preload("res://assets/surfaces/cells.png"))
+		_surfaces[key] = mat
+	return _surfaces[key]
 
 
 func _resource(path: String) -> Resource:
