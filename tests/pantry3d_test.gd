@@ -69,6 +69,41 @@ func _run() -> void:
 	results["W walks forward"] = view._body.global_position.distance_to(start) > 1.0
 	results["walking makes noise"] = view.noise > 0.05
 
+	# The booth door is locked: walking into it stops you, and you can always walk away.
+	var start_spot := view._local_player()
+	var booth_door: Dictionary = view._door_to("4A", "B")
+	view._body.global_position = view._room_node("4A").global_position + booth_door["at"] + booth_door["normal"] * 1.05
+	view._body.rotation.y = PI - 0.4 # Back into it at a slant, a step at a time as in play.
+	for i in 180:
+		await physics_frame
+		view.tick(1.0 / 60.0, Vector2(0, 1))
+	results["the booth door turns you back"] = view.room == "4A" and view.caption == "Not until the job is done."
+	var at_door := view._local_player()
+	for i in 40:
+		await physics_frame
+		view.tick(1.0 / 60.0, Vector2(0, -1))
+	results["and you can walk away from it"] = view._flat(view._local_player() - at_door) > 0.8
+	var wedged := []
+	for id: String in view.rooms:
+		view._enter(id, view.rooms[id]["doors"][0])
+		view._cut = 0.0
+		var door_at: Dictionary = view.rooms[id]["doors"][0]
+		view._body.rotation.y = atan2(door_at["normal"].x, door_at["normal"].z) # Back towards the door.
+		for i in 120:
+			await physics_frame
+			view.tick(1.0 / 60.0, Vector2(0, 1), true)
+		var there := view._local_player()
+		for i in 40:
+			await physics_frame
+			view.tick(1.0 / 60.0, Vector2(0, -1))
+		if view.room == id and view._flat(view._local_player() - there) < 0.8:
+			wedged.append(id)
+	results["no doorway wedges you: %s" % [wedged]] = wedged.is_empty()
+	view._enter("4A", view._door_to("4A", "B"))
+	view._cut = 0.0
+	view._body.global_position = view._room_node("4A").global_position + start_spot
+	view._body.rotation.y = 0.0
+
 	# Doors.
 	var door: Dictionary = view._door_to("4A", "2")
 	stand(view, door["at"] + door["normal"] * 0.5, door["at"])
@@ -137,9 +172,17 @@ func _run() -> void:
 	for i in 30:
 		view.tick(1.0 / 30.0)
 	results["lit, he does not move"] = view.wallace["at"] == where and view.wallace["room"] == "1B"
-	for i in 90:
+	for i in 55:
 		view.tick(1.0 / 30.0)
-	results["held in the light, he leaves the room"] = view.wallace["room"] != "1B" and not view.over
+	results["under three seconds in the light, he stays"] = view.wallace["room"] == "1B"
+	var dark_as_he_went := false
+	for i in 75:
+		view.tick(1.0 / 30.0)
+		if view.wallace["room"] != "1B":
+			dark_as_he_went = not view._torch.visible and view._blink >= 0.85
+			break
+	results["by five seconds in the light, he leaves the room"] = view.wallace["room"] != "1B" and not view.over
+	results["and the flashlight dies as he goes"] = dark_as_he_went
 	view.toggle_light()
 	view.wallace["next"] = 0.0
 	view._settle = 0.0
@@ -154,6 +197,23 @@ func _run() -> void:
 	results["noise brings him into your room"] = came
 	if came:
 		results["he comes in out of sight"] = not view.wallace_lit() and view._flat(view.wallace["at"] - view._local_player()) > 1.4
+	view.queue_free()
+
+	# Pitch black, and whenever he moves the flashlight dies for a moment.
+	view = fresh()
+	await process_frame
+	results["nothing lights the rooms but the flashlight"] = view._env.ambient_light_energy == 0.0
+	view.toggle_light()
+	me = view._local_player()
+	var behind := view._body.global_transform.basis.z
+	view._place_wallace(view.room, me + behind * 5.0)
+	var was: Vector3 = view.wallace["at"]
+	view.wallace["next"] = 0.0
+	view.tick(0.05)
+	results["when Wallace moves, the flashlight goes out"] = view.wallace["at"] != was and not view._torch.visible and not view._spill.visible
+	for i in 45:
+		view.tick(1.0 / 30.0)
+	results["and comes back on by itself"] = view.light_on and view._torch.visible
 	view.queue_free()
 
 	# Next door: his breathing comes through the doorway.

@@ -22,6 +22,17 @@ func _run() -> void:
 		await process_frame
 	results["winning a night starts the 3D pantry"] = main._screen is Pantry3D
 	results["checkpoint saved"] = SaveData.load_all()["pending"] == 1
+	# Inside the real game, the mouse turns the view: main.gd's own Control sits above it.
+	var walk: Pantry3D = main._screen
+	var turned := walk._body.rotation.y
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var look := InputEventMouseMotion.new()
+	look.relative = Vector2(150, 0)
+	look.position = Vector2(640, 360)
+	root.push_input(look)
+	await process_frame
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	results["in the game, the mouse turns the 3D view"] = walk._body.rotation.y < turned - 0.05
 	main._screen._die("wallace")
 	main._screen._end_time = 0.01
 	for i in 5:

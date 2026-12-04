@@ -117,7 +117,7 @@ def solid(ob):
     size = hi - lo
     if ob.name.startswith("floor"):
         return lo, hi
-    if lo.z > 1.9 or size.z < 0.12 or max(size) < 0.3:
+    if lo.z > 1.6 or size.z < 0.12 or max(size) < 0.3:
         return None
     top = ob
     while top.parent:

@@ -17,6 +17,7 @@ const ROOMS := ["4A", "2", "1B", "6", "P"]
 const START_ROOM := "4A"
 const SPACING := 80.0 ## Metres between rooms in the world; each is seen on its own.
 const EYE := 1.55
+const HEAD := 1.6 ## Top of the player's body; anything wholly above it cannot stop a walker.
 const WALK := 2.1
 const CREEP := 0.95
 const CARRY_SLOW := 0.8
@@ -30,11 +31,13 @@ const TORCH_ANGLE := 24.0
 const TORCH_RANGE := 13.0
 const KILL_RANGE := 1.5
 const GRACE_SEC := 1.4 ## In reach and unlit this long, and he has you.
-const RETREAT_SEC := 2.6 ## Lit this long, and he leaves the room.
+const RETREAT_MIN := 3.0 ## Held in the light between these many seconds (picked
+const RETREAT_MAX := 5.0 ## afresh each time he settles), and he leaves the room.
+const OUT_NEAR := Vector2(0.9, 1.3) ## How long the flashlight dies when he moves in your room.
+const OUT_FAR := 0.45 ## And when he shuffles about next door.
 const SETTLE_SEC := 6.0 ## After you change rooms he waits at least this long to follow.
 const BRIEF_SEC := 10.0
 const CUT_SEC := 0.45 ## Static between rooms.
-const BLINK_SEC := 0.35
 const LIGHTS_ON_SEC := 3.5
 const WIN_SEC := 1.8
 const GOLD := Color(0.85, 0.75, 0.48)
@@ -60,7 +63,7 @@ var paused := false
 var memo_text := ""
 var caption := ""
 var wallace := {"room": "", "at": Vector3.ZERO, "pose": "rest", "lit": 0.0, "reach": 0.0,
-		"next": 5.0, "since": 0.0}
+		"next": 5.0, "since": 0.0, "hold": RETREAT_MIN}
 
 var _survived := false
 var _end_time := -1.0
@@ -126,12 +129,13 @@ static func b2g(x: float, y: float, z := 0.0) -> Vector3:
 func _build_environment() -> void:
 	_env.background_mode = Environment.BG_COLOR
 	_env.background_color = Color.BLACK
+	# Pitch black: nothing is seen that the flashlight does not reach.
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.45, 0.5, 0.55)
-	_env.ambient_light_energy = 0.03
+	_env.ambient_light_energy = 0.0
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.fog_enabled = true
-	_env.fog_light_color = Color(0.02, 0.02, 0.02)
+	_env.fog_light_color = Color.BLACK
 	_env.fog_density = 0.05
 	var holder := WorldEnvironment.new()
 	holder.environment = _env
@@ -148,6 +152,8 @@ func _build_room(id: String, origin: Vector3) -> void:
 	var walls := StaticBody3D.new()
 	node.add_child(walls)
 	for b: Array in data["boxes"]:
+		if b[0][2] - b[1][2] / 2.0 >= HEAD:
+			continue # Lintels and things on high shelves: walking under them must never wedge you.
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(b[1][0], b[1][2], b[1][1]).max(Vector3(0.05, 0.05, 0.05))
@@ -189,9 +195,9 @@ func _build_player() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.28
-	capsule.height = 1.7
+	capsule.height = HEAD - 0.1 # A hand's width under anything that is kept.
 	shape.shape = capsule
-	shape.position.y = 0.85
+	shape.position.y = capsule.height / 2.0
 	_body.add_child(shape)
 	_body.collision_mask = 1
 	_body.floor_snap_length = 0.3
@@ -210,9 +216,9 @@ func _build_player() -> void:
 	_torch.shadow_enabled = true
 	_camera.add_child(_torch)
 	_spill.position = _torch.position
-	_spill.spot_angle = 55.0
+	_spill.spot_angle = 34.0 # A thin halo round the beam; past it, nothing.
 	_spill.spot_range = 7.0
-	_spill.light_energy = 0.15
+	_spill.light_energy = 0.05
 	_spill.light_color = _torch.light_color
 	_camera.add_child(_spill)
 	_set_light(false)
@@ -360,6 +366,7 @@ func _place_wallace(id: String, at: Vector3, facing := Vector3.ZERO) -> void:
 	wallace["at"] = at
 	wallace["reach"] = 0.0
 	wallace["lit"] = 0.0
+	wallace["hold"] = rng.randf_range(RETREAT_MIN, RETREAT_MAX)
 	var pose: String = POSES[rng.randi_range(0, POSES.size() - 1)]
 	wallace["pose"] = pose
 	for each: String in _poses:
@@ -437,7 +444,7 @@ func _stalk(delta: float) -> void:
 	if wallace_lit():
 		wallace["lit"] += delta
 		wallace["reach"] = 0.0
-		if wallace["lit"] >= RETREAT_SEC:
+		if wallace["lit"] >= wallace["hold"]:
 			_retreat()
 		return
 	wallace["lit"] = maxf(wallace["lit"] - delta * 0.5, 0.0)
@@ -470,8 +477,7 @@ func _stalk(delta: float) -> void:
 	var pool := hidden if not hidden.is_empty() else choices
 	if pool.is_empty():
 		return
-	if hidden.is_empty() and wallace_in_view():
-		_flicker() # In view but in the dark: the light stutters, and he is elsewhere.
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y)) # Your light dies, and he is elsewhere.
 	_place_wallace(room, pool[rng.randi_range(0, pool.size() - 1)], me)
 
 
@@ -493,6 +499,7 @@ func _roam() -> void:
 	else:
 		var spots: Array = info["spots"]
 		_place_wallace(to, spots[rng.randi_range(0, spots.size() - 1)])
+	_lights_out(OUT_FAR)
 	# Something to listen for: a pan, or a drag, from that doorway.
 	var here := _door_to(room, to)
 	if not here.is_empty() and rng.randf() < 0.6:
@@ -514,13 +521,14 @@ func _come_in() -> void:
 			if _flat(s - me) > 3.0 and score > best:
 				best = score
 				spot = s
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
 	_place_wallace(room, spot)
 	wallace["next"] = rng.randf_range(2.5, 4.0)
 	say("[heavy breathing, close by]")
 
 
 func _retreat() -> void:
-	_flicker()
+	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
 	var near := _neighbours(room)
 	var to: String = near[rng.randi_range(0, near.size() - 1)]
 	var spots: Array = rooms[to]["spots"]
@@ -530,9 +538,15 @@ func _retreat() -> void:
 	_sound_at("drag_away", _door_to(room, to)["at"] + Vector3(0, 1.0, 0), -4.0)
 
 
-func _flicker() -> void:
-	_blink = BLINK_SEC
-	Sfx.play("flicker", 0.0, -6.0)
+## Whenever Wallace moves, the flashlight dies for a moment, then comes back by itself.
+func _lights_out(seconds: float) -> void:
+	if not light_on:
+		return
+	if _blink <= 0.0:
+		Sfx.play("flicker", 0.0, -6.0)
+	_blink = maxf(_blink, seconds)
+	_torch.visible = false
+	_spill.visible = false
 
 
 ## His breathing: from him in the same room, through the doorway from next door.
@@ -728,6 +742,7 @@ func tick(delta: float, move := Vector2.ZERO, creeping := false) -> void:
 	elif battery < 15.0:
 		battery += BATTERY_REST * delta
 	_torch.visible = light_on and _blink <= 0.0
+	_spill.visible = _torch.visible
 	_walk(delta, move, creeping)
 	noise = maxf(noise - 0.08 * delta, 0.0)
 	_tick_wallace(delta)
@@ -769,11 +784,14 @@ func _walk(delta: float, move: Vector2, creeping: bool) -> void:
 
 # --- Input and drawing ----------------------------------------------------------
 
-func _unhandled_input(event: InputEvent) -> void:
+## The mouse is read here, before the GUI: any Control above this screen (main.gd's
+## own root is one) would otherwise take the events and the view would never turn.
+func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not paused and not over:
 		var turn: Vector2 = event.relative * LOOK * Settings.sensitivity
 		_body.rotation.y -= turn.x
 		_camera.rotation.x = clampf(_camera.rotation.x - turn.y, -1.35, 1.35)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and not paused:
 		if memo_text != "":
 			memo_text = ""
@@ -781,7 +799,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			use()
-	elif event is InputEventKey and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
 		if memo_text != "":
 			memo_text = ""
 			return
