@@ -4,6 +4,7 @@ Rooms span x = -w/2..w/2 and y = 0..d, with the camera high up near y = 0.
 Characters are instances of the originals in the BBB scene.
 """
 import math
+import os
 import random
 
 import importlib
@@ -169,6 +170,42 @@ def poster(x, y, z, turn=0.0, w=0.6):
     box(at(-w * 0.24, -h * 0.13, 0.014), (w * 0.2, 0.01, h * 0.07), paper(), rot=(0, 0, turn), bevel=0)
     for u, v in ((-.3, .33), (-.15, .12), (.35, .4), (.33, .02), (-.36, 0.0)):
         ball(at(u * w, v * h, 0.01), 0.012, paint("moon", (0.5, 0.4, 0.15)))
+
+
+CAST_POSTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art", "cast_poster_aged.png")
+
+
+def cast_poster(x, y, z, w=0.6, turn=0.0):
+    """The show's cast poster, fifteen years on (tools/make_cast_poster.py --aged), flat on a wall.
+    turn 0 faces -y. The picture is read from object coordinates, so it survives the 3D studio's join and bake."""
+    h = w * 2260 / 1600
+    ob = box((x, y, z), (w, 0.004, h), None, rot=(0, 0, turn), bevel=0, name="cast_poster")
+    m = bpy.data.materials.get("cast_poster_aged")
+    if m is None:
+        m = bpy.data.materials.new("cast_poster_aged")
+        m.use_nodes = True
+        nt = m.node_tree
+        bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Roughness"].default_value = 0.8
+        coord = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(coord.outputs["Object"], sep.inputs[0])
+        u = nt.nodes.new("ShaderNodeMath")
+        u.operation, u.inputs[1].default_value = "ADD", 0.5 # Seen from the front (-y), +x is on the right.
+        nt.links.new(sep.outputs["X"], u.inputs[0])
+        v = nt.nodes.new("ShaderNodeMath")
+        v.operation, v.inputs[1].default_value = "ADD", 0.5
+        nt.links.new(sep.outputs["Z"], v.inputs[0])
+        uv = nt.nodes.new("ShaderNodeCombineXYZ")
+        nt.links.new(u.outputs[0], uv.inputs["X"])
+        nt.links.new(v.outputs[0], uv.inputs["Y"])
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(CAST_POSTER, check_existing=True)
+        tex.extension = "EXTEND"
+        nt.links.new(uv.outputs[0], tex.inputs["Vector"])
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    ob.data.materials.append(m)
+    return ob
 
 
 def crate(x, y, z, size, turn=0.0):
@@ -606,6 +643,8 @@ def booth():
     rod((1.14, 1.9, 0.87), (1.36, 1.9, 0.87), 0.022, paint("phone", (0.2, 0.04, 0.03)))
     for x in (1.14, 1.36):
         ball((x, 1.88, 0.86), 0.034, paint("phone", (0.2, 0.04, 0.03)))
+    # The cast poster, taped up on the right wall between the buttons and the back corner.
+    cast_poster(*side(1, 2.69, 0.074, 1.6), w=0.93, turn=-math.pi / 2)
     # Reel-to-reel rack, hanging wires, poster.
     box((-1.4, 3.1, 0.75), (0.4, 0.45, 1.5), iron())
     for z in (0.95, 1.3):
@@ -662,7 +701,7 @@ def booth():
     bbb_mess.scatter(-2.0, 2.0, 0.4, 3.25, 41, [(s * 2.0, DOOR_Y, 0.75) for s in (-1, 1)])
     # The booth floor is mostly desk, so some of it was left where it shows.
     m = bbb_mess
-    m.place(m.backpack, -1.45, 2.1, 0.77, 0.4, seed=3)         # Dumped on the end of the desk.
+    m.place(m.pippin_plush, -1.47, 2.08, 0.77, 0.8, seed=3)  # On the desk end, clear of the screens (and of the doorway, where the 3D studio clears clutter).
     m.place(m.party_hat, 1.5, 2.2, 0.77, 1.0, seed=4)
     m.place(m.backpack, -1.9, 2.25, 0.0, -1.2, seed=7)          # Floor, between desk and wall.
     m.place(m.costume, 1.92, 2.2, 0.0, 0.3, seed=8)

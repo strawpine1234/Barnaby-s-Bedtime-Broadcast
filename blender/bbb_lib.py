@@ -1,11 +1,13 @@
 """Shared Blender helpers for Barnaby's Bedtime Broadcast."""
 
 import contextlib
+import time
 
 import bpy
 from mathutils import Vector
 
 SCENE = "BBB"
+FRESH = False # True builds things as new: own material names, hardly any grime (the cast poster).
 
 
 def fresh_scene(name=SCENE):
@@ -36,6 +38,8 @@ def fresh_scene(name=SCENE):
 
 def mat(name, color, rough=0.85, metal=0.0, grime=0.6, scale=5.0, emit=0.0, bump_strength=0.35):
     """Base colour broken up by dark, noisy grime and a light bump."""
+    if FRESH:
+        name, grime, bump_strength = "new_" + name, grime * 0.15, bump_strength * 0.4
     m = bpy.data.materials.get(name)
     if m and m.users:
         return m
@@ -263,7 +267,15 @@ def render(path):
     scene = bpy.context.scene
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(path)
-    bpy.ops.render.render(write_still=True)
+    for attempt in range(4):
+        try:
+            bpy.ops.render.render(write_still=True)
+            return
+        except RuntimeError as error:
+            # Windows sometimes holds the old picture open for a moment (a scan or a preview).
+            if "cannot save" not in str(error) or attempt == 3:
+                raise
+            time.sleep(2)
 
 
 @contextlib.contextmanager

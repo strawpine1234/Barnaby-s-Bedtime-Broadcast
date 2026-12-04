@@ -10,7 +10,21 @@ import bmesh
 import bpy
 from mathutils import Vector, noise
 
+import bbb_lib
 from bbb_lib import ball, blood_cloth, box, empty, mat, ring, rod
+
+# Built as new (bbb_lib.FRESH): only these holes of each shell are kept, the openings
+# the costume was made with (eyes, mouth, neck, cuffs, hems); every rip is closed.
+KEEP = {"owl_body": (1,), "owl_shawl": (0, 2), "owl_head": (0,), "owl_face": (0, 1, 3),
+        "walrus_body": (3,), "walrus_bib": (1,), "walrus_upper": (0,), "walrus_fore": (0, 1), "walrus_leg": (0,),
+        "walrus_head": (0, 1, 2), "walrus_jaw": (0,), "pango_head": (0, 1, 2), "pango_jaw": (0,),
+        "badger_chest": (1,), "gown": (0, 1, 2, 3), "gown_sleeve": (0,), "badger_head": (0, 1, 2),
+        "badger_stripe": (0, 1), "badger_jaw": (0,)}
+GLOVE = (0.4, 0.36, 0.3) # Built as new: the covered limbs and mitts of whoever is being built.
+
+
+def glove():
+    return hide("h_glove_%d_%d_%d" % tuple(int(c * 99) for c in GLOVE), GLOVE)
 
 
 # --- Materials --------------------------------------------------------------
@@ -37,6 +51,9 @@ def bone():
 
 def hide(name, color, rough=0.9, fuzz=140.0):
     """Filthy fabric/rubber. The "torn" attribute blackens the edges of holes."""
+    fresh = bbb_lib.FRESH
+    if fresh:
+        name = "new_" + name
     m = bpy.data.materials.get(name)
     if m:
         return m
@@ -69,8 +86,8 @@ def hide(name, color, rough=0.9, fuzz=140.0):
         link(b, n.inputs[1])
         return n.outputs[0]
 
-    base = ramp(tex(2.6, 14), 0.28, [c * 0.4 for c in color], 0.72, color)
-    specks = ramp(tex(38, 10), 0.3, (0.5, 0.44, 0.38), 0.6, (1, 1, 1))
+    base = ramp(tex(2.6, 14), 0.28, [c * (0.85 if fresh else 0.4) for c in color], 0.72, [c * (1.15 if fresh else 1) for c in color])
+    specks = ramp(tex(38, 10), 0.3, (0.92, 0.9, 0.88) if fresh else (0.5, 0.44, 0.38), 0.6, (1, 1, 1))
     attr = nt.nodes.new("ShaderNodeAttribute")
     attr.attribute_name = "torn"
     edge = ramp(attr.outputs["Fac"], 0.1, (1, 1, 1), 0.85, (0.07, 0.04, 0.03))
@@ -105,6 +122,9 @@ def shell(name, parts, material, parent, holes=(), tears=0.5, voxel=0.013,
     parts: ("b", loc, size, rot) balls and ("r", a, b, r1, r2) rods.
     holes: (centre, radii) ellipsoids. tears: noise above this is removed.
     """
+    if bbb_lib.FRESH:
+        holes = [h for i, h in enumerate(holes) if i in KEEP.get(name, ())]
+        tears = 9.0
     obs = []
     for p in parts:
         if p[0] == "b":
@@ -201,6 +221,8 @@ def shell(name, parts, material, parent, holes=(), tears=0.5, voxel=0.013,
 
 def tinted(name, rough=0.75, metal=0.0, scale=40.0):
     """Material coloured by the per-vertex "tint" attribute, with fine noise."""
+    if bbb_lib.FRESH:
+        name = "new_" + name
     m = bpy.data.materials.get(name)
     if m:
         return m
@@ -319,7 +341,7 @@ def fur(ob, color, length=0.022, per_m2=70000, width=0.0007, seed=0):
     """Short, matted, clumped strands with bald patches."""
     batch = Batch()
     for p, n, rng in surface(ob, per_m2, seed):
-        bald = noise.noise(p * 7 + Vector((seed, 0, 0)))
+        bald = -1.0 if bbb_lib.FRESH else noise.noise(p * 7 + Vector((seed, 0, 0)))
         if bald > 0.3 + rng.random() * 0.15:
             continue
         clump = Vector((noise.noise(p * 38), noise.noise(p * 38 + Vector((9, 0, 0))), noise.noise(p * 38 + Vector((0, 9, 0)))))
@@ -365,6 +387,8 @@ WIRES = ((0.28, 0.02, 0.015), (0.03, 0.03, 0.035), (0.3, 0.2, 0.03), (0.03, 0.07
 
 def spill(centre, parent, n=6, length=0.28, seed=0):
     """Loose wires hanging out of a wound."""
+    if bbb_lib.FRESH:
+        return
     rng = random.Random(seed)
     c = Vector(centre)
     for i in range(n):
@@ -376,6 +400,12 @@ def spill(centre, parent, n=6, length=0.28, seed=0):
 
 def bones(points, parent, r=0.03):
     """Twin-rod limb with round joints, collars and a piston on each segment."""
+    if bbb_lib.FRESH: # Covered by the costume: one soft padded limb.
+        for a, b in zip(points, points[1:]):
+            rod(a, b, r * 1.5, glove(), parent)
+            ball(b, r * 1.5, glove(), parent)
+        ball(points[0], r * 1.5, glove(), parent)
+        return
     for i, (a, b) in enumerate(zip(points, points[1:])):
         a, b = Vector(a), Vector(b)
         side = (b - a).cross(Vector((0, 1, 0.01))).normalized() * r * 0.75
@@ -423,6 +453,15 @@ def build_hand(at, parent, reach=0.17, fingers=4, r=0.012, tip=0.07, spread=0.03
     """Jointed metal fingers with blunt, rounded tips. `tip` is the last segment."""
     rng = random.Random(seed)
     at = Vector(at)
+    if bbb_lib.FRESH: # A plush mitt with fat fingers.
+        ball(at, (spread * fingers * 0.62, 0.05, 0.065), glove(), parent, "palm")
+        for i in range(fingers):
+            x = (i - (fingers - 1) / 2) * spread
+            a = at + Vector((x, 0, drop * 0.03))
+            end = a + Vector((x * 0.6, -reach * 0.25, drop * reach * 0.7))
+            rod(a, end, r * 1.9, glove(), parent)
+            ball(end, r * 1.9, glove(), parent, "fingertip")
+        return
     box(at, (spread * fingers * 0.95, 0.035, 0.07), steel(), parent, "palm")
     for i in range(fingers):
         x = (i - (fingers - 1) / 2) * spread
@@ -499,6 +538,7 @@ def gums(parent, c, rx, ry, r=0.02, arc=1.35):
 def stare(loc, r, parent, color=(1, 0.8, 0.5), glow=9.0, dead=False):
     """Deep-set eye: dark socket, dirty glass, steel iris ring, pinpoint of light."""
     x, y, z = loc
+    dead = dead and not bbb_lib.FRESH
     ball((x, y + r * 0.55, z), r * 1.35, void(), parent, "socket")
     sclera = mat("old_eye", (0.42, 0.35, 0.24), rough=0.12, grime=0.55, scale=30, bump_strength=0.03)
     ball(loc, r, sclera, parent, "eye")
@@ -525,6 +565,10 @@ def skull(head, c, w, d, h):
 
 
 def feet(parent, x, size, toes=3, y=-0.06):
+    if bbb_lib.FRESH: # Soft costume feet.
+        for s in (-1, 1):
+            ball((s * x, y - size[1] * 0.1, 0.06), (size[0] * 0.62, size[1] * 0.75, 0.065), glove(), parent, "foot")
+        return
     for s in (-1, 1):
         box((s * x, y, 0.045), (size[0], size[1], 0.06), steel(), parent, "foot")
         box((s * x, y + size[1] * 0.2, 0.1), (size[0] * 0.6, size[1] * 0.4, 0.08), rust(), parent, "ankle")
@@ -709,7 +753,7 @@ def wallace():
     shell("walrus_head", folds=0.01, parts=[("b", (0, -0.05, 1.97), (0.34, 0.32, 0.28)), ("b", (-0.13, -0.33, 1.87), (0.17, 0.15, 0.12)),
                           ("b", (0.13, -0.33, 1.87), (0.17, 0.15, 0.12)), ("b", (-0.15, -0.28, 2.09), (0.1, 0.09, 0.05)),
                           ("b", (0.15, -0.28, 2.09), (0.1, 0.09, 0.05))], material=skin, parent=head, lumps=0.015, seed=33,
-          holes=[((-0.145, -0.36, 2.02), (0.072, 0.16, 0.058)), ((0.145, -0.36, 2.02), (0.095, 0.16, 0.085)),
+          holes=[((-0.145, -0.36, 2.02), (0.072, 0.16, 0.058)), ((0.145, -0.36, 2.02), (0.072, 0.16, 0.058) if bbb_lib.FRESH else (0.095, 0.16, 0.085)),
                  ((0, -0.2, 1.72), (0.24, 0.26, 0.12)), ((0.27, -0.12, 1.9), (0.13, 0.17, 0.15)), ((-0.1, 0, 2.27), (0.13, 0.15, 0.1))],
           tears=0.55)
     for s in (-1, 1):
@@ -770,7 +814,7 @@ def pippin():
     prev = Vector((0, 0.18, 0.38))
     for k in range(12):
         nxt = Vector((math.sin(k * 0.4) * 0.42, 0.26 + k * 0.045, max(0.06, 0.3 - k * 0.035)))
-        rod(prev, nxt, 0.085 - k * 0.006, steel(), root, r2=0.08 - k * 0.006)
+        rod(prev, nxt, 0.085 - k * 0.006, glove() if bbb_lib.FRESH else steel(), root, r2=0.08 - k * 0.006)
         for s in (-1, 0, 1):
             scale(nxt + Vector((s * 0.06, 0, 0.05)), Vector((s * 0.7, 0, 0.7)), 0.07 - k * 0.003)
         prev = nxt
@@ -798,21 +842,28 @@ def pippin():
                  ((0, -0.3, 0.965), (0.12, 0.22, 0.045)), ((0.05, -0.34, 1.08), (0.05, 0.07, 0.04))], tears=0.5)
     coat((0, -0.05, 1.1), (0.165, 0.16, 0.15), 7, 15, 0.045, head)
     stare((-0.092, -0.175, 1.12), 0.038, head, (1, 0.62, 0.2))
-    # The button eye has come off and hangs from its thread.
-    ball((0.1, -0.16, 1.12), 0.05, void(), head, "socket")
-    wire([(0.1, -0.2, 1.12), (0.125, -0.25, 1.06), (0.13, -0.25, 0.98)], head, (0.3, 0.02, 0.02), 0.0035)
     button = mat("button", (0.015, 0.015, 0.018), rough=0.2)
-    rod((0.13, -0.245, 0.955), (0.135, -0.262, 0.955), 0.036, button, head)
-    for k in range(4):
-        a = k * math.pi / 2 + 0.7
-        ball((0.134 + math.cos(a) * 0.011, -0.262, 0.955 + math.sin(a) * 0.011), 0.005, bone(), head)
+    if bbb_lib.FRESH: # His button eye, sewn on tight.
+        rod((0.1, -0.19, 1.12), (0.1, -0.215, 1.12), 0.075, button, head)
+        for k in range(4):
+            a = k * math.pi / 2 + 0.7
+            ball((0.1 + math.cos(a) * 0.022, -0.216, 1.12 + math.sin(a) * 0.022), 0.008, bone(), head)
+    else:
+        # The button eye has come off and hangs from its thread.
+        ball((0.1, -0.16, 1.12), 0.05, void(), head, "socket")
+        wire([(0.1, -0.2, 1.12), (0.125, -0.25, 1.06), (0.13, -0.25, 0.98)], head, (0.3, 0.02, 0.02), 0.0035)
+        rod((0.13, -0.245, 0.955), (0.135, -0.262, 0.955), 0.036, button, head)
+        for k in range(4):
+            a = k * math.pi / 2 + 0.7
+            ball((0.134 + math.cos(a) * 0.011, -0.262, 0.955 + math.sin(a) * 0.011), 0.005, bone(), head)
     ball((0, -0.495, 1.04), (0.034, 0.025, 0.027), void(), head, "nose")
     jaw = empty("pippin_jaw", (0, -0.08, 1.02), head)
     shell("pango_jaw", [("r", (0, -0.14, 0.93), (0, -0.42, 0.85), 0.07, 0.025)], material=skin, parent=jaw, voxel=0.007, lumps=0.005, seed=53,
           holes=[((0, -0.28, 0.955), (0.06, 0.2, 0.035))], tears=0.5)
     tongue = mat("tongue", (0.17, 0.035, 0.03), rough=0.3, grime=0.6)
-    wire([(0, -0.15, 0.96), (0.01, -0.38, 0.92), (0.04, -0.5, 0.8), (0.02, -0.5, 0.62), (0.07, -0.53, 0.5)], jaw, (0.16, 0.03, 0.03), 0.011)
-    ball((0.07, -0.53, 0.5), (0.014, 0.014, 0.02), tongue, jaw)
+    if not bbb_lib.FRESH: # New, his tongue stayed in his mouth.
+        wire([(0, -0.15, 0.96), (0.01, -0.38, 0.92), (0.04, -0.5, 0.8), (0.02, -0.5, 0.62), (0.07, -0.53, 0.5)], jaw, (0.16, 0.03, 0.03), 0.011)
+        ball((0.07, -0.53, 0.5), (0.014, 0.014, 0.02), tongue, jaw)
     fur(shell("party_hat", [("r", (0.05, -0.05, 1.2), (0.17, -0.02, 1.48), 0.1, 0.012)], hide("h_partyhat", (0.26, 0.045, 0.035)), head,
           voxel=0.008, lumps=0.012, seed=55, holes=[((0.13, -0.11, 1.33), (0.04, 0.07, 0.06))], tears=0.5), (0.27, 0.045, 0.035), 0.005, per_m2=90000, width=0.0005)
     for parent, batch in plates.items():
@@ -861,6 +912,8 @@ def barnaby():
     c = (0, -0.1, 2.24)
     skull(head, c, 0.22, 0.24, 0.2)
     eyes = [((-0.115, -0.36, 2.3), (0.06, 0.13, 0.05)), ((0.12, -0.33, 2.3), (0.1, 0.16, 0.1))]
+    if bbb_lib.FRESH: # Before the right eye was knocked loose, both openings matched.
+        eyes[1] = ((0.115, -0.36, 2.3), (0.06, 0.13, 0.05))
     mouth = ((0, -0.36, 2.08), (0.19, 0.36, 0.075))
     fur(shell("badger_head", [("b", (0, -0.08, 2.27), (0.25, 0.26, 0.21)), ("r", (0, -0.2, 2.24), (0, -0.6, 2.15), 0.165, 0.065),
                           ("b", (-0.12, -0.28, 2.37), (0.09, 0.08, 0.04)), ("b", (0.12, -0.28, 2.37), (0.09, 0.08, 0.04))],
@@ -871,9 +924,9 @@ def barnaby():
         fur(shell("badger_stripe", [("b", (s * 0.135, -0.13, 2.3), (0.095, 0.275, 0.165), (0.12, s * 0.2, s * 0.22))], dark, head,
               voxel=0.009, lumps=0.009, seed=73 + s, holes=eyes + [((0.22, -0.2, 2.2), (0.1, 0.15, 0.11))], tears=0.45), (0.035, 0.032, 0.034), 0.02)
         stare((s * 0.115, -0.265, 2.3), 0.046, head, (1, 0.85, 0.6))
-        if s < 0:
-            fur(shell("badger_ear", [("b", (-0.21, 0.02, 2.46), (0.08, 0.04, 0.09))], dark, head, voxel=0.008, lumps=0.006, seed=76, tears=0.4,
-                  holes=[((-0.27, 0, 2.52), (0.05, 0.06, 0.05))]), (0.04, 0.036, 0.036), 0.016)
+        if s < 0 or bbb_lib.FRESH:
+            fur(shell("badger_ear", [("b", (s * 0.21, 0.02, 2.46), (0.08, 0.04, 0.09))], dark, head, voxel=0.008, lumps=0.006, seed=76, tears=0.4,
+                  holes=[((s * 0.27, 0, 2.52), (0.05, 0.06, 0.05))]), (0.04, 0.036, 0.036), 0.016)
         else:
             rod((0.19, 0.02, 2.38), (0.23, 0.03, 2.53), 0.013, steel(), head)
             wire([(0.2, 0, 2.42), (0.27, -0.04, 2.47), (0.31, -0.02, 2.38)], head, WIRES[0], 0.005)

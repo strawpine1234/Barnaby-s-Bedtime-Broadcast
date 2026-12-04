@@ -91,6 +91,45 @@ def crumpled(rng):
     return e, 0.2, ((0, 0, 0), 0.0)
 
 
+def pippin_plush(rng):
+    """A shop plush of Pippin the pangolin, sitting up: felt scales, party hat, one button eye."""
+    e = empty("mess_pippin_plush")
+    fur = _cloth("plush_fur", (0.3, 0.2, 0.13), 160)
+    belly = _cloth("plush_belly", (0.42, 0.33, 0.22), 160)
+    scales = _cloth("plush_scales", (0.17, 0.12, 0.085), 120)
+    thread = mat("plush_thread", (0.03, 0.025, 0.02), rough=0.8, grime=0.2, bump_strength=0)
+    ball((0, 0.01, 0.085), (0.075, 0.07, 0.085), fur, e)                # Body, sat down.
+    ball((0, -0.035, 0.08), (0.055, 0.03, 0.065), belly, e)             # Soft belly.
+    ball((0, -0.015, 0.19), (0.055, 0.055, 0.05), fur, e)               # Head.
+    rod((0, -0.05, 0.185), (0, -0.125, 0.17), 0.026, fur, e, r2=0.011)  # Long snout.
+    ball((0, -0.127, 0.17), 0.012, thread, e)                           # Stitched nose.
+    # One button eye; the other came off and was sewn shut with a cross.
+    ring((-0.027, -0.058, 0.205), 0.009, 0.003, thread, e, rot=(math.pi / 2, 0, 0))
+    ball((-0.027, -0.059, 0.205), (0.008, 0.004, 0.008), mat("plush_button", (0.02, 0.02, 0.025), rough=0.25, grime=0.2, bump_strength=0), e)
+    for a in (0.7, -0.7):
+        rod((0.027 - 0.008 * math.cos(a), -0.057, 0.205 - 0.008 * math.sin(a)), (0.027 + 0.008 * math.cos(a), -0.057, 0.205 + 0.008 * math.sin(a)), 0.0018, thread, e)
+    # Felt scales sewn flat down the back, row over row; the head is bare.
+    for centre, radii, rows in (((0, 0.01, 0.085), (0.075, 0.07, 0.085), (0.6, 0.25, -0.1, -0.45)),):
+        for e_ in rows:
+            count = max(2, round(7 * math.cos(e_)))
+            for k in range(count):
+                a = (k - (count - 1) / 2) * (2.6 / max(count - 1, 1))
+                d = Vector((math.sin(a) * math.cos(e_), math.cos(a) * math.cos(e_), math.sin(e_)))
+                p = Vector(centre) + Vector((radii[0] * d.x, radii[1] * d.y, radii[2] * d.z))
+                n = Vector((d.x / radii[0], d.y / radii[1], d.z / radii[2])).normalized()
+                ball(tuple(p + n * 0.002), (0.022, 0.022, 0.007), scales, e, rot=n.to_track_quat("Z", "Y").to_euler())
+    for s in (-1, 1):
+        rod((s * 0.06, -0.02, 0.12), (s * 0.075, -0.06, 0.085), 0.017, fur, e, r2=0.013)   # Stubby arms.
+        ball((s * 0.075, -0.062, 0.083), 0.015, belly, e)                                  # Paws.
+        rod((s * 0.04, -0.03, 0.025), (s * 0.05, -0.1, 0.02), 0.022, fur, e, r2=0.018)     # Legs out in front.
+        ball((s * 0.05, -0.105, 0.022), (0.02, 0.014, 0.02), belly, e)
+    rod((0, 0.07, 0.04), (0, 0.13, 0.015), 0.03, scales, e, r2=0.012)   # Tail behind.
+    hat = mat("plush_hat", (0.4, 0.07, 0.05), rough=0.8, grime=0.5, scale=12)
+    rod((0.015, -0.01, 0.23), (0.03, -0.015, 0.31), 0.026, hat, e, r2=0.003)
+    ball((0.031, -0.015, 0.312), 0.011, _cloth("pompom", (0.5, 0.42, 0.12), 300), e)
+    return e, 0.14, ((0, 0, 0), 0.0)
+
+
 def party_hat(rng):
     e = empty("mess_party_hat")
     color = rng.choice(PARTY)
