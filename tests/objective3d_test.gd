@@ -67,7 +67,27 @@ func _run() -> void:
 	for i in 30:
 		view.tick(1.0 / 30.0, Vector2(0, 1))
 	results["W walks forward"] = view._body.global_position.distance_to(start) > 1.0
-	results["walking makes noise"] = view.noise > 0.05
+	results["walking does not tire you"] = view.stamina == 1.0
+	var walked := view._body.global_position.distance_to(start)
+	start = view._body.global_position
+	view._body.rotation.y += PI # Back the way you came, with room to run.
+	for i in 15: # Half a second: not as far as the booth door behind you.
+		view.tick(1.0 / 30.0, Vector2(0, 1), false, true)
+	var ran := view._body.global_position.distance_to(start)
+	results["Shift runs, faster than walking (%.2f m in half the time %.2f m took)" % [ran, walked]] = ran > walked * 0.5 * 1.4
+	results["running uses stamina up"] = view.stamina < 0.95 and view.stamina > 0.85
+	view.stamina = 0.005
+	view.tick(1.0 / 30.0, Vector2(0, 1), false, true)
+	results["run it dry and you are winded"] = view.winded and view.stamina == 0.0
+	start = view._body.global_position
+	view._body.rotation.y += PI
+	for i in 30:
+		view.tick(1.0 / 30.0, Vector2(0, 1), false, true)
+	results["winded, Shift only walks"] = view._body.global_position.distance_to(start) < walked * 1.1
+	for i in 90:
+		view.tick(1.0 / 30.0)
+	results["standing, the breath comes back"] = not view.winded and view.stamina > Objective3D.WINDED_UNTIL
+	view.stamina = 1.0
 
 	# The booth door is locked: walking into it stops you, and you can always walk away.
 	view._place_wallace("", Vector3.ZERO) # Out of the way: these checks are about walking.

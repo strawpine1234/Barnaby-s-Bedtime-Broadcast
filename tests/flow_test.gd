@@ -17,6 +17,7 @@ func _run() -> void:
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	await _pause_checks(main, results)
 	main.start_night(1)
 	main._screen.sim.time = 539.99
 	for i in 5:
@@ -87,3 +88,69 @@ func _run() -> void:
 			print("FAIL: ", what)
 	print("%d flow checks, %d failures" % [results.size(), failures])
 	quit(1 if failures > 0 else 0)
+
+
+func _key(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	root.push_input(key)
+	await process_frame
+	await process_frame
+
+
+## A real click on one of the pause menu's buttons.
+func _click(menu: PauseMenu, id: String) -> void:
+	await process_frame
+	var at: Vector2 = menu.buttons[id].get_global_rect().get_center()
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = at
+		click.global_position = at
+		root.push_input(click)
+		await process_frame
+	await process_frame
+
+
+## Esc in a night and in a 3D job: Resume, Settings and Quit, with real keys and clicks.
+func _pause_checks(main: Control, results: Dictionary) -> void:
+	main.start_night(1)
+	await process_frame
+	var night: NightView = main._screen
+	await _key(KEY_ESCAPE)
+	results["Esc in a night pauses it, with the menu up"] = night.paused and night.pause_menu.visible 			and night.pause_menu.buttons.has_all(["resume", "settings", "quit"])
+	var time: float = night.sim.time
+	await process_frame
+	results["paused, the night stands still"] = night.sim.time == time
+	await _click(night.pause_menu, "resume")
+	results["Resume goes on"] = not night.paused and not night.pause_menu.visible
+	await _key(KEY_ESCAPE)
+	await _key(KEY_ESCAPE)
+	results["Esc again goes on too"] = not night.paused
+	await _key(KEY_ESCAPE)
+	await _click(night.pause_menu, "settings")
+	var subtitles := Settings.subtitles
+	await _click(night.pause_menu, "subtitles")
+	results["Settings in the pause menu change and are saved"] = night.pause_menu.page == "settings" 			and Settings.subtitles != subtitles and SaveData.load_all()["subtitles"] != subtitles
+	await _click(night.pause_menu, "subtitles")
+	night.pause_menu.buttons["volume"].value = 40
+	results["volume can be set while paused"] = SaveData.load_all()["volume"] == 40
+	night.pause_menu.buttons["volume"].value = 100
+	await _key(KEY_ESCAPE)
+	results["Esc in Settings goes back to the pause menu"] = night.paused and night.pause_menu.page == "main"
+	await _click(night.pause_menu, "quit")
+	results["Quit goes to the title"] = main._screen is TitleView
+	main.start_objective(1)
+	await process_frame
+	var walk: Objective3D = main._screen
+	await _key(KEY_ESCAPE)
+	results["Esc in a 3D job pauses it and lets the mouse go"] = walk.paused and walk.pause_menu.visible 			and not Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	await _click(walk.pause_menu, "resume")
+	# Headless there is no mouse to hold.
+	results["Resume in a 3D job goes on and holds the mouse again"] = not walk.paused 			and (TestWindow.headless() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _key(KEY_ESCAPE)
+	await _click(walk.pause_menu, "quit")
+	results["Quit in a 3D job goes to the title"] = main._screen is TitleView

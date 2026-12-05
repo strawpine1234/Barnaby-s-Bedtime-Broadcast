@@ -29,6 +29,11 @@ const HEAD := 1.6 ## Top of the player's body; anything wholly above it cannot s
 const STEP_UP := 0.36 ## Low enough to walk up onto: the Bedroom Stage.
 const WALK := 2.1
 const CREEP := 0.95
+const SPRINT := 3.6 ## Running, with Shift, while there is stamina.
+const STEP_SEC := {"creep": 0.7, "walk": 0.48, "run": 0.3} ## Time between footsteps.
+const STAMINA_DRAIN := 0.2 ## Of a full bar, per second of running: five seconds of it.
+const STAMINA_REST := 0.14 ## Back per second while not running.
+const WINDED_UNTIL := 0.35 ## Run dry and you cannot run again until the bar is back this far.
 const CARRY_SLOW := 0.8
 const LOOK := 0.0026 ## Radians per pixel of mouse movement, before sensitivity.
 const REACH := 2.4 ## How far the hands reach for crates, items and notes.
@@ -122,7 +127,8 @@ var room := ""
 var time := 0.0 ## Seconds played; in the Pantry the lights come back on at the time limit.
 var battery := 100.0
 var light_on := false
-var noise := 0.0
+var stamina := 1.0 ## 0 to 1.
+var winded := false ## Ran dry: no running until stamina is back to WINDED_UNTIL.
 var carrying := -1 ## Job 1: index of the crate in hand, or -1.
 var placed := 0
 var crates: Array = [] ## Job 1: {"node", "room", "done"}
@@ -131,6 +137,7 @@ var held := "" ## The item id in hand, of those in sim.bag.
 var memo_room := ""
 var over := false
 var paused := false
+var pause_menu := PauseMenu.new()
 var memo_text := ""
 var caption := ""
 var hunters := {} ## who -> {"room", "at", "pose", "lit", "here", "next", ...}
@@ -226,7 +233,20 @@ func _ready() -> void:
 		_wake(ObjectiveData.PAIRS[0] if number == 6 else job["hunters"])
 	Sfx.mic(true)
 	say("[clunk]  The power is out.  Press F for your flashlight.")
+	add_child(pause_menu) # Last, so it is on top of everything.
+	pause_menu.save_path = save_path
+	pause_menu.resumed.connect(func() -> void:
+		paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Esc: the game stops, the mouse is let go and the pause menu comes up.
+## Its Resume (or Esc again) goes on, holding the mouse for looking around again.
+func pause() -> void:
+	paused = true
+	Settings.free_mouse()
+	pause_menu.show_menu()
 
 
 func _exit_tree() -> void:
@@ -1342,7 +1362,7 @@ func _wallace_step(thump: bool) -> void:
 		return
 	var local := node.global_position - _room_node(room).global_position
 	if thump:
-		_sound_at("step_slow", local, -5.0, rng.randf_range(0.55, 0.65))
+		_sound_at("footstep", local, -2.0, rng.randf_range(0.5, 0.6))
 	else:
 		_sound_at("drag", local, -13.0, rng.randf_range(1.05, 1.25))
 
@@ -1683,7 +1703,6 @@ func pick_up(i: int) -> void:
 	var node: StaticBody3D = crate["node"]
 	node.collision_layer = 0
 	_to_hand(node, Vector3(0.3, -0.62, -0.75), Vector3(0, 0.2, 0), 0.8)
-	noise = minf(noise + 0.12, 1.0)
 	Sfx.play("pickup", 0.0, -4.0)
 
 
@@ -1698,7 +1717,6 @@ func shelve() -> void:
 	crate["room"] = "P"
 	carrying = -1
 	placed += 1
-	noise = minf(noise + 0.25, 1.0)
 	Sfx.play("place", 0.0, -2.0)
 	if placed >= job["count"]:
 		_win()
@@ -1732,7 +1750,6 @@ func take(id: String) -> void:
 	var node: StaticBody3D = items[id]
 	items.erase(id)
 	node.collision_layer = 0
-	noise = minf(noise + 0.1, 1.0)
 	Sfx.play("pickup", 0.0, -4.0)
 	if kind == "battery" or kind == "wrench":
 		if kind == "battery":
@@ -1797,7 +1814,6 @@ func use_fixture(name: String) -> void:
 			if _action("shutdown"):
 				sim.act("shutdown")
 				shutdown = 0.0
-				noise = minf(noise + 0.8, 1.0)
 				say("Shutting down...  stay with it.")
 			elif not sim.shutting_down:
 				say("It is still on air.  Find the 3 script pages first.")
@@ -1829,7 +1845,6 @@ func _fit(id: String) -> void:
 		Sfx.play("fuse", 0.0, -3.0)
 		return
 	# Wrong order: every fitted fuse jumps out of the board and back into the hand.
-	noise = 1.0
 	for entry: Array in _board:
 		var node: Node3D = entry[1]
 		var back := node.position + Vector3(0, 0.25, 0.45)
@@ -1860,7 +1875,6 @@ func _tick_shutdown(delta: float) -> void:
 	if not sim.shutting_down:
 		return
 	shutdown += delta
-	noise = maxf(noise, 0.6)
 	var dark := int(shutdown / SHUTDOWN_SEC * _pilots.size())
 	for i in _pilots.size():
 		_pilots[i].visible = i >= dark
@@ -1953,7 +1967,7 @@ func _die(who: String) -> void:
 
 
 ## Everything that happens in a step of play, apart from reading the keyboard and mouse.
-func tick(delta: float, move := Vector2.ZERO, creeping := false) -> void:
+func tick(delta: float, move := Vector2.ZERO, creeping := false, sprinting := false) -> void:
 	if over:
 		return
 	time += delta
@@ -1977,9 +1991,9 @@ func tick(delta: float, move := Vector2.ZERO, creeping := false) -> void:
 	_breathe(delta)
 	if hiding:
 		_camera_height(delta, CROUCH, 0.0)
+		_rest(delta, false)
 	else:
-		_walk(delta, move, creeping)
-	noise = maxf(noise - 0.08 * delta, 0.0)
+		_walk(delta, move, creeping, sprinting)
 	_track_room()
 	_ai_moving = true
 	_tick_hunters(delta)
@@ -1998,8 +2012,10 @@ func _camera_height(delta: float, target: float, bob: float) -> void:
 	_hand.position = HAND + Vector3(bob * 0.4, bob * 0.6, 0)
 
 
-func _walk(delta: float, move: Vector2, creeping: bool) -> void:
-	var speed := (CREEP if creeping else WALK) * (CARRY_SLOW if carrying >= 0 else 1.0)
+func _walk(delta: float, move: Vector2, creeping: bool, sprinting := false) -> void:
+	var running := sprinting and not creeping and not winded and stamina > 0.0 and move.length() > 0.1
+	_rest(delta, running)
+	var speed := (SPRINT if running else (CREEP if creeping else WALK)) * (CARRY_SLOW if carrying >= 0 else 1.0)
 	var basis := _body.global_transform.basis
 	var wish := (-basis.z * move.y + basis.x * move.x)
 	wish.y = 0.0
@@ -2019,14 +2035,27 @@ func _walk(delta: float, move: Vector2, creeping: bool) -> void:
 	if walked <= 0.0005:
 		_camera_height(delta, EYE, 0.0)
 		return
-	noise = minf(noise + walked * (0.04 if creeping else 0.13) * (1.6 if carrying >= 0 else 1.0), 1.0)
 	_stride += walked
 	_bob += walked
-	_camera_height(delta, EYE, sin(_bob * TAU / 1.25) * (0.012 if creeping else 0.03))
-	var step := 0.75 if creeping else 0.6
-	if _stride >= step:
+	_camera_height(delta, EYE, sin(_bob * TAU / (1.6 if running else 1.25)) * (0.012 if creeping else (0.05 if running else 0.03)))
+	# One footstep at a time, quicker as you go faster: every STEP_SEC of walking at that pace.
+	var pace: float = STEP_SEC["run" if running else ("creep" if creeping else "walk")]
+	if _stride >= speed * pace:
 		_stride = 0.0
-		Sfx.play("step_slow" if creeping else "step_quick", 0.0, -18.0 if creeping else -10.0)
+		Sfx.play("footstep", 0.0, -20.0 if creeping else (-9.0 if running else -13.0))
+
+
+## Running uses stamina up; anything else gives it back. Run it dry and you are winded,
+## and cannot run again until it is back to WINDED_UNTIL.
+func _rest(delta: float, running: bool) -> void:
+	if running:
+		stamina = maxf(stamina - STAMINA_DRAIN * delta, 0.0)
+		if stamina <= 0.0:
+			winded = true
+			Sfx.play("breath_out", 0.0, -4.0)
+	else:
+		stamina = minf(stamina + STAMINA_REST * delta, 1.0)
+		winded = winded and stamina < WINDED_UNTIL
 
 
 ## Up onto something low, such as the Bedroom Stage, when walking into its edge.
@@ -2073,11 +2102,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match event.keycode:
 			KEY_ESCAPE:
-				paused = not paused
-				if paused:
-					Settings.free_mouse()
-				else:
-					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				if not paused:
+					pause()
 			KEY_F:
 				if not paused and not over:
 					toggle_light()
@@ -2115,7 +2141,8 @@ func _physics_process(delta: float) -> void:
 			or Input.is_physical_key_pressed(KEY_SPACE))
 	if holding != was and hiding:
 		Sfx.play("breath_in" if holding else "breath_out")
-	tick(delta, move, Input.is_physical_key_pressed(KEY_SHIFT))
+	tick(delta, move, Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C),
+			Input.is_physical_key_pressed(KEY_SHIFT))
 	Sfx.ambience(_ambience())
 	_prompt = _prompt_now()
 	_hud.queue_redraw()
@@ -2217,7 +2244,7 @@ func _draw_hud() -> void:
 		_text(Vector2(64, y - 6), "Wall chart: %s, %s, %s" % sim.fuse_order, 16, GOLD)
 		y += 18
 	_bar(Vector2(64, y - 10), "Battery", battery / 100.0, Color(0.75, 0.65, 0.3))
-	_bar(Vector2(64, y + 10), "Noise", noise, Color(0.7, 0.25, 0.12))
+	_bar(Vector2(64, y + 10), "Stamina", stamina, Color(0.7, 0.25, 0.12) if winded else Color(0.4, 0.66, 0.36))
 	if hiding or breath < BREATH_SEC:
 		_bar(Vector2(64, y + 30), "Breath", breath / BREATH_SEC, Color(0.35, 0.55, 0.65))
 	if sim.shutting_down:
@@ -2236,7 +2263,7 @@ func _draw_hud() -> void:
 	if time < BRIEF_SEC:
 		_centered(190, job["brief"], 22, PALE)
 		_centered(222, HINTS[number], 18, GOLD)
-		_centered(252, "WASD move    Mouse look    Shift creep    F flashlight    E or click: use, hide    Hold left mouse while hiding: hold breath    Esc pause", 15, PALE)
+		_centered(252, "WASD move    Mouse look    Shift run    Ctrl creep    F flashlight    E or click: use, hide    Hold left mouse while hiding: hold breath    Esc pause", 15, PALE)
 	if _caption_time > 0.0 and Settings.shows(caption):
 		_centered(574, caption, 22, Color(0.92, 0.9, 0.78))
 	if memo_text != "":
@@ -2245,10 +2272,6 @@ func _draw_hud() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, 620, 22, -1, Color(0.12, 0.09, 0.07))
 		hud.draw_string(ThemeDB.fallback_font, Vector2(330, 465), "Click to put it away",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.3, 0.25, 0.2))
-	if paused:
-		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.7))
-		_centered(350, "PAUSED", 36, PALE)
-		_centered(390, "Esc to go on", 18, PALE)
 
 
 ## Peering out from the hiding place: a narrow gap, the rest in the dark.

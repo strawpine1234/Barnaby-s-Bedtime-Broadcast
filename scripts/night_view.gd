@@ -51,6 +51,7 @@ var buttons := load_rects("res://assets/booth_buttons.json") ## World coordinate
 var pippin_spots := load_rects("res://assets/pippin_spots.json")
 var caption := ""
 var paused := false
+var pause_menu := PauseMenu.new()
 
 var _caption_time := 0.0
 var _twitch_time := 0.0
@@ -92,6 +93,14 @@ func _ready() -> void:
 	_heard = _sound_state()
 	if with_call:
 		_start_call()
+	add_child(pause_menu) # Last, so it is on top of everything.
+	pause_menu.resumed.connect(func() -> void: paused = false)
+
+
+## Esc: the game stops and the pause menu comes up. Its Resume (or Esc again) goes on.
+func pause() -> void:
+	paused = true
+	pause_menu.show_menu()
 
 
 # --- The phone and the posters ----------------------------------------------
@@ -376,7 +385,8 @@ func toggle_monitor() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			paused = not paused
+			if not paused:
+				pause()
 		elif paused:
 			return
 		elif event.keycode == KEY_SPACE:
@@ -572,6 +582,3 @@ func _draw_hud() -> void:
 			_hud.draw_rect(Rect2(640 - size.x * 0.5 - 14, 82, size.x + 28, size.y + 14), Color(0, 0, 0, 0.6))
 			_hud.draw_multiline_string(font, Vector2(260, 88 + font.get_ascent(21)), subtitle(),
 					HORIZONTAL_ALIGNMENT_CENTER, 760, 21, -1, Color(0.92, 0.9, 0.78))
-	if paused:
-		_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.7))
-		_text(Vector2(570, 360), "PAUSED", 36)

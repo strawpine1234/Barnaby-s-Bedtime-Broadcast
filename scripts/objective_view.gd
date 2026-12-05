@@ -23,6 +23,7 @@ var spots: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://a
 var pan := 0.0
 var intro := 0.0 ## Seconds since 6 AM; the sim waits until the lights are out.
 var paused := false
+var pause_menu := PauseMenu.new()
 var memo_text := ""
 var save_path := SaveData.DEFAULT_PATH
 var caption := ""
@@ -65,6 +66,14 @@ func _ready() -> void:
 	_heard = _sound_state()
 	Sfx.mic(true)
 	Sfx.play("six_am", 0.0, -3.0)
+	add_child(pause_menu) # Last, so it is on top of everything.
+	pause_menu.resumed.connect(func() -> void: paused = false)
+
+
+## Esc: the game stops and the pause menu comes up. Its Resume (or Esc again) goes on.
+func pause() -> void:
+	paused = true
+	pause_menu.show_menu()
 
 
 func say(text: String) -> void:
@@ -233,7 +242,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		memo_text = ""
 		return
 	match event.keycode:
-		KEY_ESCAPE: paused = not paused
+		KEY_ESCAPE:
+			if not paused:
+				pause()
 		KEY_F:
 			if lights_out() and not paused and not sim.hidden:
 				sim.toggle_light()
@@ -431,9 +442,6 @@ func _draw_hud() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, 620, 22, -1, Color(0.12, 0.09, 0.07))
 		_hud.draw_string(ThemeDB.fallback_font, Vector2(330, 465), "Click to put it away",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.3, 0.25, 0.18))
-	if paused:
-		_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.75))
-		_centered(360, "PAUSED", 36)
 
 
 func _draw_choices() -> void:

@@ -142,17 +142,81 @@ def fresnel(x, y, z, target, energy, color=(1, 0.74, 0.42), on=True, stand=True)
         lamp(head + d * 0.2, target, energy, color, size=1.0, kind="SPOT").data.shadow_soft_size = 0.08
 
 
-def tv_camera(x, y, turn=0.0):
-    """Pedestal television camera."""
-    body = paint("tvcam", (0.16, 0.17, 0.15))
-    rod((x, y, 0.2), (x, y, 1.15), 0.09, iron(), r2=0.06)
-    rod((x, y, 0.06), (x, y, 0.2), 0.36, iron(), r2=0.28)
+def tv_camera(x, y, turn=0.0, number=1):
+    """Studio pedestal camera: a rolling pedestal with a steering ring, a pan-and-tilt head
+    with two pan bars, a dark camera body, a big box lens, and a hooded viewfinder on top
+    with a tally light and the camera's number. The lens faces (sin turn, -cos turn)."""
     c, s = math.cos(turn), math.sin(turn)
-    box((x, y, 1.38), (0.36, 0.72, 0.4), body, rot=(0, 0, turn))
-    rod((x + s * 0.36, y - c * 0.36, 1.38), (x + s * 0.64, y - c * 0.64, 1.38), 0.11, paint("lamp", (0.04, 0.04, 0.042)), r2=0.13)
-    rod((x + s * 0.63, y - c * 0.63, 1.38), (x + s * 0.65, y - c * 0.65, 1.38), 0.11, mat("lens_glass", (0.01, 0.012, 0.02), rough=0.03, bump_strength=0))
-    box((x - s * 0.2, y + c * 0.2, 1.66), (0.2, 0.3, 0.16), body, rot=(0, 0, turn))
-    ball((x + s * 0.3, y - c * 0.3, 1.63), 0.018, mat("tally", (1, 0.03, 0.01), emit=3, grime=0, bump_strength=0))
+
+    def at(fwd, side, z):
+        """A point fwd along the lens and side to its right."""
+        return (x + s * fwd + c * side, y - c * fwd + s * side, z)
+
+    rot = (0, 0, turn)
+    body = mat("tvcam_body", (0.05, 0.053, 0.058), rough=0.45, grime=0.3, scale=4, bump_strength=0.08)
+    shell = mat("tvcam_shell", (0.2, 0.21, 0.22), rough=0.4, grime=0.3, scale=4, bump_strength=0.08)
+    rubber = mat("rubber", (0.02, 0.02, 0.02), rough=0.9, grime=0.3)
+    chrome = mat("chrome", (0.5, 0.5, 0.52), rough=0.25, metal=1.0, grime=0.4, scale=14)
+    glass = mat("lens_glass", (0.01, 0.012, 0.02), rough=0.03, bump_strength=0)
+    # Pedestal: a low round base on three casters, a two-stage column, the steering ring.
+    rod((x, y, 0.07), (x, y, 0.19), 0.34, iron(), r2=0.3)
+    for k in range(3):
+        a = turn + k * math.tau / 3 + math.pi / 3
+        foot = (x + math.cos(a) * 0.3, y + math.sin(a) * 0.3)
+        box((foot[0], foot[1], 0.1), (0.1, 0.16, 0.06), iron(), rot=(0, 0, a + math.pi / 2))
+        rod((foot[0], foot[1] - 0.035, 0.045), (foot[0], foot[1] + 0.035, 0.045), 0.045, rubber)
+    rod((x, y, 0.19), (x, y, 0.74), 0.1, body, r2=0.095)
+    rod((x, y, 0.74), (x, y, 1.1), 0.072, chrome)
+    ring((x, y, 0.78), 0.4, 0.016, iron())
+    for k in range(3):
+        a = turn + k * math.tau / 3
+        rod((x + math.cos(a) * 0.09, y + math.sin(a) * 0.09, 0.74),
+            (x + math.cos(a) * 0.39, y + math.sin(a) * 0.39, 0.78), 0.012, iron())
+    # Pan-and-tilt head and its plate.
+    rod((x, y, 1.1), (x, y, 1.18), 0.12, body)
+    box(at(0, 0, 1.2), (0.16, 0.2, 0.06), iron(), rot=rot)
+    box(at(0.02, 0, 1.235), (0.26, 0.46, 0.03), body, rot=rot)
+    # Pan bars, back and out to either side, with rubber grips; the zoom and focus demands
+    # are thick knobs just in front of the grips.
+    for side in (-1, 1):
+        rod(at(-0.12, side * 0.1, 1.2), at(-0.6, side * 0.3, 1.04), 0.016, chrome)
+        rod(at(-0.6, side * 0.3, 1.04), at(-0.64, side * 0.317, 1.027), 0.04, body)
+        rod(at(-0.64, side * 0.317, 1.027), at(-0.8, side * 0.38, 0.97), 0.024, rubber)
+    # Camera body, with a carrying handle on top.
+    box(at(-0.06, 0, 1.39), (0.24, 0.42, 0.28), body, rot=rot, bevel=0.03)
+    box(at(-0.29, 0, 1.36), (0.2, 0.06, 0.2), shell, rot=rot, bevel=0.02) # Back panel.
+    for fwd in (-0.2, 0.04):
+        rod(at(fwd, 0, 1.53), at(fwd, 0, 1.57), 0.012, chrome)
+    # Camera cable from the back panel, sagging down to the foot of the pedestal.
+    way = [at(-0.32, 0.06, 1.3), at(-0.37, 0.08, 1.22), at(-0.4, 0.09, 1.0), at(-0.33, 0.1, 0.65),
+           at(-0.2, 0.1, 0.32), at(-0.12, 0.08, 0.2)]
+    for a, b in zip(way, way[1:]):
+        rod(a, b, 0.014, rubber)
+    # Box lens: a big housing, a dark collar where it meets the body, a deep hood, the glass.
+    box(at(0.36, 0, 1.38), (0.32, 0.42, 0.3), shell, rot=rot, bevel=0.035)
+    box(at(0.15, 0, 1.38), (0.3, 0.04, 0.28), body, rot=rot, bevel=0.01)
+    box(at(0.42, 0, 1.535), (0.12, 0.2, 0.012), mat("tvcam_stripe", (0.5, 0.05, 0.03), rough=0.5, grime=0.3), rot=rot, bevel=0)
+    for side, z, w, h in ((0, 0.15, 0.34, 0.04), (0, -0.15, 0.34, 0.04), (-0.15, 0, 0.04, 0.3), (0.15, 0, 0.04, 0.3)):
+        box(at(0.62, side, 1.38 + z), (w, 0.12, h), body, rot=rot, bevel=0.008)
+    box(at(0.57, 0, 1.38), (0.28, 0.02, 0.28), body, rot=rot, bevel=0) # The back of the hood.
+    rod(at(0.58, 0, 1.38), at(0.6, 0, 1.38), 0.11, chrome)
+    rod(at(0.595, 0, 1.38), at(0.61, 0, 1.38), 0.095, glass, r2=0.09)
+    # Viewfinder with its hood, the tally light and the number plate.
+    rod(at(-0.06, 0, 1.53), at(-0.06, 0, 1.58), 0.04, iron())
+    box(at(-0.04, 0, 1.66), (0.22, 0.28, 0.16), body, rot=rot, bevel=0.02)
+    box(at(-0.24, 0, 1.66), (0.2, 0.14, 0.15), rubber, rot=rot, bevel=0.02)
+    box(at(0.11, 0, 1.79), (0.12, 0.02, 0.1), mat("tally_plate", (0.75, 0.73, 0.66), rough=0.6, grime=0.3), rot=rot, bevel=0.005)
+    box(at(0.11, 0, 1.745), (0.04, 0.03, 0.02), body, rot=rot, bevel=0)
+    bpy.ops.object.text_add(location=at(0.121, 0, 1.79), rotation=(math.pi / 2, 0, turn))
+    label = bpy.context.object
+    label.data.body = str(number)
+    label.data.size = 0.085
+    label.data.align_x, label.data.align_y = "CENTER", "CENTER"
+    label.data.extrude = 0.002
+    bpy.ops.object.convert(target="MESH")
+    label.name = "tally_number"
+    label.data.materials.append(mat("tally_ink", (0.02, 0.02, 0.02), rough=0.6, grime=0))
+    ball(at(0.1, 0.075, 1.7), (0.015, 0.025, 0.025), mat("tally", (1, 0.03, 0.01), emit=3, grime=0, bump_strength=0))
 
 
 def poster(x, y, z, turn=0.0, w=0.6):
@@ -317,8 +381,8 @@ def cam_1B():
             for a in (-1, 1):
                 for b in (-1, 1):
                     rod((x + a * 0.18, y + b * 0.18, 0.45), (x + a * 0.22, y + b * 0.2, 0), 0.011, iron())
-    tv_camera(2.9, 5.6, turn=0.9)
-    tv_camera(-0.4, 7.7, turn=-0.4)
+    tv_camera(2.9, 5.6, turn=0.9, number=2)
+    tv_camera(-0.4, 7.7, turn=-0.4, number=3)
     doorway(0.7, 9)
     doorway(3.1, 9)
     poster(-1.2, 8.95, 2.0)

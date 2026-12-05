@@ -133,6 +133,7 @@ func start_night(night: int) -> void:
 	view.knows_notice = SaveData.load_all()["notice"]
 	view.notice_seen.connect(SaveData.see_notice)
 	view.finished.connect(_on_night_finished.bind(night))
+	view.pause_menu.quit_pressed.connect(show_title)
 	_swap(view)
 
 
@@ -149,6 +150,7 @@ func start_objective(number: int) -> void:
 	var walk := Objective3D.new()
 	walk.number = number
 	walk.finished.connect(_on_objective_finished.bind(number))
+	walk.pause_menu.quit_pressed.connect(show_title)
 	_swap(walk)
 
 

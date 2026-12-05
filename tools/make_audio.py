@@ -591,6 +591,12 @@ def extras():
         put(x, thud(170, .12, .8), at + .12, rng.uniform(.1, .3), True)
     save("mic_loop", x, .5, True)
 
+    # One footstep: a light heel on a hard floor, short, with only a little of the room.
+    x = np.zeros(int(.16 * SR))
+    put(x, thud(125, .1, .6), 0, .55)
+    put(x, noise(.06, 700, 6000, -3) * env(.06, .002, .015), .008, .3)
+    save("footstep", room(x, .5, .18, 150, 4000), .5)
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

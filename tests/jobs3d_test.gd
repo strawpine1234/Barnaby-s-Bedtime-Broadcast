@@ -248,7 +248,7 @@ func _run() -> void:
 	view.use_fixture("board")
 	await create_timer(0.4).timeout
 	results["wrong order: they pop out, back into the hand"] = view.sim.fitted.is_empty() and view.sim.bag.size() == 3 \
-			and view._carried.size() == 3 and view.noise >= 0.9
+			and view._carried.size() == 3
 	for key: String in order:
 		for id: String in view.sim.bag.duplicate():
 			if view.sim.items[id]["key"] == key:
