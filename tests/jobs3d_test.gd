@@ -21,6 +21,7 @@ func fresh(number: int, still := true) -> Objective3D:
 	if still:
 		for who: String in view.hunters:
 			view.hunters[who]["next"] = 9999.0 # Hold them still unless a check wants them.
+			view.hunters[who]["still"] = true
 		view.pair_time = -9999.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return view
@@ -458,6 +459,21 @@ func _run() -> void:
 	results["and if it moves while seen, the flashlight blinks first"] = view._blink > 0.5
 	view.queue_free()
 
+	# --- Wallace never goes into the booth: he waits at its door -----------------
+	view = fresh(5)
+	await process_frame
+	view._place("barnaby", "", Vector3.ZERO)
+	view._place("wallace", "4A", view.rooms["4A"]["spots"][0])
+	view.wallace["still"] = false
+	var in_booth := false
+	for i in 900:
+		view.tick(0.05)
+		in_booth = in_booth or view.wallace["room"] == "B"
+	var door: Dictionary = view._door_to("B", "4B")
+	var waits: float = Objective3D._flat(view._wallace.global_position - (view._room_node("B").global_position + door["at"]))
+	results["Wallace never comes into the booth, but waits by its door (%.1f m)" % waits] = 			not in_booth and not view.over and waits < 2.5
+	view.queue_free()
+
 	# --- Alive where they stand: they move, but never step ---------------------
 	view = fresh(6)
 	await process_frame
@@ -487,6 +503,17 @@ func _run() -> void:
 		var still: bool = h["node"].global_position.is_equal_approx(stood) and h["room"] == "1B"
 		if not (still and changed.has("arm_l") and changed.has("arm_r") and changed.has("head") 				and changed.has("body") and turned > 0.3):
 			lively.append("%s %s %s %.2f" % [who, still, changed.keys(), turned])
+	# His shamble: legs, body and head all on the move, the right leg dragging.
+	var wal_h: Dictionary = view.hunters["wallace"]
+	wal_h["moving"] = 1.0
+	var swung := {}
+	for i in 60:
+		wal_h["gait"] += 0.1
+		view._animate("wallace", 1.0 / 30.0)
+		for j: String in ["leg_l", "leg_r", "body"]:
+			swung[j] = maxf(swung.get(j, 0.0), absf(wal_h["joints"][j].rotation.x if j != "body" else wal_h["joints"][j].rotation.z))
+	results["Wallace shambles: his legs step, the right one dragging, and his weight rolls (%s)" % [swung]] = 			swung["leg_l"] > 0.25 and swung["leg_r"] > 0.08 and swung["leg_r"] < swung["leg_l"] and swung["body"] > 0.08
+	wal_h["moving"] = 0.0
 	results["each one breathes, sways, moves its arms and follows you with its head, without a step: %s" 			% [lively]] = lively.is_empty()
 	var limit := 0.0
 	var wal: Dictionary = view.hunters["wallace"]

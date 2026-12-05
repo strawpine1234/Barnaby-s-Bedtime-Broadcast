@@ -615,6 +615,9 @@ def bbb_roam_name(key):
 
 
 JOINTS = ("head", "arm_l", "fore_l", "arm_r", "fore_r") # Forearms hang from their arms.
+# Hunters whose legs walk, and where each hip is. Wallace shambles after the player in the
+# 3D jobs; his short legs are mostly under his belly, so only these parts swing.
+LEGS = {"wallace": {"leg_l": (-0.25, 0.0, 0.5), "leg_r": (0.25, 0.0, 0.5)}}
 PART_TEX = {"body": 2048, "head": 1024}
 
 
@@ -643,12 +646,26 @@ def _part_of(ob, name):
     return "body"
 
 
+def _leg_of(ob, name, home):
+    """The leg a part below the hips belongs to (by its side), or None."""
+    if name not in LEGS or ob.name.startswith("walrus_body"):
+        return None
+    corners = [home @ ob.matrix_world @ Vector(c) for c in ob.bound_box]
+    top = max(c.z for c in corners)
+    middle = sum(c.x for c in corners) / 8
+    if top < 0.6 and 0.12 < abs(middle) < 0.5: # Not the serving hook hanging from his hand.
+        return "leg_l" if middle < 0 else "leg_r"
+    return None
+
+
 def _rigged(name, cast, root, depsgraph, t):
     scene = bbb_lib.fresh_scene(f"EXPORT_{name}_rig")
     home = root.matrix_world.inverted()
     pivots = {"body": Vector()}
     for joint in JOINTS:
         pivots[joint] = (home @ cast.objects[f"{name}_{joint}"].matrix_world).translation.copy()
+    for joint, hip in LEGS.get(name, {}).items():
+        pivots[joint] = Vector(hip)
     groups = {}
     for ob in [root, *root.children_recursive]:
         # Strands and feathers are millions of faces; the baked shell under them carries their colour.
@@ -659,13 +676,16 @@ def _rigged(name, cast, root, depsgraph, t):
         twin.matrix_world = home @ ob.matrix_world
         scene.collection.objects.link(twin)
         keep_object_coords(twin)
-        groups.setdefault(_part_of(ob, name), []).append(twin)
+        part = _part_of(ob, name)
+        if part == "body":
+            part = _leg_of(ob, name, home) or part
+        groups.setdefault(part, []).append(twin)
     total = sum(len(o.data.polygons) for parts in groups.values() for o in parts)
     ratio = min(1.0, (120000 if name == "wallace" else 70000) / total)
     top = bpy.data.objects.new(name + "_rig", None)
     scene.collection.objects.link(top)
     empties = {"body": top}
-    for joint in JOINTS:
+    for joint in (*JOINTS, *LEGS.get(name, {})):
         e = bpy.data.objects.new(f"{name}_j_{joint}", None)
         scene.collection.objects.link(e)
         above = "arm_" + joint[-1] if joint.startswith("fore") else "body"

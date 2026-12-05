@@ -4,8 +4,12 @@ extends Control
 ## rooms, with a flashlight, while the hunters of that job stalk the rooms around you.
 ## Rooms, hunters and items come from blender/export_pantry3d.py.
 ##
-## No hunter is ever seen walking. Each changes place only when nobody is looking at
-## it: out of view, behind a wall, or in the dark (the flashlight dies for a moment
+## Wallace walks: he shambles after the player, very slowly, the whole time, lit or
+## not, watched or not, round the furniture and through the doorways (FloorGrid finds
+## his way), and never into the booth. Hide and he searches; reach you and he has you.
+##
+## No other hunter is ever seen walking. Each changes place only when nobody is looking
+## at it: out of view, behind a wall, or in the dark (the flashlight dies for a moment
 ## whenever one moves in or next to your room). Where it stands it is alive: it
 ## breathes, sways, lifts and lowers its arms, and turns its head to follow you.
 ##
@@ -36,7 +40,12 @@ const BATTERY_REST := 0.6 ## Percent per second back, while off, up to 15%.
 const TORCH_ANGLE := 24.0
 const TORCH_RANGE := 13.0
 const KILL_RANGE := 1.5
-const GRACE_SEC := 1.4 ## In reach and unlit this long, and Wallace has you.
+const GRACE_SEC := 1.4 ## In reach this long, and Wallace has you.
+const WALLACE_SPEED := 0.42 ## Metres a second, on average: slow, but he never stops coming.
+const WALLACE_TURN := 1.4 ## Radians a second he turns as he shuffles round.
+const STRIDE := 0.45 ## Floor covered by each step of his shamble.
+const REPATH_SEC := 0.8 ## How often he works out his way to you afresh.
+const DOOR_SQUEEZE := 1.5 ## Nearer a doorway than this, he squeezes and stoops to get through.
 const RETREAT_MIN := 3.0 ## Held in the light between these many seconds (picked
 const RETREAT_MAX := 5.0 ## afresh each time he settles), and Wallace leaves the room.
 const OUT_NEAR := Vector2(0.9, 1.3) ## How long the flashlight dies when one moves in your room.
@@ -95,11 +104,11 @@ const COUNT_SPOT := Vector3(-0.5, 0.0, -3.9) ## Pippin counts here, on the Playr
 const HAND := Vector3(0.3, -0.42, -0.62)
 const BREATH_HINT := "SOMETHING IS HERE.  Hold the left mouse button to hold your breath."
 const HINTS := {
-	1: "Listen for Wallace's breathing. Keep your light on him and he cannot come closer.",
+	1: "Wallace never stops coming. He is slow: keep moving, and hide if he corners you.",
 	2: "Odette perches in the dark. Find her with your light and hold it on her for 2 seconds.",
 	3: "Each toy starts Pippin counting to ten. Be hidden by then, never in the same room twice running.",
 	4: "Count the costume forms against the room's tag. One too many? Touch nothing and leave.",
-	5: "Barnaby moves only out of your light: keep it on him as you back out. Wallace follows noise.",
+	5: "Barnaby moves only out of your light: keep it on him as you back out. Wallace never stops following.",
 	6: "They are all awake, two at a time. Everything you learned still works.",
 }
 
@@ -159,6 +168,7 @@ var _torch := SpotLight3D.new()
 var _spill := SpotLight3D.new()
 var _hand := Node3D.new()
 var _wallace: Node3D ## Wallace's node, when he is in this job.
+var _floor := FloorGrid.new() ## The floor Wallace finds his way across.
 var _breath: AudioStreamPlayer3D
 var _hud := Control.new()
 var _camcorder := CamcorderLayer.new()
@@ -190,6 +200,7 @@ func _ready() -> void:
 	for id: String in ALL_ROOMS:
 		_ensure_model(id)
 	_build_locked_doors()
+	_build_floor()
 	_build_player()
 	for who: String in cast():
 		_build_hunter(who)
@@ -300,6 +311,31 @@ func _build_room(id: String) -> void:
 	lamp.visible = false
 	node.add_child(lamp)
 	rooms[id] = {"node": node, "data": data, "doors": doors, "spots": spots, "lamp": lamp}
+
+
+## The floor Wallace finds his way across: every room of this job but the booth, round
+## everything standing in them, and never through a shut door.
+func _build_floor() -> void:
+	var floors: Array[Rect2] = []
+	var solids: Array[Rect2] = []
+	for id: String in rooms:
+		var data: Dictionary = rooms[id]["data"]
+		var at: Vector3 = _room_node(id).position
+		var b: Array = data["bounds"]
+		if id in room_list() and id != "B":
+			floors.append(Rect2(at.x + b[0], at.z - b[3], b[1] - b[0], b[3] - b[2]).grow(0.2))
+		for box: Array in data["boxes"]:
+			if box[0][2] - box[1][2] / 2.0 >= FloorGrid.TALL or box[0][2] + box[1][2] / 2.0 <= FloorGrid.LOW:
+				continue
+			var middle := at + b2g(box[0][0], box[0][1])
+			var size := Vector2(box[1][0], box[1][1])
+			solids.append(Rect2(Vector2(middle.x, middle.z) - size / 2.0, size))
+		for door: Dictionary in rooms[id]["doors"]:
+			if door["locked"] and door["to"] != "":
+				var slab: Vector3 = at + door["at"] - door["normal"] * 0.05
+				var size := Vector2(0.06, 1.15) if absf(door["normal"].x) > 0.5 else Vector2(1.15, 0.06)
+				solids.append(Rect2(Vector2(slab.x, slab.z) - size / 2.0, size))
+	_floor.build(floors, solids)
 
 
 ## Doorways out of this job's part of the studio are shut: a door in the opening.
@@ -486,6 +522,10 @@ func _build_hunter(who: String) -> void:
 		wallace = h
 		_wallace = node
 		_breath = h["loop"]
+		# His shamble: the way he is taking, how far through his steps he is, how much he is
+		# walking (0 to 1), squeezing through a doorway (0 to 1), and the twitches of his head.
+		h.merge({"path": PackedVector2Array(), "path_in": 0.0, "gait": 0.0, "steps": 0, "moving": 0.0,
+				"squeeze": 0.0, "jerk": Vector3.ZERO, "jerk_t": 0.0, "jerk_in": 3.0, "still": false})
 
 
 func _build_crates() -> void:
@@ -689,7 +729,7 @@ func _enter(id: String, door: Dictionary) -> void:
 		_stop_shutdown()
 	for who: String in awake:
 		var h: Dictionary = hunters[who]
-		if h["room"] == id and who in ["wallace", "odette", "barnaby"] and _flat(_local_player() - h["at"]) < 3.5:
+		if h["room"] == id and who in ["odette", "barnaby"] and _flat(_local_player() - h["at"]) < 3.5:
 			# Never right on top of you as you come in.
 			_place(who, id, _spot_far_from(rooms[id], at))
 
@@ -836,6 +876,9 @@ func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> voi
 	h["unseen"] = 0.0
 	h["flinch"] = 0.0
 	h["hold"] = rng.randf_range(RETREAT_MIN, RETREAT_MAX)
+	if h.has("path"):
+		h["path"] = PackedVector2Array()
+		h["path_in"] = 0.0
 	var node: Node3D = h["node"]
 	# Through a doorway you can see into the next room: nobody is ever seen to move.
 	var seen_going: bool = _ai_moving and node.visible and in_view(who)
@@ -1130,16 +1173,37 @@ func _set_joints(h: Dictionary) -> void:
 	# Breathing and a slow sway; while counting, the head bobs with each number.
 	var body: Node3D = joints["body"]
 	body.rotation = Vector3(now["lean"] + 0.012 * sin(t * 1.4), 0, 0.025 * sin(t * 0.55))
+	# Wallace's shamble (none for the others): g runs through his steps, m is how much he walks.
+	var g: float = h.get("gait", 0.0)
+	var m: float = h.get("moving", 0.0)
+	var sq: float = h.get("squeeze", 0.0)
+	var hitch := g + 0.4 * sin(g) # Uneven: the right leg drags behind the left.
+	if h.has("gait"):
+		# Hunched, lurching into each step, his weight rolling from foot to foot; stooped
+		# and squashed narrower to get through a doorway.
+		body.rotation += Vector3(m * (0.14 + 0.06 * maxf(sin(2.0 * g), 0.0)) + sq * 0.38,
+				m * 0.07 * sin(hitch), m * 0.12 * sin(hitch))
+		body.position.y = -m * 0.03 * absf(cos(hitch))
+		(h["pivot"] as Node3D).scale = Vector3(1.0 - 0.2 * sq, 1.0 - 0.14 * sq, 1.0 + 0.06 * sq)
+		if joints.has("leg_l"):
+			(joints["leg_l"] as Node3D).basis = Basis(Vector3.RIGHT, -m * 0.34 * sin(g))
+			(joints["leg_r"] as Node3D).basis = Basis(Vector3.UP, m * 0.22) * Basis(Vector3.RIGHT, m * 0.16 * sin(g))
 	for side: String in ["l", "r"]:
 		if not joints.has("arm_" + side):
 			continue
 		var s := -1.0 if side == "l" else 1.0
 		var arm: Vector3 = now[side] + Vector3(0.05 * sin(t * 0.8 + s), 0, 0.06 * sin(t * 1.1 + 2.0 * s))
+		# Walking, his arms swing loose and late, the forearms dangling; tucked in at a doorway.
+		arm += Vector3(m * 0.22 * sin(g + (0.8 if side == "l" else 0.8 + PI)), -sq * 0.3,
+				m * 0.2 * maxf(sin(g + 1.6), 0.0))
 		(joints["arm_" + side] as Node3D).basis = Basis(Vector3.BACK, s * arm.y) * Basis(Vector3.RIGHT, -arm.x)
 		(joints["fore_" + side] as Node3D).basis = Basis(Vector3.RIGHT, -maxf(arm.z, 0.0))
 	if joints.has("head"):
 		var head: Vector3 = now["head"] + Vector3(h["look"].x + (0.08 * maxf(sin(t * 6.0), 0.0) if counting else 0.0),
 				h["look"].y, 0.03 * sin(t * 0.7))
+		# Wallace's head lolls as he walks, bows under a doorway, and twitches.
+		head += Vector3(sq * 0.45, 0, m * 0.16 * sin(hitch * 0.5))
+		head += (h.get("jerk", Vector3.ZERO) as Vector3) * pow(h.get("jerk_t", 0.0), 2.0)
 		(joints["head"] as Node3D).basis = Basis(Vector3.UP, head.y) * Basis(Vector3.BACK, -head.z) * Basis(Vector3.RIGHT, head.x)
 
 
@@ -1159,82 +1223,128 @@ func _search(who: String, delta: float, seconds: float, repeats: int) -> bool:
 
 
 func _tick_wallace(delta: float) -> void:
-	if wallace["room"] == room:
-		if hiding:
-			if _search("wallace", delta, SEARCH_SEC, SEARCH_REPEATS):
-				_leave("wallace")
-			return
-		_stalk(delta)
-	else:
-		wallace["next"] -= delta
-		if wallace["next"] <= 0.0:
-			wallace["next"] = rng.randf_range(3.5, 7.0)
-			_roam()
-
-
-## In the same room: closer whenever unwatched, gone if held in the light.
-func _stalk(delta: float) -> void:
-	var me := _local_player()
-	var dist := _flat(me - wallace["at"])
-	if wallace_lit():
-		wallace["lit"] += delta
-		wallace["reach"] = 0.0
-		if wallace["lit"] >= wallace["hold"]:
-			_retreat()
+	var h := wallace
+	h["gesture"] = INF # His arms go with the chase, not with idle gestures.
+	h["jerk_in"] -= delta
+	if h["jerk_in"] <= 0.0:
+		# Now and then his head snaps aside, and slowly comes back.
+		h["jerk_in"] = rng.randf_range(2.5, 6.0)
+		h["jerk"] = Vector3(rng.randf_range(-0.2, 0.3), rng.randf_range(-0.5, 0.5), rng.randf_range(-0.45, 0.45))
+		h["jerk_t"] = 1.0
+	h["jerk_t"] = maxf(h["jerk_t"] - delta * 2.5, 0.0)
+	if h["room"] == "":
 		return
-	wallace["lit"] = maxf(wallace["lit"] - delta * 0.5, 0.0)
-	if dist < KILL_RANGE:
-		wallace["reach"] += delta
-		if wallace["reach"] >= GRACE_SEC:
+	var node: Node3D = h["node"]
+	var me := Vector2(_body.global_position.x, _body.global_position.z)
+	var at := Vector2(node.global_position.x, node.global_position.z)
+	var dist := at.distance_to(me)
+	var pose := "reach" if dist < 4.0 and not hiding else "rest"
+	if h["pose"] != pose:
+		_pose("wallace", pose)
+	if h["room"] == room and hiding:
+		_shuffle(delta, at, me)
+		if _search("wallace", delta, SEARCH_SEC, SEARCH_REPEATS):
+			_leave("wallace")
+		return
+	if dist < KILL_RANGE and room != "B":
+		h["reach"] += delta
+		_shuffle(delta, at, me)
+		if h["reach"] >= GRACE_SEC:
 			_die("wallace")
 		return
-	wallace["next"] -= delta * (1.0 + noise)
-	if wallace["next"] > 0.0:
+	h["reach"] = maxf(h["reach"] - delta, 0.0)
+	if h["still"]:
+		_shuffle(delta, at, at)
 		return
-	wallace["next"] = rng.randf_range(2.0, 3.6)
-	# Somewhere nearer, preferably where the player is not looking.
-	var spot := _nearer(me, Vector2(1.4, 2.4), true, dist)
-	if spot == Vector3.INF:
-		return
-	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y)) # Your light dies, and he is elsewhere.
-	_place_wallace(room, spot, me)
-
-
-## Elsewhere: he keeps to the rooms next to the player's, and comes in when he hears you.
-func _roam() -> void:
-	var near := _ways(room).filter(func(id: String) -> bool: return _occupant(id, "wallace") == "")
-	if near.is_empty():
-		return
-	var chance := 0.1 + noise * 0.55 + (0.12 if carrying >= 0 else 0.0)
-	if wallace["room"] in near and _settle <= 0.0 and room != "B" and _occupant(room, "wallace") == "" \
-			and rng.randf() < chance:
-		_come_in("wallace")
-		return
-	var to: String = near[rng.randi_range(0, near.size() - 1)]
-	var door := _door_to(to, room)
-	if rng.randf() < 0.35 and not door.is_empty():
-		# Standing in the doorway that leads to you, facing it.
-		_place_wallace(to, door["at"] + door["normal"] * 0.5, door["at"])
+	h["path_in"] -= delta
+	if h["path_in"] <= 0.0 or (h["path"] as PackedVector2Array).is_empty():
+		h["path"] = _floor.path(at, _wallace_goal(me))
+		h["path_in"] = REPATH_SEC
+	var way: PackedVector2Array = h["path"]
+	while not way.is_empty() and at.distance_to(way[0]) < 0.15:
+		way.remove_at(0)
+	h["path"] = way
+	if way.is_empty():
+		_shuffle(delta, at, me)
 	else:
-		_place_wallace(to, _any_spot(to))
-	_lights_out(OUT_FAR)
-	# Something to listen for: a pan, or a drag, from that doorway.
-	var here := _door_to(room, to)
-	if not here.is_empty() and rng.randf() < 0.6:
-		_sound_at(["pans", "drag"][rng.randi_range(0, 1)], here["at"] + Vector3(0, 1.0, 0), -6.0)
+		_shuffle(delta, at, way[0], true)
 
 
-func _retreat() -> void:
-	_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
-	var near := _ways(room)
-	if near.is_empty():
-		_leave("wallace")
+## Where Wallace heads: for the player, or, while the player is in the booth he never
+## goes into, just outside the booth doorway nearest him.
+func _wallace_goal(me: Vector2) -> Vector2:
+	if room != "B" and room_at(_body.global_position) != "B":
+		return me
+	var node: Node3D = wallace["node"]
+	var best := me
+	var far := INF
+	for door: Dictionary in rooms["B"]["doors"]:
+		if door["locked"]:
+			continue
+		var out: Vector3 = _room_node("B").position + door["at"] - door["normal"] * 0.9
+		var d := _flat(out - node.global_position)
+		if d < far:
+			far = d
+			best = Vector2(out.x, out.z)
+	return best
+
+
+## A moment of Wallace's shamble: he turns toward target and, walking, lurches on toward
+## it, fastest as his weight tips forward, nearly still as each foot comes down.
+func _shuffle(delta: float, at: Vector2, target: Vector2, walking := false) -> void:
+	var h := wallace
+	var node: Node3D = h["node"]
+	var to := target - at
+	var moved := 0.0
+	var turned := 0.0
+	if to.length() > 0.05:
+		var turn := wrapf(atan2(to.x, to.y) - node.rotation.y, -PI, PI)
+		turned = clampf(turn, -WALLACE_TURN * delta, WALLACE_TURN * delta)
+		node.rotation.y += turned
+		if walking:
+			var lurch := 0.4 + 1.2 * pow(sin(h["gait"]), 2.0)
+			var facing := 1.0 if absf(turn) < 0.6 else 0.3 # Mostly turning on the spot first.
+			moved = minf(WALLACE_SPEED * lurch * facing * delta, to.length())
+			var next := at + to.normalized() * moved
+			node.global_position = Vector3(next.x, _floor_height(next, node.global_position.y, delta), next.y)
+	# Turning on the spot, his feet still shuffle.
+	h["gait"] += (moved + absf(turned) * 0.25) / STRIDE * PI
+	h["moving"] = move_toward(h["moving"], 1.0 if walking else 0.0, delta * 1.5)
+	var step := floori(h["gait"] / PI)
+	if step != h["steps"]:
+		h["steps"] = step
+		_wallace_step(step % 2 == 0)
+	var now := room_at(node.global_position)
+	if now != "":
+		h["room"] = now
+	h["at"] = node.global_position - _room_node(h["room"]).global_position
+	# Squeezing through a doorway: he is wider and taller than any of them.
+	var near := INF
+	for door: Dictionary in rooms[h["room"]]["doors"]:
+		if not door["locked"]:
+			near = minf(near, _flat(h["at"] - door["at"]))
+	h["squeeze"] = move_toward(h["squeeze"], smoothstep(DOOR_SQUEEZE, 0.5, near), delta * 2.0)
+
+
+## The floor under a point: he steps up onto anything low, such as the Bedroom Stage.
+func _floor_height(p: Vector2, y: float, delta: float) -> float:
+	var space := _world.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 0.9, p.y), Vector3(p.x, y - 1.0, p.y), 1)
+	query.exclude = [_body.get_rid()]
+	var hit := space.intersect_ray(query)
+	return y if hit.is_empty() else move_toward(y, hit["position"].y, delta * 0.9)
+
+
+## One of his steps, heard: the left foot thumps down, the right drags after it.
+func _wallace_step(thump: bool) -> void:
+	var node: Node3D = wallace["node"]
+	if _flat(node.global_position - _body.global_position) > 14.0:
 		return
-	var to: String = near[rng.randi_range(0, near.size() - 1)]
-	_place_wallace(to, _any_spot(to))
-	wallace["next"] = rng.randf_range(6.0, 9.0)
-	_settle = SETTLE_SEC
-	_sound_at("drag_away", _door_to(room, to)["at"] + Vector3(0, 1.0, 0), -4.0)
+	var local := node.global_position - _room_node(room).global_position
+	if thump:
+		_sound_at("step_slow", local, -5.0, rng.randf_range(0.55, 0.65))
+	else:
+		_sound_at("drag", local, -13.0, rng.randf_range(1.05, 1.25))
 
 
 ## Odette perches in the dark and watches. Find her and hold your light on her.
@@ -1437,9 +1547,10 @@ func _place_loops() -> void:
 			loop.play()
 
 
-func _sound_at(sound: String, local: Vector3, db: float) -> void:
+func _sound_at(sound: String, local: Vector3, db: float, pitch := 1.0) -> void:
 	var player := AudioStreamPlayer3D.new()
 	player.stream = load(Sfx.path(sound))
+	player.pitch_scale = pitch
 	player.bus = &"Mic"
 	player.unit_size = 3.0
 	player.volume_db = db

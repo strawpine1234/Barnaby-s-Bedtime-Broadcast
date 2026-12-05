@@ -16,7 +16,7 @@ func fresh() -> Objective3D:
 	var view := Objective3D.new()
 	view.save_path = SAVE
 	root.add_child(view)
-	view.wallace["next"] = 999.0 # Hold him still unless a check wants him.
+	view.wallace["still"] = true # Hold him still unless a check wants him.
 	# Give the cursor back at once, so moving the real mouse during the run changes nothing.
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return view
@@ -71,7 +71,6 @@ func _run() -> void:
 
 	# The booth door is locked: walking into it stops you, and you can always walk away.
 	view._place_wallace("", Vector3.ZERO) # Out of the way: these checks are about walking.
-	view.wallace["next"] = 99999.0
 	var start_spot := view._local_player()
 	var booth_door: Dictionary = view._door_to("4A", "4B")
 	view._body.global_position = view._room_node("4A").global_position + booth_door["at"] + booth_door["normal"] * 1.05
@@ -149,76 +148,80 @@ func _run() -> void:
 	results["three shelved wins"] = view.over and view._survived
 	view.queue_free()
 
-	# Wallace: unlit and close, he takes you.
+	# Wallace: close, lit or not, he takes you.
 	view = fresh()
 	await process_frame
 	var me := view._local_player()
+	view.toggle_light()
 	view._place_wallace(view.room, me + Vector3(0, 0, -1.0))
 	for i in 50:
 		view.tick(1.0 / 30.0)
-	results["close and unlit, Wallace gets you"] = view.over and not view._survived and not view._jumpscare.is_empty()
+	results["close, lit or not, Wallace gets you"] = view.over and not view._survived and not view._jumpscare.is_empty()
 	view.queue_free()
 
-	# Wallace: held in the light, he cannot come closer, then leaves.
+	# Wallace shambles after you, slowly, all the time: lit, watched, through doorways.
 	view = fresh()
 	await process_frame
 	view._enter("1B", view._door_to("1B", "4A"))
 	me = view._local_player()
 	var ahead := -view._body.global_transform.basis.z
-	view._place_wallace("1B", me + ahead * 4.0, me)
+	view._place_wallace("1B", me + ahead * 5.0, me)
 	view._camera.rotation.x = 0.05
 	view.toggle_light()
 	for i in 3:
 		await process_frame
 	await _snap("p3d_wallace_lit")
 	results["Wallace can be seen in the light"] = view.wallace_lit()
-	var where: Vector3 = view.wallace["at"]
-	view.wallace["next"] = 0.0
-	for i in 30:
+	view.wallace["still"] = false
+	var far: float = view._flat(view.wallace["at"] - me)
+	var biggest := 0.0
+	var blinked := false
+	var was: Vector3 = view._wallace.global_position
+	for i in 90:
 		view.tick(1.0 / 30.0)
-	results["lit, he does not move"] = view.wallace["at"] == where and view.wallace["room"] == "1B"
-	for i in 55:
-		view.tick(1.0 / 30.0)
-	results["under three seconds in the light, he stays"] = view.wallace["room"] == "1B"
-	var dark_as_he_went := false
-	for i in 75:
-		view.tick(1.0 / 30.0)
-		if view.wallace["room"] != "1B":
-			dark_as_he_went = not view._torch.visible and view._blink >= 0.85
-			break
-	results["by five seconds in the light, he leaves the room"] = view.wallace["room"] != "1B" and not view.over
-	results["and the flashlight dies as he goes"] = dark_as_he_went
-	view.toggle_light()
-	view.wallace["next"] = 0.0
-	view._settle = 0.0
-	view.noise = 1.0
-	var came := false
-	for i in 120:
-		view.noise = 1.0 # Keep making a racket: the check is that noise draws him, not luck.
-		view.tick(0.5)
-		if view.wallace["room"] == view.room:
-			came = true
-			break
-	results["noise brings him into your room"] = came
-	if came:
-		results["he comes in out of sight"] = not view.wallace_lit() and view._flat(view.wallace["at"] - view._local_player()) > 1.4
+		biggest = maxf(biggest, view._flat(view._wallace.global_position - was))
+		was = view._wallace.global_position
+		blinked = blinked or view._blink > 0.0
+	var nearer: float = view._flat(view.wallace["at"] - me)
+	results["in the light and watched, he still comes, slowly (%.2f m in 3 s)" % (far - nearer)] = 			far - nearer > 0.6 and far - nearer < Objective3D.WALLACE_SPEED * 3.0 * 1.6 and not view.over
+	results["he walks, never jumps (%.3f m in a frame)" % biggest] = biggest < Objective3D.WALLACE_SPEED * 1.7 / 30.0
+	results["and the flashlight never dies for him"] = not blinked and view._torch.visible
+	var legs: Dictionary = view.wallace["joints"]
+	results["his legs are jointed"] = legs.has("leg_l") and legs.has("leg_r")
 	view.queue_free()
 
-	# Pitch black, and whenever he moves the flashlight dies for a moment.
+	# From two rooms off, round the furniture and through the doorways, to you.
+	view = fresh()
+	await process_frame
+	view._place_wallace("2", view.rooms["2"]["spots"][0])
+	view.wallace["still"] = false
+	var rooms_on_way := ["2"]
+	var squeezed := 0.0
+	var clear := true
+	biggest = 0.0
+	was = view._wallace.global_position
+	for i in 1200:
+		view.tick(0.05)
+		if view.over:
+			break
+		var w: Vector3 = view._wallace.global_position
+		biggest = maxf(biggest, view._flat(w - was))
+		was = w
+		if i > 20 and not view._floor.open(Vector2(w.x, w.z)): # Once off the spot he was put on.
+			clear = false
+		if view.wallace["room"] != rooms_on_way[-1]:
+			rooms_on_way.append(view.wallace["room"])
+		squeezed = maxf(squeezed, view.wallace["squeeze"])
+	results["from the Prop Store he walks to you and has you (%s)" % [rooms_on_way]] = 			view.over and not view._survived and rooms_on_way == ["2", "4A"]
+	results["walking, never jumping (%.3f m)" % biggest] = biggest < Objective3D.WALLACE_SPEED * 1.7 * 0.05
+	results["keeping clear of walls and furniture"] = clear
+	results["squeezing to get through the doorway (%.2f)" % squeezed] = squeezed > 0.8
+	view.queue_free()
+
+	# Pitch black.
 	view = fresh()
 	await process_frame
 	results["nothing lights the rooms but the flashlight"] = view._env.ambient_light_energy == 0.0
-	view.toggle_light()
-	me = view._local_player()
-	var behind := view._body.global_transform.basis.z
-	view._place_wallace(view.room, me + behind * 5.0)
-	var was: Vector3 = view.wallace["at"]
-	view.wallace["next"] = 0.0
-	view.tick(0.05)
-	results["when Wallace moves, the flashlight goes out"] = view.wallace["at"] != was and not view._torch.visible and not view._spill.visible
-	for i in 45:
-		view.tick(1.0 / 30.0)
-	results["and comes back on by itself"] = view.light_on and view._torch.visible
 	view.queue_free()
 
 	# Next door: his breathing comes through the doorway.
