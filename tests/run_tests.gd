@@ -106,25 +106,34 @@ func test_barnaby() -> void:
 	var sim := quiet()
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == "1A", "Barnaby leaves the stage last")
-	sim.pos["barnaby"] = "7B"
-	sim.toggle_monitor()
-	sim.select_cam("7B")
+	sim.pos["barnaby"] = "1B"
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "7B", "watching freezes Barnaby")
+	check(sim.pos["barnaby"] == "4A", "Barnaby takes the West Hall")
+	sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == "4B", "then the West Corner")
+	sim.toggle_monitor()
+	sim.select_cam("4B")
+	sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == "4B", "watching freezes Barnaby")
 	sim.toggle_monitor()
 	sim.toggle_door("R")
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "7A", "shut right door sends Barnaby back")
-	sim.toggle_door("R")
-	sim.pos["barnaby"] = "7B"
+	check(sim.pos["barnaby"] == "IN", "the right door does not stop him: he comes in on the left")
+	sim = quiet()
+	sim.pos["barnaby"] = "4B"
+	sim.toggle_door("L")
+	sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == "4A", "shut left door sends Barnaby back")
+	sim.pos["barnaby"] = "4B"
+	sim.toggle_door("L")
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == "IN", "unwatched and open lets Barnaby in")
 	sim = quiet()
-	sim.pos["barnaby"] = "7B"
-	sim.pos["wallace"] = "7A"
-	sim.toggle_door("R")
+	sim.pos["barnaby"] = "4B"
+	sim.pos["odette"] = "4A"
+	sim.toggle_door("L")
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "1B", "no hallway deadlock with Wallace")
+	check(sim.pos["barnaby"] == "1B", "no hallway deadlock with Odette")
 
 
 func test_pippin() -> void:
@@ -148,7 +157,7 @@ func test_pippin() -> void:
 		s2.start(2)
 		if i % 2 == 0:
 			for who: String in ["odette", "wallace", "barnaby"]:
-				s2.pos[who] = "4A" if who == "odette" else ("7A" if who == "wallace" else "7B")
+				s2.pos[who] = "4A" if who == "odette" else ("7A" if who == "wallace" else "4B")
 		s2.opportunity("pippin")
 		rooms[s2.pos["pippin"]] = true
 		if s2.pos["pippin"] == "1A":
@@ -296,7 +305,7 @@ func test_art() -> void:
 						if not ResourceLoader.exists(path):
 							missing[path] = true
 	for cam: String in NightConfig.POSTER_CAMS:
-		for names: Array in ([[], ["odette"]] if cam != "7A" else [[], ["wallace"], ["barnaby"]]) + [["pippin"]]:
+		for names: Array in ([[], ["odette"], ["barnaby"]] if cam != "7A" else [[], ["wallace"]]) + [["pippin"]]:
 			for mover: String in [""] + names:
 				for paper: String in ["missing", "news"]:
 					var path := NightView.cam_path(cam, names, mover, paper)

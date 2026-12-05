@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbyvev2omudob"
-path="res://.godot/imported/cam_7A_barnaby__p_missing.png-6ac92ed206211564fbafa9200f6337e8.ctex"
+uid="uid://dqp65iwn71ho0"
+path="res://.godot/imported/cam_4B_barnaby__p_news.png-494d66bc4796580578f1c9a3b2f54b88.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/cams/cam_7A_barnaby__p_missing.png"
-dest_files=["res://.godot/imported/cam_7A_barnaby__p_missing.png-6ac92ed206211564fbafa9200f6337e8.ctex"]
+source_file="res://assets/cams/cam_4B_barnaby__p_news.png"
+dest_files=["res://.godot/imported/cam_4B_barnaby__p_news.png-494d66bc4796580578f1c9a3b2f54b88.ctex"]
 
 [params]
 

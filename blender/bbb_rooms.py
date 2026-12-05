@@ -497,7 +497,8 @@ def cam_4A():
     strip_light(0, 4.6, 2.64, energy=24, along_y=True)
     strip_light(0, 8.6, 2.64, energy=10, color=(1, 0.7, 0.4), along_y=True)
     crate(0.95, 6.9, 0, 0.6, 0.2)
-    return {"odette": put("odette", (0.1, 5.0, 0), -0.15), "pippin": put("pippin", (0.55, 7.75, 0), -0.25)} # Behind the crate.
+    return {"odette": put("odette", (0.1, 5.0, 0), -0.15), "barnaby": put("barnaby", (0.05, 6.1, 0), -0.08),
+            "pippin": put("pippin", (0.55, 7.75, 0), -0.25)} # Behind the crate.
 
 
 def cam_7A():
@@ -507,7 +508,7 @@ def cam_7A():
     strip_light(0, 8.8, 2.64, energy=9, along_y=True)
     rod((-1.05, 6.4, 0), (-1.05, 6.4, 0.5), 0.2, iron(), r2=0.24)
     rod((-1.05, 6.4, 0.3), (-0.95, 6.75, 1.5), 0.015, wood())
-    return {"wallace": put("wallace", (0.1, 5.0, 0), 0.1), "barnaby": put("barnaby", (-0.05, 6.1, 0), 0.08),
+    return {"wallace": put("wallace", (0.1, 5.0, 0), 0.1),
             "pippin": put("pippin", (0.45, 9.1, 0), 0.05)} # In the dark of the far doorway.
 
 
@@ -530,14 +531,15 @@ def cam_4B():
     """West Corner."""
     corner("4B", -1, 21)
     lamp((0.3, 2.3, 2.6), (0, 3, 0), 22, (0.8, 0.95, 0.8), size=0.4)
-    return {"odette": put("odette", (0.1, 2.75, 0), -0.35), "pippin": put("pippin", (0.7, 3.15, 0), -0.5)}
+    return {"odette": put("odette", (0.1, 2.75, 0), -0.35), "barnaby": put("barnaby", (0.0, 2.7, 0), -0.4),
+            "pippin": put("pippin", (0.7, 3.15, 0), -0.5)}
 
 
 def cam_7B():
     """East Corner."""
     corner("7B", 1, 23)
     lamp((-0.3, 2.2, 2.6), (0, 3, 0), 20, (1, 0.75, 0.45), size=0.4)
-    return {"wallace": put("wallace", (-0.1, 3.0, 0), 0.35), "barnaby": put("barnaby", (0.0, 2.7, 0), 0.4),
+    return {"wallace": put("wallace", (-0.1, 3.0, 0), 0.35),
             "pippin": put("pippin", (-0.7, 3.15, 0), 0.5)}
 
 

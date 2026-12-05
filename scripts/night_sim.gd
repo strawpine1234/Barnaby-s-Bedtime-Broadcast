@@ -251,10 +251,11 @@ func _move_barnaby() -> void:
 			# Always the last to leave the stage.
 			if pos["odette"] != "1A" and pos["wallace"] != "1A":
 				went = _go("barnaby", ["1B"])
-		"1B": went = _go("barnaby", ["7A"])
-		"7A": went = _go("barnaby", ["7B"])
-		"7B":
-			went = _go("barnaby", ["7A", "1B", "1A"] if door["R"] else [INSIDE])
+		# Down the West Hall to the West Corner and the left door; a shut door sends him back.
+		"1B": went = _go("barnaby", ["4A"])
+		"4A": went = _go("barnaby", ["4B"])
+		"4B":
+			went = _go("barnaby", ["4A", "1B", "1A"] if door["L"] else [INSIDE])
 	if went:
 		cue.emit("[a bedside bell rings once]")
 
