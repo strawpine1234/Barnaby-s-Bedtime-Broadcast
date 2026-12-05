@@ -23,6 +23,7 @@ func wait(seconds: float) -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	test_files()
 	test_cues()
 	test_save()

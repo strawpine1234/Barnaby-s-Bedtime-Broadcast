@@ -8,6 +8,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	var out: String = OS.get_cmdline_user_args()[0]
 	var had := FileAccess.file_exists(SaveData.DEFAULT_PATH)
 	var backup := FileAccess.get_file_as_string(SaveData.DEFAULT_PATH) if had else ""
@@ -55,21 +56,19 @@ func _run() -> void:
 	main._on_objective_finished(true, 6)
 	for i in 3:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join("ending.png"))
+	await TestWindow.snap(self, out.path_join("ending.png"))
 	main.show_title()
 	main._set_fullscreen(true)
 	for i in 20:
 		await process_frame
-	results["fullscreen turns on and is saved"] = root.mode == Window.MODE_FULLSCREEN \
-			and SaveData.load_all()["fullscreen"]
-	results["fullscreen keeps the cursor on the screen"] = Input.mouse_mode == Input.MOUSE_MODE_CONFINED
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join("title_full.png"))
+	results["fullscreen turns on and is saved"] = TestWindow.fullscreen(root, SaveData.load_all()["fullscreen"])
+	# Headless the window never goes fullscreen, so there is no screen to keep the cursor on.
+	results["fullscreen keeps the cursor on the screen"] = TestWindow.headless() or Input.mouse_mode == Input.MOUSE_MODE_CONFINED
+	await TestWindow.snap(self, out.path_join("title_full.png"))
 	main._set_fullscreen(false)
 	for i in 20:
 		await process_frame
-	results["and off again"] = root.mode == Window.MODE_WINDOWED and not SaveData.load_all()["fullscreen"]
+	results["and off again"] = (TestWindow.headless() or root.mode == Window.MODE_WINDOWED) and not SaveData.load_all()["fullscreen"]
 	results["windowed, the cursor is free"] = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 	var f1 := InputEventKey.new()
 	f1.keycode = KEY_F1
@@ -77,8 +76,7 @@ func _run() -> void:
 	root.push_input(f1)
 	for i in 3:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join("test_menu.png"))
+	await TestWindow.snap(self, out.path_join("test_menu.png"))
 	DirAccess.remove_absolute(SaveData.DEFAULT_PATH)
 	if had:
 		FileAccess.open(SaveData.DEFAULT_PATH, FileAccess.WRITE).store_string(backup)

@@ -29,8 +29,7 @@ func fresh(number: int, still := true) -> Objective3D:
 func _snap(shot: String) -> void:
 	for i in 4:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join(shot + ".png"))
+	await TestWindow.snap(self, out.path_join(shot + ".png"))
 
 
 ## Stand at a point of a room, looking towards another.
@@ -85,6 +84,7 @@ func take_all(view: Objective3D, kind: String) -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	out = OS.get_cmdline_user_args()[0]
 	DirAccess.remove_absolute(SAVE)
 	root.size = Vector2i(1280, 720)

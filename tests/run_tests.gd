@@ -321,7 +321,8 @@ func test_art() -> void:
 		for frame in NightConfig.JUMPSCARE_FRAMES:
 			var path := NightView.jumpscare_path(who, frame)
 			check(ResourceLoader.exists(path), path)
-	check(NightView.load_rects("res://assets/booth_buttons.json").size() == 4, "booth buttons")
+	var booth_buttons := NightView.load_rects("res://assets/booth_buttons.json")
+	check(booth_buttons.size() == 5 and booth_buttons.has("nose"), "booth buttons, and Barnaby's nose on the poster")
 	var spots := NightView.load_rects("res://assets/pippin_spots.json")
 	check(NightSim.HIDE_ROOMS.all(func(cam: String) -> bool: return spots.has(cam)), "Pippin can be clicked on every camera he hides on")
 	for spot: Rect2 in NightView.load_rects("res://assets/pippin_spots.json").values():

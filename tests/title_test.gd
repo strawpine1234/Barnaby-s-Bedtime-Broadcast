@@ -73,11 +73,11 @@ func _wheel(id: String, button: MouseButton) -> void:
 func _snap(shot: String) -> void:
 	for i in 4:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join(shot + ".png"))
+	await TestWindow.snap(self, out.path_join(shot + ".png"))
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	out = OS.get_cmdline_user_args()[0]
 	var had := FileAccess.file_exists(SaveData.DEFAULT_PATH)
 	var backup := FileAccess.get_file_as_string(SaveData.DEFAULT_PATH) if had else ""
@@ -133,7 +133,7 @@ func _run() -> void:
 	await _click("fullscreen")
 	for i in 20:
 		await process_frame
-	results["the other book turns fullscreen on"] = root.mode == Window.MODE_FULLSCREEN and SaveData.load_all()["fullscreen"]
+	results["the other book turns fullscreen on"] = TestWindow.fullscreen(root, SaveData.load_all()["fullscreen"])
 	main._set_fullscreen(false)
 	for i in 20:
 		await process_frame

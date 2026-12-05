@@ -1,5 +1,5 @@
 extends SceneTree
-## Real mouse clicks and the CCTV layer, in a window: godot --path . -s tests/click_test.gd
+## Real mouse clicks and the CCTV layer: godot --headless --path . -s tests/click_test.gd
 
 func _initialize() -> void:
 	_run()
@@ -17,6 +17,7 @@ func _click(at: Vector2) -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -37,6 +38,9 @@ func _run() -> void:
 	view.sim.pan = 1.0
 	await _click(view.buttons["light R"].get_center() - Vector2(640, 0))
 	results["right light button"] = view.sim.light["R"]
+	await _click(view.buttons["nose"].get_center() - Vector2(640, 0))
+	await process_frame
+	results["Barnaby's nose on the poster honks"] = "honk" in Sfx.playing()
 	await _click(NightView.MONITOR_BAR.get_center())
 	results["monitor bar"] = view.sim.monitor_up
 	for id: String in NightView.MAP:

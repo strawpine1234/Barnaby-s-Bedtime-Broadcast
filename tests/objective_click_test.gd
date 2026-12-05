@@ -34,8 +34,7 @@ func _snap(shot: String) -> void:
 	view.queue_redraw()
 	for i in 3:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join(shot + ".png"))
+	await TestWindow.snap(self, out.path_join(shot + ".png"))
 
 
 func _start(number: int) -> void:
@@ -52,6 +51,7 @@ func _start(number: int) -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	out = OS.get_cmdline_user_args()[0]
 	await process_frame
 	await _start(1)

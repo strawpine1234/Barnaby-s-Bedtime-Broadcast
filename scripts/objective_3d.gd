@@ -1936,7 +1936,7 @@ func _step_up(ahead: Vector3) -> void:
 ## The mouse is read here, before the GUI: any Control above this screen (main.gd's
 ## own root is one) would otherwise take the events and the view would never turn.
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not paused and not over:
+	if event is InputEventMouseMotion and Settings.mouse_captured() and not paused and not over:
 		var turn: Vector2 = event.relative * LOOK * Settings.sensitivity
 		_body.rotation.y -= turn.x
 		_camera.rotation.x = clampf(_camera.rotation.x - turn.y, -1.35, 1.35)
@@ -1944,7 +1944,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and not paused:
 		if memo_text != "":
 			memo_text = ""
-		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		elif not Settings.mouse_captured():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_LEFT and not hiding:
 			use()

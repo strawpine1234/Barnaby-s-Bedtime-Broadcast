@@ -21,6 +21,7 @@ for module in (bbb_lib, bbb_cast, bbb_pose, bbb_rooms):
 
 TILT_FRAMES = 10 # Must match NightConfig.TILT_FRAMES.
 ONLY_VISITORS = False # True skips the images nobody stands in.
+SPOTS_ONLY = bool(os.environ.get("SPOTS_ONLY")) # Only rewrite booth_buttons.json: no pictures.
 ASSETS = r"C:\Users\antho\Desktop\FNAF Fangame\assets"
 
 os.makedirs(ASSETS + r"\office", exist_ok=True)
@@ -35,8 +36,14 @@ for key, side in sides.items():
     for what, ob in side["on"].items():
         x, y = bbb_rooms.booth_pixel(scene, ob.matrix_world.translation)
         spots[f"{what} {key}"] = [round(x - 30), round(y - 26), 60, 52] # The buttons are 54 px apart.
+# Barnaby's nose on the cast poster: press it and it honks. Bigger than the nose, which is only a few pixels here.
+poster = next(ob for ob in scene.objects if ob.name.startswith("cast_poster"))
+x, y = bbb_rooms.booth_pixel(scene, bbb_rooms.cast_poster_point(poster, *bbb_rooms.CAST_NOSE))
+spots["nose"] = [round(x - 12), round(y - 12), 24, 24]
 with open(ASSETS + r"\booth_buttons.json", "w") as f:
     json.dump(spots, f)
+if SPOTS_ONLY:
+    raise SystemExit(0)
 count = 0
 with bbb_lib.cycles_gpu():
     bbb_lib.cycles_scene(scene, 80)

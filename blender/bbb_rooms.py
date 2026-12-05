@@ -172,6 +172,7 @@ def poster(x, y, z, turn=0.0, w=0.6):
         ball(at(u * w, v * h, 0.01), 0.012, paint("moon", (0.5, 0.4, 0.15)))
 
 
+CAST_NOSE = (800, 880) # Barnaby's nose on the poster picture, in its pixels (1600 x 2260). It honks.
 CAST_POSTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "art", "cast_poster_aged.png")
 
 
@@ -206,6 +207,12 @@ def cast_poster(x, y, z, w=0.6, turn=0.0):
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     ob.data.materials.append(m)
     return ob
+
+
+def cast_poster_point(ob, px, py):
+    """Where a pixel of the poster picture is in the world, on the poster's front."""
+    from mathutils import Vector
+    return ob.matrix_world @ Vector((px / 1600 - 0.5, -0.5, 0.5 - py / 2260))
 
 
 def crate(x, y, z, size, turn=0.0):

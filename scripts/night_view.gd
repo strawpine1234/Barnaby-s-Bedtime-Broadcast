@@ -409,10 +409,17 @@ func _gui_input(event: InputEvent) -> void:
 		for key: String in buttons:
 			if buttons[key].has_point(world):
 				var parts := key.split(" ")
-				if parts[0] == "door":
+				if key == "nose":
+					honk(world.x)
+				elif parts[0] == "door":
 					sim.toggle_door(parts[1])
 				else:
 					sim.toggle_light(parts[1])
+
+
+## Barnaby's nose on the cast poster, at x across the booth picture: it honks.
+func honk(x: float) -> void:
+	Sfx.play("honk", x / WORLD_W * 2.0 - 1.0, -4.0)
 
 
 func _scroll() -> float:

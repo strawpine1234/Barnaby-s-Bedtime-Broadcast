@@ -7,6 +7,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	TestWindow.fit(root)
 	var out: String = OS.get_cmdline_user_args()[0]
 	var main: Control = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -35,5 +36,4 @@ func _snap(out: String, shot: String, view: Control) -> void:
 	view.queue_redraw()
 	for i in 4:
 		await process_frame
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(out.path_join(shot + ".png"))
+	await TestWindow.snap(self, out.path_join(shot + ".png"))

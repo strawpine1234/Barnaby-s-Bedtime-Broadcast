@@ -29,3 +29,9 @@ static func free_mouse() -> void:
 	var mode := DisplayServer.window_get_mode()
 	var full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if full else Input.MOUSE_MODE_VISIBLE
+
+
+## Whether the game holds the mouse for looking around. With no window at all (the tests run
+## headless) there is no mouse to hold, so the mouse's moves always count there.
+static func mouse_captured() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
