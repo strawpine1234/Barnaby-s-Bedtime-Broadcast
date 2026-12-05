@@ -51,6 +51,26 @@ const WALLACE_TURN := 1.4 ## Radians a second he turns as he shuffles round.
 const STRIDE := 0.45 ## Floor covered by each step of his shamble.
 const REPATH_SEC := 0.8 ## How often he works out his way to you afresh.
 const DOOR_SQUEEZE := 1.5 ## Nearer a doorway than this, he squeezes and stoops to get through.
+## In the Pantry, Wallace throws: let him see you this long and he stops, digs into the split
+## in his belly, rips out a rotten chunk and throws it at you. It slows you to a crawl for
+## SLOW_SEC, with no running and no hiding, while he waddles after you faster.
+const SIGHT_SEC := 4.0
+const SIGHT_RANGE := 16.0 ## Metres he sees across, in the dark or not.
+const SIGHT_ANGLE := 75.0 ## Degrees either side of the way he faces.
+const THROW_SEC := 2.6 ## The whole throw, from the dig to the follow-through; he stands still.
+const THROW_AT := 2.05 ## When the chunk leaves his hand.
+## His right arm through the throw: [time, (forward, outward, elbow)]. Into the belly, a dig,
+## out with the chunk, wound up over his head, and over and down at you.
+const THROW_ARM := [[0.0, Vector3.ZERO], [0.55, Vector3(-0.3, -0.8, 0.7)], [1.25, Vector3(-0.3, -0.8, 0.8)],
+		[1.5, Vector3(0.8, -0.9, 0.1)], [1.95, Vector3(2.8, 0.3, 0.5)], [2.15, Vector3(1.3, 0.0, 0.1)],
+		[THROW_SEC, Vector3(0.6, 0.0, 0.2)]]
+const CHUNK_HAND := Vector3(-0.04, -0.44, 0.36) ## The chunk in his hand, in his forearm's space.
+const CHUNK_SPEED := 8.5
+const CHUNK_STEER := 12.0 ## How hard it curves after you, metres a second each second.
+const CHUNK_HIT := 0.75 ## How close it must come to your head.
+const SLOW_SEC := 4.0
+const SLOWED := 0.3 ## Of your walking speed, while slowed.
+const WALLACE_HASTE := 2.4 ## How much faster he waddles while you are slowed.
 const RETREAT_MIN := 3.0 ## Held in the light between these many seconds (picked
 const RETREAT_MAX := 5.0 ## afresh each time he settles), and Wallace leaves the room.
 const OUT_NEAR := Vector2(0.9, 1.3) ## How long the flashlight dies when one moves in your room.
@@ -109,7 +129,7 @@ const COUNT_SPOT := Vector3(-0.5, 0.0, -3.9) ## Pippin counts here, on the Playr
 const HAND := Vector3(0.3, -0.42, -0.62)
 const BREATH_HINT := "SOMETHING IS HERE.  Hold the left mouse button to hold your breath."
 const HINTS := {
-	1: "Wallace never stops coming. He is slow: keep moving, and hide if he corners you.",
+	1: "Wallace never stops coming. Keep moving, and never let him watch you for long: he throws.",
 	2: "Odette perches in the dark. Find her with your light and hold it on her for 2 seconds.",
 	3: "Each toy starts Pippin counting to ten. Be hidden by then, never in the same room twice running.",
 	4: "Count the costume forms against the room's tag. One too many? Touch nothing and leave.",
@@ -128,6 +148,7 @@ var time := 0.0 ## Seconds played; in the Pantry the lights come back on at the 
 var battery := 100.0
 var light_on := false
 var stamina := 1.0 ## 0 to 1.
+var slowed := 0.0 ## Seconds left of being slowed by Wallace's throw.
 var winded := false ## Ran dry: no running until stamina is back to WINDED_UNTIL.
 var carrying := -1 ## Job 1: index of the crate in hand, or -1.
 var placed := 0
@@ -180,6 +201,10 @@ var _breath: AudioStreamPlayer3D
 var _hud := Control.new()
 var _camcorder := CamcorderLayer.new()
 var _memo_node: Node3D
+var _chunk: Node3D ## The rotten chunk in flight, or null.
+var _chunk_velocity := Vector3.ZERO
+var _chunk_time := 0.0
+var _blots: Array = [] ## Where the chunk splattered over your view: [centre, radius].
 var _carried := {} ## Item id -> its node in the hand.
 var _board: Array = [] ## [item id, node] of the fuses fitted into the board, in order.
 var _pilots: Array[MeshInstance3D] = []
@@ -545,7 +570,10 @@ func _build_hunter(who: String) -> void:
 		# His shamble: the way he is taking, how far through his steps he is, how much he is
 		# walking (0 to 1), squeezing through a doorway (0 to 1), and the twitches of his head.
 		h.merge({"path": PackedVector2Array(), "path_in": 0.0, "gait": 0.0, "steps": 0, "moving": 0.0,
-				"squeeze": 0.0, "jerk": Vector3.ZERO, "jerk_t": 0.0, "jerk_in": 3.0, "still": false})
+				"squeeze": 0.0, "jerk": Vector3.ZERO, "jerk_t": 0.0, "jerk_in": 3.0, "still": false,
+				# His throw: how long he has seen you, how far into the throw he is (-1: not
+				# throwing), the chunk in his hand, how much he hurries, and whether he throws at all.
+				"sight": 0.0, "throw": -1.0, "held": null, "haste": 0.0, "throws": number == 1})
 
 
 func _build_crates() -> void:
@@ -899,6 +927,7 @@ func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> voi
 	if h.has("path"):
 		h["path"] = PackedVector2Array()
 		h["path_in"] = 0.0
+		_end_throw()
 	var node: Node3D = h["node"]
 	# Through a doorway you can see into the next room: nobody is ever seen to move.
 	var seen_going: bool = _ai_moving and node.visible and in_view(who)
@@ -1201,8 +1230,10 @@ func _set_joints(h: Dictionary) -> void:
 	if h.has("gait"):
 		# Hunched, lurching into each step, his weight rolling from foot to foot; stooped
 		# and squashed narrower to get through a doorway.
+		# Hurrying after you, slowed, he waddles: his weight rolls much further side to side.
+		var waddle: float = 1.0 + 1.3 * h.get("haste", 0.0)
 		body.rotation += Vector3(m * (0.14 + 0.06 * maxf(sin(2.0 * g), 0.0)) + sq * 0.38,
-				m * 0.07 * sin(hitch), m * 0.12 * sin(hitch))
+				m * 0.07 * sin(hitch) * waddle, m * 0.12 * sin(hitch) * waddle)
 		body.position.y = -m * 0.03 * absf(cos(hitch))
 		(h["pivot"] as Node3D).scale = Vector3(1.0 - 0.2 * sq, 1.0 - 0.14 * sq, 1.0 + 0.06 * sq)
 		if joints.has("leg_l"):
@@ -1258,8 +1289,11 @@ func _tick_wallace(delta: float) -> void:
 	var me := Vector2(_body.global_position.x, _body.global_position.z)
 	var at := Vector2(node.global_position.x, node.global_position.z)
 	var dist := at.distance_to(me)
+	h["haste"] = move_toward(h["haste"], 1.0 if slowed > 0.0 else 0.0, delta * 2.0)
+	if hiding:
+		_end_throw() # He cannot see you any more.
 	var pose := "reach" if dist < 4.0 and not hiding else "rest"
-	if h["pose"] != pose:
+	if h["pose"] != pose and h["throw"] < 0.0:
 		_pose("wallace", pose)
 	if h["room"] == room and hiding:
 		_shuffle(delta, at, me)
@@ -1276,6 +1310,18 @@ func _tick_wallace(delta: float) -> void:
 	if h["still"]:
 		_shuffle(delta, at, at)
 		return
+	if h["throw"] >= 0.0:
+		_tick_throw(delta, at, me)
+		return
+	if h["throws"] and slowed <= 0.0 and _chunk == null and wallace_sees_you():
+		h["sight"] += delta
+		if h["sight"] >= SIGHT_SEC:
+			h["sight"] = 0.0
+			h["throw"] = 0.0
+			_shuffle(delta, at, me)
+			return
+	else:
+		h["sight"] = 0.0 if slowed > 0.0 else maxf(h["sight"] - delta * 2.0, 0.0)
 	h["path_in"] -= delta
 	if h["path_in"] <= 0.0 or (h["path"] as PackedVector2Array).is_empty():
 		h["path"] = _floor.path(at, _wallace_goal(me))
@@ -1288,6 +1334,174 @@ func _tick_wallace(delta: float) -> void:
 		_shuffle(delta, at, me)
 	else:
 		_shuffle(delta, at, way[0], true)
+
+
+## Can Wallace see you: in front of him, near enough, nothing in between, and you not
+## hiding or in the booth? He needs no light to see by.
+func wallace_sees_you() -> bool:
+	if hiding or room == "B" or wallace["room"] == "":
+		return false
+	var eye := _chest() + Vector3(0, 0.45, 0)
+	var me := _camera.global_position
+	if eye.distance_to(me) > SIGHT_RANGE:
+		return false
+	var node: Node3D = wallace["node"]
+	var to := me - eye
+	to.y = 0.0
+	var ahead := Vector3(sin(node.rotation.y), 0, cos(node.rotation.y))
+	if to.length() > 0.01 and rad_to_deg(ahead.angle_to(to)) > SIGHT_ANGLE:
+		return false
+	return _clear_line(eye, me)
+
+
+## A moment of the throw. He stands, turning to keep you in front of him.
+func _tick_throw(delta: float, at: Vector2, me: Vector2) -> void:
+	var h := wallace
+	var was: float = h["throw"]
+	var t: float = was + delta
+	h["throw"] = t
+	_shuffle(delta, at, me)
+	var arm := _throw_arm(t)
+	if t > 0.55 and t < 1.25: # Digging about inside.
+		arm += Vector3(0.06 * sin(t * 31.0), 0.04 * sin(t * 23.0), 0.15 * sin(t * 17.0))
+	var bow := smoothstep(0.15, 0.6, t) * (1.0 - smoothstep(1.3, 1.65, t))
+	var wind := smoothstep(1.5, 1.95, t) * (1.0 - smoothstep(2.05, 2.3, t))
+	var now: Dictionary = h["now"]
+	var goal: Dictionary = h["goal"]
+	for d: Dictionary in [now, goal]:
+		d["r"] = arm
+		d["lean"] = 0.16 * bow - 0.08 * wind + 0.1 * smoothstep(2.0, 2.2, t) * (1.0 - smoothstep(2.3, THROW_SEC, t))
+		d["head"] = Vector3(0.5 * bow - 0.1 * wind, 0, 0)
+	var local: Vector3 = (h["node"] as Node3D).global_position - _room_node(room).global_position + Vector3(0, 0.9, 0)
+	for cue: Array in [[0.55, "squelch", -4.0], [1.25, "rip", -2.0], [2.0, "throw", -6.0]]:
+		if was < cue[0] and t >= cue[0]:
+			_sound_at(cue[1], local, cue[2], rng.randf_range(0.9, 1.05))
+	if was < 1.3 and t >= 1.3:
+		h["held"] = _make_chunk()
+		(h["joints"]["fore_r"] as Node3D).add_child(h["held"])
+		(h["held"] as Node3D).position = CHUNK_HAND
+	if was < THROW_AT and t >= THROW_AT:
+		_let_fly()
+	if t >= THROW_SEC:
+		_end_throw()
+
+
+## Where his right arm is at a moment of the throw, eased between THROW_ARM's keys.
+func _throw_arm(t: float) -> Vector3:
+	for i in range(1, THROW_ARM.size()):
+		if t <= THROW_ARM[i][0]:
+			var a: Array = THROW_ARM[i - 1]
+			var b: Array = THROW_ARM[i]
+			return (a[1] as Vector3).lerp(b[1], smoothstep(a[0], b[0], t))
+	return THROW_ARM[-1][1]
+
+
+## The throw stops: done, or cut short. Whatever is still in his hand goes.
+func _end_throw() -> void:
+	var h := wallace
+	if h.is_empty() or not h.has("throw"):
+		return
+	if h["held"] != null:
+		(h["held"] as Node3D).queue_free()
+		h["held"] = null
+	if h["throw"] >= 0.0:
+		h["throw"] = -1.0
+		_pose("wallace", "rest")
+
+
+## A rotten chunk of him: dark, wet lumps with mouldy patches and strands of old stuffing.
+func _make_chunk() -> Node3D:
+	var chunk := Node3D.new()
+	var rot := StandardMaterial3D.new()
+	rot.albedo_color = Color(0.24, 0.16, 0.08)
+	rot.roughness = 0.3 # Wet.
+	var mould := StandardMaterial3D.new()
+	mould.albedo_color = Color(0.3, 0.33, 0.15)
+	mould.roughness = 0.85
+	var stuffing := StandardMaterial3D.new()
+	stuffing.albedo_color = Color(0.34, 0.29, 0.18)
+	stuffing.roughness = 0.9
+	for k in 6:
+		var lump := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = rng.randf_range(0.055, 0.09)
+		ball.height = ball.radius * 2.0 * rng.randf_range(0.65, 1.0)
+		ball.radial_segments = 10
+		ball.rings = 6
+		lump.mesh = ball
+		lump.material_override = mould if k % 3 == 2 else rot
+		lump.position = Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.04, 0.04), rng.randf_range(-0.05, 0.05))
+		lump.rotation = Vector3(rng.randf_range(-PI, PI), rng.randf_range(-PI, PI), 0)
+		chunk.add_child(lump)
+	for k in 3:
+		var strand := MeshInstance3D.new()
+		var thread := CylinderMesh.new()
+		thread.top_radius = 0.007
+		thread.bottom_radius = 0.003
+		thread.height = rng.randf_range(0.08, 0.16)
+		thread.radial_segments = 5
+		strand.mesh = thread
+		strand.material_override = stuffing
+		strand.position = Vector3(rng.randf_range(-0.04, 0.04), -0.07, rng.randf_range(-0.04, 0.04))
+		strand.rotation = Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
+		chunk.add_child(strand)
+	return chunk
+
+
+## Out of his hand and at you.
+func _let_fly() -> void:
+	var h := wallace
+	if h["held"] == null:
+		return
+	_chunk = h["held"]
+	h["held"] = null
+	_chunk.reparent(_world, true)
+	var to := _camera.global_position + Vector3(0, -0.15, 0) - _chunk.global_position
+	_chunk_velocity = to.normalized() * CHUNK_SPEED + Vector3(0, 0.8, 0)
+	_chunk_time = 0.0
+
+
+## The chunk in flight: it curves after you, and splats on you or on whatever is in the way.
+func _tick_chunk(delta: float) -> void:
+	if _chunk == null:
+		return
+	_chunk_time += delta
+	var at := _chunk.global_position
+	var head := _camera.global_position + Vector3(0, -0.15, 0)
+	if not hiding:
+		_chunk_velocity = _chunk_velocity.move_toward((head - at).normalized() * CHUNK_SPEED, CHUNK_STEER * delta)
+	else:
+		_chunk_velocity.y -= 9.8 * delta
+	var next := at + _chunk_velocity * delta
+	_chunk.rotation += Vector3(7.0, 5.0, 3.0) * delta
+	if not hiding and Geometry3D.get_closest_point_to_segment(head, at, next).distance_to(head) < CHUNK_HIT:
+		_chunk.queue_free()
+		_chunk = null
+		_hit_by_chunk()
+		return
+	var query := PhysicsRayQueryParameters3D.create(at, next, 1)
+	query.exclude = [_body.get_rid()]
+	var hit := _world.get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() or _chunk_time > 3.0:
+		_sound_at("splat", (hit.get("position", at) as Vector3) - _room_node(room).global_position, -6.0, 1.2)
+		_chunk.queue_free()
+		_chunk = null
+		return
+	_chunk.global_position = next
+
+
+## Hit: rot over your eyes, and for SLOW_SEC you can hardly move, cannot run and cannot hide.
+func _hit_by_chunk() -> void:
+	slowed = SLOW_SEC
+	Sfx.play("splat", 0.0, 0.0)
+	_blots = []
+	for k in 9:
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var drops := []
+		for d in 4: # Flecks thrown out round each blot.
+			drops.append([Vector2.from_angle(rng.randf_range(0, TAU)) * rng.randf_range(1.1, 1.7), rng.randf_range(0.1, 0.22)])
+		_blots.append([Vector2(640 + side * rng.randf_range(260, 640), rng.randf_range(40, 680)), rng.randf_range(50, 130), drops])
+	say("It hits you. You can hardly move.")
 
 
 ## Where Wallace heads: for the player, or, while the player is in the booth he never
@@ -1324,7 +1538,8 @@ func _shuffle(delta: float, at: Vector2, target: Vector2, walking := false) -> v
 		if walking:
 			var lurch := 0.4 + 1.2 * pow(sin(h["gait"]), 2.0)
 			var facing := 1.0 if absf(turn) < 0.6 else 0.3 # Mostly turning on the spot first.
-			moved = minf(WALLACE_SPEED * lurch * facing * delta, to.length())
+			var speed := WALLACE_SPEED * lerpf(1.0, WALLACE_HASTE, h["haste"])
+			moved = minf(speed * lurch * facing * delta, to.length())
 			var next := at + to.normalized() * moved
 			node.global_position = Vector3(next.x, _floor_height(next, node.global_position.y, delta), next.y)
 	# Turning on the spot, his feet still shuffle.
@@ -1602,6 +1817,9 @@ func toggle_hide() -> void:
 		Sfx.play("hide", 0.0, -3.0)
 		return
 	if not can_hide():
+		return
+	if slowed > 0.0:
+		say("Not like this. You can hardly move.")
 		return
 	hiding = true
 	holding = false
@@ -1994,9 +2212,11 @@ func tick(delta: float, move := Vector2.ZERO, creeping := false, sprinting := fa
 		_rest(delta, false)
 	else:
 		_walk(delta, move, creeping, sprinting)
+	slowed = maxf(slowed - delta, 0.0)
 	_track_room()
 	_ai_moving = true
 	_tick_hunters(delta)
+	_tick_chunk(delta)
 	if not over and number == 6:
 		_tick_pairs(delta)
 	_ai_moving = false
@@ -2013,9 +2233,10 @@ func _camera_height(delta: float, target: float, bob: float) -> void:
 
 
 func _walk(delta: float, move: Vector2, creeping: bool, sprinting := false) -> void:
-	var running := sprinting and not creeping and not winded and stamina > 0.0 and move.length() > 0.1
+	var running := sprinting and not creeping and not winded and stamina > 0.0 and move.length() > 0.1 and slowed <= 0.0
 	_rest(delta, running)
-	var speed := (SPRINT if running else (CREEP if creeping else WALK)) * (CARRY_SLOW if carrying >= 0 else 1.0)
+	var speed := (SPRINT if running else (CREEP if creeping else WALK)) * (CARRY_SLOW if carrying >= 0 else 1.0) \
+			* (SLOWED if slowed > 0.0 else 1.0)
 	var basis := _body.global_transform.basis
 	var wish := (-basis.z * move.y + basis.x * move.x)
 	wish.y = 0.0
@@ -2244,11 +2465,20 @@ func _draw_hud() -> void:
 		_text(Vector2(64, y - 6), "Wall chart: %s, %s, %s" % sim.fuse_order, 16, GOLD)
 		y += 18
 	_bar(Vector2(64, y - 10), "Battery", battery / 100.0, Color(0.75, 0.65, 0.3))
-	_bar(Vector2(64, y + 10), "Stamina", stamina, Color(0.7, 0.25, 0.12) if winded else Color(0.4, 0.66, 0.36))
+	_bar(Vector2(64, y + 10), "Stamina", stamina, Color(0.3, 0.28, 0.24) if slowed > 0.0 else (Color(0.7, 0.25, 0.12) if winded else Color(0.4, 0.66, 0.36)))
 	if hiding or breath < BREATH_SEC:
 		_bar(Vector2(64, y + 30), "Breath", breath / BREATH_SEC, Color(0.35, 0.55, 0.65))
 	if sim.shutting_down:
 		_bar(Vector2(64, y + 50), "Shutdown", shutdown / SHUTDOWN_SEC, Color(0.8, 0.2, 0.1))
+	if slowed > 0.0:
+		_bar(Vector2(64, y + 70), "Slowed", slowed / SLOW_SEC, Color(0.42, 0.33, 0.14))
+		# The rot over your eyes, wiped away as the slow wears off.
+		var fade := clampf(slowed / SLOW_SEC, 0.0, 1.0)
+		for blot: Array in _blots:
+			hud.draw_circle(blot[0], blot[1], Color(0.13, 0.09, 0.04, 0.75 * fade))
+			hud.draw_circle(blot[0] + Vector2(blot[1] * 0.5, blot[1] * 0.3), blot[1] * 0.45, Color(0.18, 0.17, 0.07, 0.6 * fade))
+			for drop: Array in blot[2]:
+				hud.draw_circle(blot[0] + drop[0] * blot[1], blot[1] * drop[1], Color(0.13, 0.09, 0.04, 0.7 * fade))
 	if held != "":
 		var more := sim.bag.filter(func(id: String) -> bool: return _carried.has(id)).size() > 1
 		_text(Vector2(820, 680), "In hand: " + item_label(held) + ("   (wheel or Q: next)" if more else ""), 16, PALE)

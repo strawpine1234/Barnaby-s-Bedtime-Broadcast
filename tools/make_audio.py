@@ -597,6 +597,32 @@ def extras():
     put(x, noise(.06, 700, 6000, -3) * env(.06, .002, .015), .008, .3)
     save("footstep", room(x, .5, .18, 150, 4000), .5)
 
+    # Wallace digs in his split belly (squelch), tears a rotten chunk out (rip), throws it
+    # (throw), and it lands on you (splat).
+    x = np.zeros(int(.8 * SR))
+    for k in range(6):
+        at = k * .12 + rng.uniform(0, .04)
+        put(x, noise(.12, 180, 1400, -2) * env(.12, .008, .035), at, rng.uniform(.5, 1))
+        put(x, modes(.07, [(rng.uniform(260, 520), .018, 1), (rng.uniform(700, 1100), .01, .4)]), at + .02, rng.uniform(.2, .45))
+    save("squelch", room(x, .5, .2, 120, 3000), .55)
+    x = np.zeros(int(.7 * SR))
+    for at in np.cumsum(rng.uniform(.004, .03, 60)):
+        if at < .45:
+            put(x, noise(.02, 900, 6000, -2) * env(.02, .001, .004), at, rng.uniform(.2, 1) * (.4 + at))
+    put(x, thud(95, .3, .7), .46, .7)
+    put(x, noise(.2, 200, 1600, -2) * env(.2, .005, .05), .46, .5)
+    save("rip", room(x, .5, .2, 120, 3500), .6)
+    n = int(.4 * SR)
+    sweep = sum(noise(.4, lo, lo * 2.2, -1) * np.exp(-((np.linspace(0, 1, n) - c) / .16) ** 2)
+                for lo, c in ((300, .2), (600, .45), (1100, .7)))
+    save("throw", sweep * np.sin(np.pi * np.linspace(0, 1, n)) ** 2, .45)
+    x = np.zeros(int(.9 * SR))
+    put(x, thud(85, .3, 1.0), 0, .7)
+    put(x, noise(.35, 250, 4000, -2) * env(.35, .002, .07), 0, .8)
+    for k in range(5):
+        put(x, modes(.06, [(rng.uniform(500, 900), .012, 1)]), .18 + k * rng.uniform(.06, .12), rng.uniform(.1, .25))
+    save("splat", room(x, .5, .2, 120, 3500), .7)
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

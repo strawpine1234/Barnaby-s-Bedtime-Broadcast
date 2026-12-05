@@ -210,11 +210,81 @@ func _run() -> void:
 	results["his legs are jointed"] = legs.has("leg_l") and legs.has("leg_r")
 	view.queue_free()
 
+	# Let him watch you for four seconds and he digs in his belly and throws.
+	view = fresh()
+	await process_frame
+	view._enter("1B", view._door_to("1B", "4A"))
+	me = view._local_player()
+	var open_floor := Objective3D.b2g(0.6, 5.2) # Clear of the chairs, about 6 m from you.
+	view._place_wallace("1B", open_floor, me)
+	var wp := view._room_node("1B").global_position + open_floor
+	results["(he stands on open floor, %.1f m from you)" % view._flat(open_floor - me)] = view._floor.open(Vector2(wp.x, wp.z))
+	view.wallace["still"] = false
+	var started := -1.0
+	for i in 150:
+		view.tick(1.0 / 30.0)
+		if view.wallace["throw"] >= 0.0:
+			started = (i + 1) / 30.0
+			break
+	results["seen for 4 s, in the dark, he starts to throw (%.2f s)" % started] = started >= 3.95 and started < 4.1
+	var stood: Vector3 = view._wallace.global_position
+	var into := INF
+	var in_hand := false
+	var joints: Dictionary = view.wallace["joints"]
+	var belly: Vector3
+	for i in 63: # To the moment it leaves his hand.
+		view.tick(1.0 / 30.0)
+		var t: float = view.wallace["throw"]
+		belly = (joints["body"] as Node3D).global_transform * Vector3(0.24, 0.8, 0.42)
+		var hand: Vector3 = (joints["fore_r"] as Node3D).global_transform * Objective3D.CHUNK_HAND
+		if t > 0.6 and t < 1.2:
+			into = minf(into, hand.distance_to(belly))
+		if t > 1.35 and t < 2.0:
+			in_hand = in_hand or view.wallace["held"] != null
+	results["his hand goes into the split in his belly (%.2f m)" % into] = into < 0.15
+	results["and comes out holding a rotten chunk"] = in_hand
+	results["he stands still to throw"] = view._flat(view._wallace.global_position - stood) < 0.05
+	var flew := false
+	for i in 60:
+		view.tick(1.0 / 30.0)
+		flew = flew or view._chunk != null
+		if view.slowed > 0.0:
+			break
+	results["the chunk flies and hits you"] = flew and view.slowed > Objective3D.SLOW_SEC - 0.2 and not view.over
+	view.wallace["still"] = true
+	start = view._body.global_position
+	for i in 30:
+		view.tick(1.0 / 30.0, Vector2(0, -1), false, true)
+	var crawled := view._body.global_position.distance_to(start)
+	results["slowed, you crawl and cannot run (%.2f m in 1 s)" % crawled] = crawled < Objective3D.WALK * Objective3D.SLOWED * 1.2 			and view.stamina == 1.0
+	view._body.global_position = view._room_node("1B").global_position + Objective3D.b2g(-3.3, 7.8)
+	view.toggle_hide()
+	results["slowed, you cannot hide"] = view.can_hide() and not view.hiding
+	view.wallace["still"] = false
+	view._body.global_position = view._room_node("1B").global_position + me
+	was = view._wallace.global_position
+	for i in 30:
+		view.tick(1.0 / 30.0)
+	var hurried: float = view._flat(view._wallace.global_position - was)
+	results["while you are slowed he waddles faster (%.2f m in 1 s)" % hurried] = hurried > Objective3D.WALLACE_SPEED * 1.6
+	view.wallace["still"] = true
+	for i in 90:
+		view.tick(1.0 / 30.0)
+	start = view._body.global_position
+	for i in 10:
+		view.tick(1.0 / 30.0, Vector2(0, -1), false, true)
+	results["it wears off after 4 s: you can run again"] = view.slowed == 0.0 and view.stamina < 1.0
+	view._body.global_position = view._room_node("1B").global_position + Objective3D.b2g(-3.3, 7.8)
+	view.toggle_hide()
+	results["and hide again, where he cannot see you"] = view.hiding and not view.wallace_sees_you()
+	view.queue_free()
+
 	# From two rooms off, round the furniture and through the doorways, to you.
 	view = fresh()
 	await process_frame
 	view._place_wallace("2", view.rooms["2"]["spots"][0])
 	view.wallace["still"] = false
+	view.wallace["throws"] = false # This one is about his way through the rooms.
 	var rooms_on_way := ["2"]
 	var squeezed := 0.0
 	var clear := true
