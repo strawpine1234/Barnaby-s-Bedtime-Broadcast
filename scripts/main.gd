@@ -1,8 +1,9 @@
 extends Control
 ## Switches between the title, a night and the result screens.
 
-const MUSIC := {"music_loop": -8.0}
-const TITLE_LOOPS := {"music_loop": -6.0, "static_loop": -24.0, "mic_loop": -22.0}
+const MUSIC := {"music_loop": -14.0}
+const TITLE_LOOPS := {"music_loop": -12.0, "static_loop": -24.0, "mic_loop": -22.0}
+const NO_TAPE_LOOPS := {"static_loop": -18.0, "mic_loop": -22.0}
 
 var _screen: Control
 var _menu_loops := {}
@@ -89,7 +90,8 @@ func show_title() -> void:
 	view.objective_chosen.connect(start_objective)
 	view.fullscreen_pressed.connect(func() -> void: _set_fullscreen(not SaveData.load_all()["fullscreen"]))
 	view.quit_pressed.connect(get_tree().quit)
-	_menu_loops = TITLE_LOOPS
+	view.tape_changed.connect(func(loaded: bool) -> void: _menu_loops = TITLE_LOOPS if loaded else NO_TAPE_LOOPS)
+	_menu_loops = TITLE_LOOPS if TitleView.inserted != 0 else NO_TAPE_LOOPS
 	_swap(view)
 
 

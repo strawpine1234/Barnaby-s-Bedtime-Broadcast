@@ -54,7 +54,8 @@ def touching(name, instance):
         root = pieces.get(ob.name)
         group = [root, *root.children_recursive] if root else [ob]
         litter = root is not None or ob.name.startswith(("sheet", "rubble"))
-        if litter and _size(group) <= SMALL:
+        # Clothes lie flat and wide: lifted out whole from a picture where anyone stands on them.
+        if litter and (_size(group) <= SMALL or (root and root.name.startswith("mess_clothes"))):
             hide.update(o.name for o in group)
         else:
             block.append(ob.name)

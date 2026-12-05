@@ -1,41 +1,43 @@
 {
   "1": [
-    ["Hello? Good, the line still works.", 0.5],
+    ["Hello? Hello? Good, the line still works.", 0.5],
     ["I used to work the floor here, back when there was a show. They asked me to talk you through your first night.", 0.5],
     ["Oh. The voice. Yes. I talk through a machine now.", 0.5],
-    ["There was an accident at work, with one of the hosts. It doesn't matter which one.", 0.6],
-    ["It was a long time ago, it was nobody's fault, and I'm not supposed to discuss it. So don't ask.", 0.9],
+    ["There was an accident at my previous job, with one of the hosts. It doesn't matter which one.", 0.6],
+    ["It was a long time ago, it was nobody's fault, and I'm not supposed to discuss it. So do not ask.", 0.9],
     ["Moving on.", 0.6],
-    ["The hosts are still switched on. They think we're on the air, and they think you're a child who should be in bed.", 0.6],
-    ["So they'll come and check on you. Don't let them.", 0.6],
-    ["Odette, the owl, comes to your left door. Closing it only makes her wait. Hold the light on her for two seconds and she'll go.", 0.5],
-    ["Wallace, the walrus, comes to the right. Shut that door, and keep it shut until you hear the dragging fade away.", 0.5],
-    ["Everything you use costs power. Don't run out before six.", 0.6],
-    ["They were lovely with the audience, you know. Everyone said so.", 1.0],
-    ["Anyway. Goodnight.", 0.4]
+    ["The hosts are still switched on. I don't think they know we discontinued the broadcast.", 0.6],
+    ["So they'll come and check on you. Don't let them, and don't tell them. Please.", 0.6],
+    ["Odette, the owl, comes to your left door. Closing it only makes her wait. Hold the light on her a bit and she'll go.", 0.5],
+    ["Wallace, the walrus, comes to the right. He is pretty large and can't move that well, so you will hear him before he is at your door. He is big, but not big enough to get through the door.", 0.5],
+    ["Everything uses power, so just don't run out before six.", 0.6],
+    ["They were lovely with the audience, you know. Everyone said so.", 0.5],
+    ["*sighs*", 0.4],
+    ["I will miss them.", 1.0],
+    ["Anyways, goodnight.", 0.4]
   ],
   "2": [
     ["You stayed. I wasn't sure you would.", 0.5],
-    ["Pippin will want to play tonight. Hide and seek. When you hear him giggle, look for him on cameras two, three and five, and click on him.", 0.5],
+    ["No one has played with Pippin in a while, so he might switch on hide and seek mode.", 0.5],
+    ["You will know when he starts counting.", 0.5],
     ["If you can't find him in time, he'll call, ready or not. Then it's your turn to hide.", 0.4],
-    ["Monitor down. Both lights off. Touch nothing until he says you win.", 0.7],
+    ["Monitor down. Both lights off. Touch nothing and make no noise.", 0.7],
     ["He never could tell when a game was over.", 0.9],
-    ["You may see old posters in the halls. Just ignore them. They should have been taken down.", 0.7],
+    ["You may see old posters in the halls, ignore them. They should have been taken down.", 0.7],
     ["Goodnight.", 0.4]
   ],
   "3": [
     ["It's me again. Listen carefully, because tonight Barnaby gets up.", 0.5],
-    ["He rings his bell once every time he moves. If you can see him on a camera, he stands still. We trained them to do that. Eyes on the host.", 0.5],
-    ["When he's in the west corner, keep the left door shut unless you are watching him. He won't show up in your light.", 0.7],
-    ["And if there's something sitting in the wardrobe, on camera five, change the camera. Don't look at it.", 0.5],
-    ["If it's in the room with you, turn your back on it and wait.", 0.8],
+    ["He rings his bell once every time he moves. If you can see him on a camera, he doesn't like to move for some reason. Eyes on the host.", 0.5],
+    ["When he's in the corner, keep the left door shut unless you are watching him. He is shy of your light.", 0.7],
+    ["Previous guards were telling me about a fifth character, but...", 0.8],
     ["We never finished that one. It never had a face. So I don't know what people keep telling me they saw.", 0.8],
-    ["It was all right until the last taping. After the five of them...", 1.3],
+    ["You know, it was all right until the last taping. After...", 1.3],
     ["No. Sorry. Forget that. Goodnight.", 0.4]
   ],
   "4": [
     ["Hello? Can you hear me? There's something on the line.", 0.4],
-    ["I told them. I told them not to leave the hosts switched on with...", 0.7],
+    ["I told them. I told them not to hire any more guards...", 0.7],
     ["...found the door locked from the outside, and the music was still playing...", 0.6],
     ["...only being friendly. That's what he wrote down. Only being friendly...", 0.6],
     ["If the cameras go bad, trust your ears. The pans, the bell, the...", 0.8],
@@ -44,11 +46,11 @@
   "5": [
     ["This is the last time I'll call. I should have said this on the first night.", 0.8],
     ["There were five children at the final taping. They stayed behind to meet the hosts. Nobody was watching the floor.", 0.8],
-    ["The hosts didn't understand. They still don't. They thought it was bedtime.", 1.0],
+    ["The hosts didn't understand. They still don't. I might be fired for this, but I don't care anymore. I'm tired of pretending nothing happens.", 1.0],
     ["But we understood. Management knew they weren't safe. There were reports. I signed one of them myself.", 0.7],
-    ["And when it happened, they told us to say the children went home early. So I said it.", 1.2],
-    ["There are papers hidden all over that building. Find them. Take them out with you.", 0.7],
-    ["And when you can, switch off the broadcast. Let them all go to sleep.", 1.2],
-    ["I'm so sorry.", 0.8]
+    ["And when it happened, they told us to say the children went home early. So that is what I told the cops.", 1.2],
+    ["There are papers hidden all over that building. Find them. Take them out with you. They can't know.", 0.7],
+    ["And if you can, switch off the broadcast. Let them all go to sleep.", 1.2],
+    ["I'm so sorry. Good luck.", 0.8]
   ]
 }

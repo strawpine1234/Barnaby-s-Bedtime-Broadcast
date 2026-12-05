@@ -57,8 +57,10 @@ func test_files() -> void:
 		used["call_%d" % night] = true
 		var lines := NightView.call_lines(night)
 		var length: float = load(Sfx.path("call_%d" % night)).get_length()
-		check(length > lines[-1][0] + lines[-1][1] and length < NightConfig.HOUR_LENGTH_SEC,
-				"call %d fits its subtitles and the first hour" % night)
+		# The first night's call has all the rules to give, and may run on past 1 AM.
+		var limit := NightConfig.HOUR_LENGTH_SEC * (1.25 if night == 1 else 1.0)
+		check(length > lines[-1][0] + lines[-1][1] and length < limit,
+				"call %d fits its subtitles and its time" % night)
 	var files := 0
 	for file in DirAccess.get_files_at(Sfx.DIR):
 		if file.ends_with(".wav"):

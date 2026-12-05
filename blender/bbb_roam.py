@@ -35,8 +35,8 @@ def cam_6():
     rng = random.Random(62)
     tin = mat("tin", (0.28, 0.27, 0.25), rough=0.35, metal=1, grime=0.7, scale=10)
     for k in range(6):
-        x = -2.35 + k * 0.33
-        rod((x, 4.45, 0.96), (x, 4.45, 0.96 + rng.uniform(.06, .22)), rng.uniform(.07, .13), tin)
+        rng.uniform(.06, .22), rng.uniform(.07, .13) # Drawn still: the pans below keep their sizes.
+    bbb_rooms.bbb_goods.table_setting(-2.4, 4.45, 0.96)
     # Stove with a hood, hanging pans, shelves.
     box((1.7, 5.75, 0.5), (1.3, 0.8, 1.0), paint("stove", (0.24, 0.22, 0.17)))
     box((1.7, 5.33, 0.45), (0.9, 0.04, 0.5), mat("oven", (0.01, 0.01, 0.01), rough=0.2, bump_strength=0))
@@ -45,7 +45,7 @@ def cam_6():
         for y in (5.55, 5.95):
             ring((x, y, 1.01), 0.13, 0.014, iron())
     rod((1.4, 5.6, 1.03), (1.4, 5.6, 1.3), 0.2, tin, r2=0.22)
-    rod((1.7, 5.8, 2.1), (1.7, 5.8, 2.75), 0.65, iron(), r2=0.25, verts=4)
+    bbb_rooms.bbb_fixtures.vent_hood()
     rod((-2.6, 4.6, 2.35), (0.1, 4.6, 2.35), 0.016, iron())
     for k in range(7):
         x, r = -2.4 + k * 0.38, rng.uniform(.1, .18)
@@ -67,19 +67,16 @@ def cam_P():
     """Pantry: tight, full of shelves."""
     room("P", 4.6, 5.2, 2.7, wall_mat("pantry", (0.19, 0.17, 0.12)), paint("concrete", (0.13, 0.125, 0.115)))
     rng = random.Random(71)
-    kinds = [("can_red", (0.28, 0.05, 0.035)), ("can_grn", (0.08, 0.15, 0.07)), ("can_yel", (0.36, 0.27, 0.08)), ("can_wht", (0.35, 0.33, 0.27))]
 
     def shelf(x0, x1, y, along_x=True):
+        # Groceries face into the room: forward from the back wall, inward from the sides.
+        turn = -math.pi / 2 if along_x else (0.0 if y < 0 else math.pi)
         for z in (0.35, 0.9, 1.45, 2.0):
             mid = ((x0 + x1) / 2, y, z) if along_x else (y, (x0 + x1) / 2, z)
             box(mid, (x1 - x0, 0.5, 0.04) if along_x else (0.5, x1 - x0, 0.04), wood())
-            u = x0 + 0.12
-            while u < x1 - 0.1:
-                if rng.random() < 0.72:
-                    h, r, v = rng.uniform(.1, .28), rng.uniform(.045, .085), y + rng.uniform(-.14, .1)
-                    at = (u, v) if along_x else (v, u)
-                    rod((*at, z + 0.02), (*at, z + 0.02 + h), r, paint(*rng.choice(kinds)))
-                u += rng.uniform(.14, .26)
+            line = (lambda u: (u, y)) if along_x else (lambda u: (y, u))
+            # The side runs stop short of the back run, which crosses their far ends.
+            bbb_rooms.bbb_goods.stock(x0, x1, line, z + 0.02, turn, rng)
         for u in (x0, x1):
             for v in (y - 0.23, y + 0.23):
                 at = (u, v) if along_x else (v, u)
@@ -98,29 +95,9 @@ def cam_P():
 def cam_G():
     """Generator Room: the generator, the fuse board and the transmitter."""
     room("G", 6, 5.8, 3, wall_mat("plant", (0.16, 0.16, 0.14)), paint("concrete", (0.13, 0.125, 0.115)))
-    body = paint("gen_body", (0.11, 0.17, 0.12))
-    box((-1.5, 4.7, 0.75), (2.1, 1.1, 1.1), body, bevel=0.04)
-    box((-1.5, 4.7, 0.12), (2.4, 1.3, 0.2), iron())
-    rod((-0.45, 4.7, 0.8), (-0.05, 4.7, 0.8), 0.42, iron(), r2=0.36)
-    for k in range(9):
-        box((-2.2 + k * 0.17, 4.13, 0.75), (0.05, 0.03, 0.7), iron())
-    rod((-2.1, 4.8, 1.3), (-2.1, 4.8, 3.0), 0.09, mat("pipe_rust", (0.2, 0.09, 0.04), grime=0.7))
-    # Fuse board.
-    box((0.75, 5.7, 1.5), (0.8, 0.16, 1.0), iron())
-    for k in range(3):
-        x = 0.52 + k * 0.23
-        ring((x, 5.6, 1.6), 0.07, 0.018, paper(), rot=(math.pi / 2, 0, 0))
-        rod((x, 5.63, 1.6), (x, 5.59, 1.6), 0.05, mat("socket", (0.01, 0.01, 0.01), rough=0.6))
-    box((0.75, 5.6, 1.2), (0.5, 0.04, 0.12), paint("hazard", (0.4, 0.28, 0.04)))
-    # Transmitter: still on.
-    for k, x in enumerate((1.75, 2.45)):
-        box((x, 5.35, 1.05), (0.64, 0.7, 2.1), paint("transmitter", (0.2, 0.19, 0.16)), bevel=0.02)
-        for j in range(4):
-            ring((x - 0.18 + (j % 2) * 0.36, 4.99, 1.75 - (j // 2) * 0.32), 0.1, 0.015, iron(), rot=(math.pi / 2, 0, 0))
-            rod((x - 0.18 + (j % 2) * 0.36, 5.0, 1.75 - (j // 2) * 0.32), (x - 0.18 + (j % 2) * 0.36, 4.985, 1.75 - (j // 2) * 0.32), 0.09, paper())
-        for j in range(5):
-            ball((x - 0.2 + j * 0.1, 4.99, 1.12), 0.02, mat("pilot_on", (1, 0.12, 0.03), emit=6, grime=0, bump_strength=0))
-        box((x, 4.99, 0.55), (0.45, 0.02, 0.6), iron())
+    bbb_rooms.bbb_fixtures.generator()
+    bbb_rooms.bbb_fixtures.fuse_board()
+    bbb_rooms.bbb_fixtures.transmitter() # Still on.
     cables([[(-0.1, 4.4, 0.03), (0.4, 3.9, 0.03), (1.1, 4.5, 0.03), (1.8, 4.9, 0.1)], [(0.75, 5.6, 1.0), (0.6, 5.3, 0.3), (0.2, 4.9, 0.03), (-0.2, 4.7, 0.3)]])
     litter(5.6, 5.4, 30, 82)
 
@@ -256,6 +233,81 @@ def sprite_toy():
     ball((0, 0, 0.33), 0.045, paint("toy_red", (0.3, 0.05, 0.04)))
 
 
+# The four lost toys of Tidy the Playroom: each its own, about a third of a metre.
+def _toy_paint(name):
+    return paint("toy_" + name, {"red": (0.42, 0.045, 0.03), "yel": (0.55, 0.36, 0.045), "blue": (0.04, 0.12, 0.33),
+                                 "grn": (0.06, 0.22, 0.08), "cream": (0.6, 0.52, 0.34), "black": (0.02, 0.018, 0.016)}[name])
+
+
+def toy_rings():
+    """Stacking rings on a rocking base."""
+    rod((0, 0, 0), (0, 0, 0.03), 0.15, wood(), r2=0.13)
+    rod((0, 0, 0.02), (0, 0, 0.29), 0.018, wood())
+    for z, r, thick, c in ((0.065, 0.1, 0.037, "red"), (0.13, 0.085, 0.032, "yel"), (0.185, 0.07, 0.028, "blue"), (0.232, 0.056, 0.024, "grn")):
+        ring((0, 0, z), r, thick, _toy_paint(c))
+    ball((0, 0, 0.292), 0.04, _toy_paint("red"))
+
+
+def toy_train():
+    """A wooden pull-along engine on its cord."""
+    box((0, 0, 0.075), (0.3, 0.13, 0.035), _toy_paint("blue"), bevel=0.008)
+    rod((-0.12, 0, 0.14), (0.045, 0, 0.14), 0.055, _toy_paint("red"))
+    rod((-0.135, 0, 0.14), (-0.12, 0, 0.14), 0.045, _toy_paint("yel"))
+    box((0.095, 0, 0.16), (0.1, 0.12, 0.135), _toy_paint("grn"), bevel=0.008)
+    box((0.095, 0, 0.235), (0.125, 0.145, 0.02), _toy_paint("red"), bevel=0.008)
+    for s in (-1, 1):
+        box((0.095, s * 0.0615, 0.18), (0.055, 0.004, 0.05), _toy_paint("black"), bevel=0)
+    rod((-0.085, 0, 0.18), (-0.085, 0, 0.255), 0.017, _toy_paint("black"), r2=0.027)
+    ball((-0.015, 0, 0.19), 0.024, _toy_paint("yel"))
+    for x, r in ((-0.095, 0.042), (0.0, 0.042), (0.105, 0.055)):
+        for s in (-1, 1):
+            rod((x, s * 0.068, r), (x, s * 0.092, r), r, wood())
+            ball((x, s * 0.093, r), 0.012, _toy_paint("red"))
+    rod((-0.15, 0, 0.07), (-0.21, -0.05, 0.008), 0.004, _toy_paint("cream"))
+    ball((-0.215, -0.054, 0.016), 0.016, _toy_paint("red"))
+
+
+def toy_box():
+    """A jack-in-the-box, sprung open: a patched cloth star on a coil."""
+    box((0, 0, 0.085), (0.17, 0.17, 0.17), _toy_paint("blue"), bevel=0.008)
+    for x in (-0.085, 0.085):
+        for y in (-0.085, 0.085):
+            rod((x, y, 0.004), (x, y, 0.166), 0.008, _toy_paint("yel"))
+    for k in range(5):
+        a = math.pi / 2 + k * math.tau / 5
+        rod((0, -0.089, 0.085), (0.05 * math.cos(a), -0.089, 0.085 + 0.05 * math.sin(a)), 0.014, _toy_paint("yel"), r2=0.001)
+    box((0, 0.125, 0.215), (0.17, 0.018, 0.17), _toy_paint("red"), rot=(-0.45, 0, 0), bevel=0.006)
+    rod((0.085, 0, 0.09), (0.12, 0, 0.09), 0.007, iron())
+    rod((0.12, 0, 0.09), (0.12, -0.04, 0.12), 0.007, iron())
+    ball((0.12, -0.04, 0.12), 0.017, _toy_paint("red"))
+    for k in range(5):
+        ring((0.003 * k, -0.004 * k, 0.18 + k * 0.02), 0.032, 0.006, iron(), rot=(0.07 * k, 0.04 * k, 0))
+    for k in range(5):
+        a = math.pi / 2 + k * math.tau / 5
+        end = (0.015 + 0.09 * math.cos(a), -0.02, 0.31 + 0.09 * math.sin(a))
+        rod((0.015, -0.02, 0.31), end, 0.035, _toy_paint("yel"), r2=0.008)
+        ball(end, 0.012, _toy_paint("red"))
+    ball((0.015, -0.025, 0.31), 0.044, _toy_paint("cream"))
+    for s in (-1, 1):
+        ball((0.015 + s * 0.016, -0.067, 0.322), 0.007, _toy_paint("black"))
+
+
+def toy_drum():
+    """A tin drum with its two sticks laid across it."""
+    rod((0, 0, 0.012), (0, 0, 0.15), 0.12, _toy_paint("red"), verts=28)
+    for z in (0.018, 0.145):
+        ring((0, 0, z), 0.12, 0.014, _toy_paint("yel"))
+    rod((0, 0, 0.145), (0, 0, 0.158), 0.11, _toy_paint("cream"), verts=28)
+    for k in range(10):
+        a, b = k * math.tau / 10, (k + 0.5) * math.tau / 10
+        low, high = (0.124 * math.cos(a), 0.124 * math.sin(a), 0.03), (0.124 * math.cos(b), 0.124 * math.sin(b), 0.133)
+        rod(low, high, 0.004, _toy_paint("cream"))
+        rod(high, (0.124 * math.cos(a + math.tau / 10), 0.124 * math.sin(a + math.tau / 10), 0.03), 0.004, _toy_paint("cream"))
+    for s in (-1, 1):
+        rod((-0.15, s * 0.07, 0.17), (0.13, -s * 0.05, 0.18), 0.008, wood())
+        ball((0.138, -s * 0.054, 0.181), 0.021, wood())
+
+
 def sprite_tape():
     box((0, 0, 0.11), (0.36, 0.07, 0.21), paint("tape", (0.03, 0.03, 0.033)), rot=(-0.2, 0, 0.15))
     box((0, -0.045, 0.13), (0.22, 0.01, 0.1), paper(), rot=(-0.2, 0, 0.15), bevel=0)
@@ -289,7 +341,7 @@ def sprite_wrench():
 
 
 # name: (builder, metres the square picture covers)
-SPRITES = {"form": (form, 2.0), "form_blood": (lambda: form(True), 2.0), "crate": (sprite_crate, 0.8), "toy": (sprite_toy, 0.6), "tape": (sprite_tape, 0.6),
+SPRITES = {"form": (form, 2.0), "form_blood": (lambda: form(True), 2.0), "crate": (sprite_crate, 0.8), "toy": (sprite_toy, 0.6), "toy0": (toy_rings, 0.6), "toy1": (toy_train, 0.6), "toy2": (toy_box, 0.6), "toy3": (toy_drum, 0.6), "tape": (sprite_tape, 0.6),
            "fuse_red": (sprite_fuse("red"), 0.6), "fuse_blue": (sprite_fuse("blue"), 0.6), "fuse_yellow": (sprite_fuse("yellow"), 0.6),
            "clapper": (sprite_clapper, 0.6), "page": (sprite_page, 0.6), "battery": (sprite_battery, 0.6), "wrench": (sprite_wrench, 0.6)}
 

@@ -108,57 +108,30 @@ $g.FillPath((New-Object Drawing.SolidBrush (Color "#d2694a")), $p)
 Write-Bubble $g "START" 240 78 84 16 "#2a0d0a" "#c9a45a" "#fff6d8"
 $bmp.Save("$out\start.png"); $g.Dispose()
 
-# --- Storybook covers -------------------------------------------------------
+# --- Storybook spines -------------------------------------------------------
 
-function Draw-Cover($name, $lines, $size, $cloth, $trim, $seed, $fat, $ink) {
-    $w = 900; $h = 1160
+function Draw-Spine($name, $text, $cloth, $trim, $seed, $ink) {
+    $w = 1520; $h = 320
     $g = New-Canvas $w $h
     $rng = New-Object Random $seed
     $g.Clear((Color $cloth))
-    # A moon and stars, stamped in the trim colour.
-    $g.DrawPath((New-Object Drawing.Pen (Color $trim 200), 12), (Rounded 48 48 ($w - 96) ($h - 96) 44))
-    $g.DrawPath((New-Object Drawing.Pen (Color $trim 130), 4), (Rounded 70 70 ($w - 140) ($h - 140) 30))
-    $brush = New-Object Drawing.SolidBrush (Color $trim 215)
-    $g.FillEllipse($brush, 330, 110, 240, 240)
-    $g.FillEllipse((New-Object Drawing.SolidBrush (Color $cloth)), 395, 85, 230, 230)
-    foreach ($s in @(@(190, 190, 34), @(690, 160, 28), @(720, 300, 42), @(180, 330, 24), @(170, 960, 40), @(450, 1010, 30), @(730, 950, 46), @(310, 900, 20), @(600, 900, 22))) {
-        $pts = for ($k = 0; $k -lt 10; $k++) {
-            $r = if ($k % 2) { $s[2] * 0.42 } else { $s[2] }
-            $a = -[Math]::PI / 2 + $k * [Math]::PI / 5
-            New-Object Drawing.PointF ($s[0] + $r * [Math]::Cos($a)), ($s[1] + $r * [Math]::Sin($a))
-        }
-        $g.FillPolygon($brush, [Drawing.PointF[]]$pts)
-    }
-    # The button.
-    $g.FillPath((New-Object Drawing.SolidBrush (Color "#17110c")), (Rounded 88 424 724 392 110))
-    $g.FillPath((New-Object Drawing.SolidBrush (Color "#b79a62")), (Rounded 102 432 696 366 104))
-    $g.FillPath((New-Object Drawing.SolidBrush (Color "#eadbb0")), (Rounded 116 440 668 330 94))
-    $n = $lines.Count
-    for ($i = 0; $i -lt $n; $i++) {
-        Write-Bubble $g $lines[$i] 450 (605 + ($i - ($n - 1) / 2) * $size * 1.02) $size ($size * $fat) "#1c120d" $cloth $ink
-    }
-    # Wear: scuffs, damp and thumbed corners.
-    for ($k = 0; $k -lt 1500; $k++) {
-        $x = $rng.Next($w); $y = $rng.Next($h); $l = $rng.Next(2, 26)
-        $a = $rng.Next(8, 50)
+    # Gilt bands near each end, and a cream title label between them.
+    foreach ($x in @(46, 84, ($w - 100), ($w - 62))) { $g.FillRectangle((New-Object Drawing.SolidBrush (Color $trim 220)), $x, 0, 16, $h) }
+    $g.FillPath((New-Object Drawing.SolidBrush (Color "#17110c")), (Rounded 150 28 1220 264 70))
+    $g.FillPath((New-Object Drawing.SolidBrush (Color "#b79a62")), (Rounded 162 36 1196 248 64))
+    $g.FillPath((New-Object Drawing.SolidBrush (Color "#eadbb0")), (Rounded 176 46 1168 228 56))
+    Write-Bubble $g $text 760 168 150 24 "#1c120d" $cloth $ink
+    # Wear.
+    for ($k = 0; $k -lt 700; $k++) {
+        $x = $rng.Next($w); $y = $rng.Next($h); $l = $rng.Next(2, 22)
+        $a = $rng.Next(8, 46)
         $c = if ($rng.Next(3)) { Color "#140e0a" $a } else { Color "#d8c8a0" ([int]($a * 0.6)) }
         $g.DrawLine((New-Object Drawing.Pen $c, ($rng.Next(1, 4))), $x, $y, $x + $rng.Next(-$l, $l), $y + $rng.Next(-$l, $l))
     }
-    for ($k = 0; $k -lt 26; $k++) {
-        $r = $rng.Next(40, 190); $x = $rng.Next($w); $y = $rng.Next($h)
-        for ($j = 0; $j -lt 6; $j++) {
-            $q = $r * (1 - $j * 0.13)
-            $g.FillEllipse((New-Object Drawing.SolidBrush (Color "#1a120a" 6)), $x - $q, $y - $q, 2 * $q, 2 * $q)
-        }
-    }
-    foreach ($c in @(@(0, 0), @($w, 0), @(0, $h), @($w, $h))) {
-        for ($j = 0; $j -lt 60; $j++) {
-            $q = $rng.Next(6, 30)
-            $g.FillEllipse((New-Object Drawing.SolidBrush (Color "#8d7b58" 60)), $c[0] - $q + $rng.Next(-26, 26), $c[1] - $q + $rng.Next(-26, 26), $q, $q)
-        }
-    }
-    $bmp.Save("$root\blender\textures\book_$name.png"); $g.Dispose()
+    $bmp.Save("$root/blender/textures/spine_$name.png"); $g.Dispose()
 }
 
-Draw-Cover "settings" @("SETTINGS") 100 "#5d2320" "#c79a4a" 4 0.15 "#e0603f"
-Draw-Cover "fullscreen" @("FULL", "SCREEN") 122 "#1f3f4d" "#c79a4a" 9 0.18 "#58b0cc"
+Draw-Spine "settings" "SETTINGS" "#5d2320" "#c79a4a" 4 "#e0603f"
+Draw-Spine "fullscreen" "FULL SCREEN" "#1f3f4d" "#c79a4a" 9 "#58b0cc"
+Draw-Spine "art" "CONCEPT ART" "#2c4426" "#c79a4a" 15 "#8fb85a"
+Draw-Spine "credits" "CREDITS" "#41294d" "#c79a4a" 21 "#a77cc4"

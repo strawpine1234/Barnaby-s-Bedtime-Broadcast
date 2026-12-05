@@ -11,8 +11,10 @@ import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Euler, Vector
 
+import bbb_wear as wear
+from bbb_shelf import cut
 from bbb_cast import hide
-from bbb_lib import ball, box, empty, mat, ring, rod
+from bbb_lib import ball, box, crumple, empty, mat, ring, rod, sheet
 
 PIECES = [] # (centre, radius, root) for every piece in the current scene.
 
@@ -38,16 +40,54 @@ def backpack(rng):
     color = rng.choice(BAGS)
     cloth = _cloth("bag", color)
     dark = _cloth("bag_trim", tuple(c * 0.45 for c in color))
-    ball((0, 0, 0.17), (0.15, 0.075, 0.175), cloth, e)                 # Body.
-    ball((0, 0.0, 0.29), (0.14, 0.07, 0.07), cloth, e)                 # Rounded top.
-    ball((0, -0.07, 0.11), (0.11, 0.04, 0.085), cloth, e)              # Front pocket.
-    ball((0, -0.02, 0.3), (0.145, 0.085, 0.045), dark, e, rot=(0.25, 0, 0))  # Lid flap.
-    ring((0, 0.03, 0.36), 0.03, 0.007, dark, e, rot=(0, math.pi / 2, 0))
-    for x in (-0.07, 0.07):
-        rod((x, 0.075, 0.33), (x * 1.3, 0.1, 0.17), 0.012, dark, e)
-        rod((x * 1.3, 0.1, 0.17), (x * 1.4, 0.075, 0.02), 0.012, dark, e)
-    box((0, -0.109, 0.12), (0.09, 0.004, 0.04), _paper(), e, "name_tag", bevel=0) # The name has faded off.
-    ball((0.1, -0.085, 0.2), 0.02, _cloth("charm", rng.choice(FELT), 50), e)
+    metal = mat("bag_metal", (0.3, 0.28, 0.24), rough=0.35, metal=0.9, grime=0.6, scale=20, bump_strength=0.1)
+    zip_ = mat("bag_zip", (0.03, 0.028, 0.026), rough=0.5, grime=0.3, scale=20, bump_strength=0)
+    piping = _cloth("bag_piping", (0.36, 0.33, 0.25), 60)
+
+    def curve(points, r, m):
+        for a, b in zip(points, points[1:]):
+            rod(a, b, r, m, e, verts=10)
+            ball(b, r, m, e)
+
+    def arch(y, half, low, shoulder, top):
+        """The outline of the bag from the front: straight sides under a round top."""
+        pts = [(-half, y, low), (-half, y, shoulder)]
+        pts += [(-math.cos(k * math.pi / 12) * half, y, shoulder + math.sin(k * math.pi / 12) * (top - shoulder))
+                for k in range(1, 12)]
+        return pts + [(half, y, shoulder), (half, y, low), (-half, y, low)]
+
+    # Body: a squared bottom under a rounded top.
+    outline = [(-0.147, 0.012)] + [(p[0], p[2]) for p in arch(0.0, 0.147, 0.012, 0.2, 0.334)[1:-2]] + [(0.147, 0.012)]
+    body = cut(outline, 0.128, cloth, None)
+    body.rotation_euler.z = -math.pi / 2
+    body.parent = e
+    soft = body.modifiers.new("soft", "BEVEL")
+    soft.width, soft.segments, soft.limit_method = 0.026, 3, "ANGLE"
+    box((0, 0, 0.022), (0.28, 0.136, 0.04), dark, e, bevel=0.015)       # Scuffed base.
+    curve(arch(-0.063, 0.112, 0.05, 0.2, 0.302), 0.0045, piping)
+    curve(arch(0.0, 0.147, 0.05, 0.2, 0.334)[1:-2], 0.006, zip_)        # The main zip, over the top.
+    box((0.095, -0.006, 0.31), (0.012, 0.006, 0.038), metal, e, rot=(0, 0.7, 0), bevel=0.002)
+    # Front pocket with its own zip and flap.
+    box((0, -0.075, 0.09), (0.22, 0.05, 0.13), cloth, e, bevel=0.022)
+    box((0, -0.087, 0.158), (0.226, 0.035, 0.022), dark, e, bevel=0.008)
+    curve([(-0.09, -0.103, 0.139), (0.09, -0.103, 0.139)], 0.0035, zip_)
+    box((-0.07, -0.108, 0.124), (0.01, 0.006, 0.032), metal, e, bevel=0.002)
+    for x in (-0.152, 0.152):                                           # Mesh side pockets.
+        box((x, 0.0, 0.085), (0.022, 0.095, 0.11), dark, e, bevel=0.01)
+        curve([(x, -0.047, 0.14), (x, 0.047, 0.14)], 0.006, piping)
+    # Top flap buckled down, and the carrying loop.
+    for x in (-0.055, 0.055):
+        curve([(x, -0.064, 0.265), (x, -0.074, 0.215), (x, -0.07, 0.18)], 0.008, dark)
+        box((x, -0.082, 0.205), (0.032, 0.012, 0.026), metal, e, bevel=0.003)
+        box((x, -0.09, 0.205), (0.018, 0.005, 0.012), zip_, e, bevel=0)
+    curve([(-0.04, 0.025, 0.31), (-0.03, 0.03, 0.355), (0.03, 0.03, 0.355), (0.04, 0.025, 0.31)], 0.009, dark)
+    # Padded shoulder straps down the back.
+    for x in (-0.075, 0.075):
+        curve([(x * 0.7, 0.05, 0.3), (x, 0.082, 0.265), (x * 1.25, 0.086, 0.17), (x * 1.4, 0.082, 0.1)], 0.017, dark)
+        curve([(x * 1.4, 0.082, 0.1), (x * 1.5, 0.072, 0.035)], 0.006, piping)
+        box((x * 1.4, 0.094, 0.1), (0.03, 0.01, 0.022), metal, e, bevel=0.002)
+    box((0, -0.103, 0.09), (0.09, 0.004, 0.04), _paper(), e, "name_tag", bevel=0.001) # The name has faded off.
+    ball((0.1, -0.11, 0.115), 0.02, _cloth("charm", rng.choice(FELT), 50), e)
     pose = rng.choice([
         ((0, 0, 0), 0.0, (1, 1, 0.82)),          # Slumped where it was dropped.
         ((-math.pi / 2, 0, 0), 0.1, (1, 1, 1)),  # Face down, straps up.
@@ -73,11 +113,17 @@ def backpacks(rng):
 
 def spill_papers(rng, n=None):
     e = empty("mess_papers")
+    laid = []
     for k in range(n or rng.randint(4, 9)):
         a = rng.uniform(0, 2 * math.pi)
         r = rng.uniform(0, 0.22)
-        box((math.cos(a) * r, math.sin(a) * r, 0.002 + k * 0.0012), (0.21, 0.29, 0.0012), _paper(), e, "sheet",
-            rot=(rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), rng.uniform(0, math.pi)), bevel=0)
+        rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03) # They once tilted; drawn still, so every sheet stays where it was.
+        laid.append(((math.cos(a) * r, math.sin(a) * r, 0.002 + k * 0.0012), rng.uniform(0, math.pi)))
+    for k, (at, turn) in enumerate(laid):
+        # Only a sheet with nothing on top of it curls; those under lie flat, so none pass through another.
+        covered = any(math.hypot(at[0] - o[0][0], at[1] - o[0][1]) < 0.37 for o in laid[k + 1:])
+        sheet(at, (0.21, 0.29, 0.0012), _paper(), e, rot=(0, 0, turn), seed=k * 31 + int(turn * 1000),
+              curl=0.0 if covered else 1.0)
     return e, 0.3, ((0, 0, 0), 0.0)
 
 
@@ -85,9 +131,10 @@ def crumpled(rng):
     e = empty("mess_crumple")
     for _ in range(rng.randint(2, 5)):
         s = rng.uniform(0.03, 0.05)
-        ball((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), s * 0.8), (s, s * rng.uniform(0.7, 1), s * 0.8),
-             mat("crumpled_paper", (0.4, 0.35, 0.24), rough=0.95, grime=0.5, scale=40, bump_strength=1.0), e,
-             rot=(rng.uniform(0, 3), rng.uniform(0, 3), 0))
+        lump = ball((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), s * 0.8), (s, s * rng.uniform(0.7, 1), s * 0.8),
+                    mat("crumpled_paper", (0.4, 0.35, 0.24), rough=0.95, grime=0.5, scale=40, bump_strength=1.0), e,
+                    rot=(rng.uniform(0, 3), rng.uniform(0, 3), 0))
+        crumple(lump, seed=int(s * 10000), amount=0.28)
     return e, 0.2, ((0, 0, 0), 0.0)
 
 
@@ -245,18 +292,22 @@ def cups(rng):
     return e, 0.18, ((0, 0, 0), 0.0)
 
 
-def puddle(rng):
-    """Standing water from the roof, with a dark tide line."""
-    e = empty("mess_puddle")
-    water = mat("puddle_mud", (0.06, 0.052, 0.035), rough=0.22, grime=0.5, scale=7, bump_strength=0.08)
-    stain = mat("puddle_stain", (0.05, 0.042, 0.026), rough=0.95, grime=0.7, scale=6, bump_strength=0.1)
-    for k in range(rng.randint(2, 4)):
-        x, y = rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25)
-        r = rng.uniform(0.14, 0.3)
-        ob = rod((x, y, 0.0006), (x, y, 0.0012), r * 1.25, stain, e, verts=40)
-        ob.scale = (1, rng.uniform(0.6, 1), 1)
-        ob = rod((x, y, 0.0012), (x, y, 0.0018), r, water, e, verts=40)
-        ob.scale = (1, rng.uniform(0.6, 1), 1)
+def clothes(rng):
+    """A costume shirt and trousers, pulled off and left where they fell."""
+    e = empty("mess_clothes")
+    first, second = rng.sample(range(len(FELT)), 2)
+    button = mat("wear_button", (0.4, 0.34, 0.2), rough=0.5, grime=0.5, scale=30, bump_strength=0.1)
+    cream = _cloth("wear_cream", (0.36, 0.33, 0.25), 60)
+    for k, (turn, x, y) in enumerate(((rng.uniform(-0.5, 0.5), -0.25, 0.12), (rng.uniform(1.8, 2.8), 0.26, -0.12))):
+        part = empty("mess_garment")
+        if k == 0:
+            wear.shirt(part, rng.randint(0, 9999), _cloth("shirt", FELT[first], 70), cream, button)
+        else:
+            wear.pants(part, rng.randint(0, 9999), _cloth("pants", FELT[second], 70), cream, button,
+                       _cloth("patch", FELT[first], 50))
+        part.parent = e
+        part.location = (x, y, k * 0.002)
+        part.rotation_euler.z = turn
     return e, 0.55, ((0, 0, 0), 0.0)
 
 
@@ -272,12 +323,12 @@ def mould(rng):
 
 KINDS = [(backpack, 0.12), (backpacks, 0.06), (spill_papers, 0.16), (crumpled, 0.08), (party_hat, 0.08), (nightcap, 0.05),
          (top_hat, 0.04), (costume, 0.1), (glove, 0.05), (chair, 0.05), (crayons, 0.08), (cups, 0.05),
-         (puddle, 0.05), (mould, 0.06)]
+         (clothes, 0.05), (mould, 0.06)]
 
 
 # The most each kind can reach, so a place is checked before anything is built.
 RADIUS = {backpack: 0.22, backpacks: 0.55, spill_papers: 0.3, crumpled: 0.2, party_hat: 0.15, nightcap: 0.25, top_hat: 0.2,
-          costume: 0.34, glove: 0.24, chair: 0.4, crayons: 0.2, cups: 0.18, puddle: 0.55, mould: 0.5}
+          costume: 0.34, glove: 0.24, chair: 0.4, crayons: 0.2, cups: 0.18, clothes: 0.55, mould: 0.5}
 
 
 # --- Laying it out -----------------------------------------------------------

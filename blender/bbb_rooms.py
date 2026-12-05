@@ -18,7 +18,16 @@ import bbb_props
 importlib.reload(bbb_props)
 
 from bbb_cast import Batch, hide, tinted, wire
-from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, ring, rod
+import bbb_shelf
+importlib.reload(bbb_shelf)
+from bbb_shelf import shelve
+import bbb_goods
+importlib.reload(bbb_goods)
+import bbb_fixtures
+importlib.reload(bbb_fixtures)
+import bbb_bed
+importlib.reload(bbb_bed)
+from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, ring, rod, sheet
 
 CAST = ("odette", "wallace", "pippin", "barnaby", "understudy")
 DRESS_FORMS = True  # Off for the after-hours views, where the game draws them.
@@ -101,7 +110,7 @@ def litter(w, d, n=60, seed=0):
     for _ in range(n):
         x, y = rng.uniform(-w / 2 + .2, w / 2 - .2), rng.uniform(0.6, d - .2)
         if rng.random() < 0.45:
-            box((x, y, 0.004), (0.21, 0.29, 0.003), paper(), rot=(0, 0, rng.uniform(0, 3)), bevel=0, name="sheet")
+            sheet((x, y, 0.002), (0.21, 0.29, 0.0012), paper(), rot=(0, 0, rng.uniform(0, 3)), seed=int(x * 1000 + y * 77))
         else:
             s = rng.uniform(.02, .07)
             box((x, y, s * 0.4), (s * 1.6, s, s * 0.7), wall_mat("rubble", (0.25, 0.23, 0.18)),
@@ -310,6 +319,8 @@ def curtain(x0, x1, y, h, color=(0.2, 0.03, 0.03), seed=0, z0=0.03):
     mesh.materials.append(hide("drape_%d" % int(color[0] * 999 + color[2] * 99), color, fuzz=60))
     ob = bpy.data.objects.new("curtain", mesh)
     bpy.context.scene.collection.objects.link(ob)
+    thick = ob.modifiers.new("solid", "SOLIDIFY") # Else the game shows nothing from behind.
+    thick.thickness, thick.offset = 0.008, 0.0
     return ob
 
 
@@ -331,6 +342,7 @@ def cam_1A():
     box((0, 6.9, 1.8), (7.2, 0.06, 3), flat, name="set_flat", bevel=0)
     for k in range(24):
         box((-3.45 + k * 0.3, 6.86, 1.8), (0.09, 0.012, 3), paint("set_stripe", (0.3, 0.27, 0.17)), bevel=0)
+    bbb_fixtures.set_framing(flat)
     # Window with a wooden moon.
     box((2.35, 6.83, 2.2), (1.25, 0.05, 1.35), paint("night_sky", (0.015, 0.02, 0.05)), bevel=0)
     for x in (1.7, 2.35, 3.0):
@@ -338,19 +350,10 @@ def cam_1A():
     for z in (1.5, 2.2, 2.9):
         box((2.35, 6.79, z), (1.37, 0.06, 0.07), paper())
     ball((2.65, 6.8, 2.55), (0.2, 0.02, 0.2), paint("moon", (0.5, 0.4, 0.15)))
-    # Bed.
-    quilt = hide("quilt", (0.24, 0.07, 0.06), fuzz=70)
-    box((-2.3, 5.6, 0.62), (1.7, 2.2, 0.3), quilt, bevel=0.15, name="mattress")
-    box((-2.3, 5.3, 0.79), (1.8, 1.6, 0.09), quilt, bevel=0.3, name="cover")
-    ball((-2.3, 6.4, 0.9), (0.5, 0.26, 0.13), hide("pillow", (0.38, 0.34, 0.26)))
-    box((-2.3, 6.75, 1.0), (1.9, 0.1, 1.5), wood(), name="headboard")
-    for sx in (-1, 1):
-        for y in (4.6, 6.65):
-            rod((-2.3 + sx * 0.9, y, 0.3), (-2.3 + sx * 0.9, y, 1.25), 0.05, wood())
-            ball((-2.3 + sx * 0.9, y, 1.28), 0.08, wood())
+    bbb_bed.bed()
     # Thirteen dead candles and one nightlight that is always lit.
-    box((-0.9, 6.4, 0.62), (0.5, 0.45, 0.6), wood())
-    ball((-0.9, 6.35, 1.02), 0.09, mat("nightlight", (1, 0.55, 0.2), emit=4, grime=0, bump_strength=0))
+    bbb_bed.bedside()
+    bbb_bed.nightlight()
     lamp((-0.9, 6.15, 1.1), (-0.5, 4, 0.8), 12, (1, 0.5, 0.2), size=0.2)
     curtain(-4.45, -3.3, 2.85, 3.7, seed=1)
     curtain(3.3, 4.45, 2.85, 3.7, seed=2)
@@ -401,30 +404,22 @@ def cam_1B():
 def cam_2():
     """Prop Store: shelves, crates and set pieces."""
     room("2", 6, 6, 3, wall_mat("brick", (0.2, 0.12, 0.085)), paint("concrete", (0.13, 0.125, 0.115)))
-    rng = random.Random(6)
-    for y in (2.6, 4.4):
-        for z in (0.5, 1.15, 1.8, 2.4):
+    # Bottom shelf to top, the near bay then the far one.
+    shelves = ((("box", "drum", "film", "pillows"), ("horse", "train", "paint", "books")),
+               (("puppet", "clock", "books", "megaphone", "blocks"), ("jack", "tea", "moon", "phone")),
+               (("moon", "paint", "lantern", "clapper", "top"), ("puppet", "drum", "star", "clock")),
+               (("star", "backdrops", "jack"), ("lantern", "box", "film", "blocks")))
+    for bay, y in enumerate((2.6, 4.4)):
+        for level, z in enumerate((0.5, 1.15, 1.8, 2.4)):
             box((-2.6, y, z), (0.6, 1.7, 0.04), wood())
-            for k in range(5):
-                yy, s = y - 0.65 + k * 0.32, rng.uniform(.1, .24)
-                kind = rng.random()
-                col = rng.choice([("toy_red", (0.3, 0.05, 0.04)), ("toy_blue", (0.05, 0.1, 0.2)), ("toy_yel", (0.38, 0.27, 0.06)), ("toy_grn", (0.07, 0.15, 0.08))])
-                if kind < 0.4:
-                    ball((-2.5, yy, z + s * 0.55), s * 0.5, paint(*col))
-                elif kind < 0.8:
-                    box((-2.5, yy, z + s / 2), (s, s * 0.9, s), paint(*col), rot=(0, 0, rng.uniform(0, 1)))
-                else:
-                    rod((-2.5, yy, z + 0.02), (-2.5, yy, z + 0.3), 0.07, paint(*col), r2=0.02)
+            shelve(shelves[level][bay], -2.58, y, z + 0.02, seed=level * 2 + bay)
         for yy in (y - 0.85, y + 0.85):
             rod((-2.32, yy, 0), (-2.32, yy, 2.7), 0.02, iron())
     for c in ((1.9, 5.2, 0, 0.85, 0.1), (2.4, 4.2, 0, 0.7, -0.2), (1.95, 5.2, 0.85, 0.6, 0.4), (0.95, 5.4, 0, 0.6, 0.0)):
         crate(*c)
-    # A painted plywood cloud and a giant clock face leaning on the wall.
-    for dx, dz, r in ((0, 0.5, 0.42), (0.45, 0.45, 0.32), (-0.45, 0.42, 0.3)):
-        rod((-0.6 + dx, 5.8, dz), (-0.6 + dx, 5.84, dz), r, paint("cloud", (0.4, 0.39, 0.33)), verts=40)
-    rod((0.3, 5.86, 1.95), (0.3, 5.92, 1.95), 0.5, paper(), verts=48)
-    rod((0.3, 5.85, 1.95), (0.3, 5.85, 2.3), 0.015, iron())
-    rod((0.3, 5.85, 1.95), (0.52, 5.85, 1.85), 0.02, iron())
+    # A painted plywood cloud and the show's bedtime clock.
+    bbb_goods.sleepy_cloud(-0.6, 5.84)
+    bbb_goods.bedtime_clock(0.3, 5.96, 1.95)
     strip_light(0.4, 3.0, 2.92, energy=34, along_y=True)
     lamp((2.7, 1.2, 2.6), (0.4, 4.6, 0.5), 26, (1, 0.7, 0.4), size=0.3)
     litter(5.6, 5.6, 50, 3)
@@ -441,9 +436,7 @@ def cam_3():
     box((0, 5.96, 0.75), (6.5, 0.03, 1.3), paint("wainscot", (0.12, 0.19, 0.22)), bevel=0)
     for k in range(13):
         ball((-3 + k * 0.5, 5.95, 1.42), (0.1, 0.02, 0.1), paint(*colors[k % 4]))
-    # Toy chest.
-    box((-2, 5.2, 0.35), (1.3, 0.7, 0.7), paint("toy_blue", (0.05, 0.1, 0.2)), bevel=0.03)
-    box((-2, 5.5, 0.98), (1.32, 0.07, 0.72), paint("toy_blue", (0.05, 0.1, 0.2)), rot=(-0.25, 0, 0), bevel=0.03)
+    bbb_fixtures.toy_chest(-2, 5.2)
     # Ball pit.
     for s in (-1, 1):
         box((1.9 + s * 1.05, 4.7, 0.25), (0.14, 1.9, 0.5), paint("toy_red", (0.3, 0.05, 0.04)), bevel=0.2)
@@ -517,11 +510,9 @@ def corner(cam_id, mirror, seed):
     room(cam_id, 3.2, 4.2, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
     box((0, 4.18, 0.55), (3.2, 0.02, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
     poster(-mirror * 0.8, 4.16, 1.75, w=0.75)
-    # Fuse cabinet, conduit and a mop sink.
-    box((mirror * 0.75, 4.08, 1.6), (0.55, 0.18, 0.75), iron())
-    for k in range(3):
-        rod((mirror * (0.6 + k * 0.14), 4.1, 1.95), (mirror * (0.6 + k * 0.14), 4.1, 2.7), 0.018, iron())
-    cables([[(mirror * 0.7, 4.0, 1.3), (mirror * 0.9, 3.9, 0.6), (mirror * 1.2, 3.3, 0.03), (mirror * 0.3, 2.5, 0.02)]])
+    # Fuse cabinet and its conduit.
+    bbb_fixtures.fuse_cabinet(mirror)
+    cables([[(mirror * 0.75, 4.09, 1.225), (mirror * 0.9, 3.95, 0.6), (mirror * 1.2, 3.3, 0.03), (mirror * 0.3, 2.5, 0.02)]])
     lamp((-mirror * 0.9, 0.3, 2.3), (0, 3.2, 0.9), 7, (0.75, 0.8, 0.7), size=0.6)
     litter(3, 4, 30, seed)
     camera((mirror * 1.3, 0.2, 2.45), (-mirror * 0.15, 3.4, 1.1), lens=22)
@@ -549,14 +540,7 @@ def cam_5():
     rng = random.Random(31)
     colors = ((0.2, 0.03, 0.03), (0.05, 0.07, 0.13), (0.26, 0.2, 0.08), (0.08, 0.12, 0.08), (0.24, 0.22, 0.17), (0.1, 0.05, 0.1))
     for x0, y in ((-1.8, 5.4), (0.6, 5.4)):
-        rod((x0, y, 1.95), (x0 + 2.2, y, 1.95), 0.02, iron())
-        for x in (x0, x0 + 2.2):
-            rod((x, y, 0), (x, y, 1.95), 0.02, iron())
-        for k in range(11):
-            x = x0 + 0.12 + k * 0.19
-            ob = curtain(-0.28, 0.28, 0, 1.82, rng.choice(colors), seed=k + int(y), z0=rng.uniform(.4, .9))
-            ob.location = (x, y, 0)
-            ob.rotation_euler.z = math.pi / 2 + rng.uniform(-.25, .25)
+        bbb_fixtures.clothes_rack(x0, y, colors, rng)
     cloth = bbb_props.linen()
     for x, y in ((-2.4, 3.7), (1.75, 4.2), (-0.6, 4.75)) if DRESS_FORMS else ():
         bbb_props.dress_form(x, y, cloth, turn=x * 0.4)

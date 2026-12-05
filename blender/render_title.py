@@ -1,8 +1,9 @@
 """The title screen: sitting on the studio floor in front of an old television.
 
 Run make_title_art.ps1 first. Writes assets/title/dark.png (television off),
-lit.png (its glow on everything), host.png (lit, with someone behind it) and
-spots.json (where the screen and the two book buttons are, in pixels).
+lit.png (its glow on everything), host.png (lit, with someone behind it),
+tapes_dark/tapes_lit.png (the rack full, for cropping tapes out of) and
+spots.json (where the screen, books, tape slots and recorder are, in pixels).
 The television leans back to face the camera squarely, so its screen is a true
 rectangle that the game can draw on.
 """
@@ -147,50 +148,106 @@ tv.location = EYE + ahead * FAR + above * UP + Vector((-0.05, 0, 0))
 bpy.context.view_layer.update()
 M = tv.matrix_world.copy()
 
-# It sits on a crate, propped up at the front by a few more books.
-low_back = M @ Vector((0, 0.4, tz0))
-low_front = M @ Vector((0, -0.05, tz0))
-mid_x = (tx0 + tx1) / 2
-deck = low_back.z - 0.004
-box((mid_x, low_front.y + 0.42, deck / 2), (0.86, 0.74, deck), bbb_rooms.wood(), name="stand", bevel=0.01)
-for v in (0.12, 0.88):
-    box((mid_x, low_front.y + 0.04, deck * v), (0.89, 0.03, deck * 0.17), bbb_rooms.paint("slat", (0.2, 0.13, 0.07)), bevel=0.006)
-gap = low_front.z - deck
-colors = [(0.12, 0.1, 0.04), (0.1, 0.03, 0.03), (0.04, 0.07, 0.05)]
-for side in (-1, 1):
-    z = deck
-    n = 3
-    for k in range(n):
-        t = (gap + 0.012) / n
-        book(0.22, 0.16, t, colors[(k + side) % 3], (mid_x + side * 0.3, low_front.y + 0.14, z), (0, 0, side * 0.1 + k * 0.13 - 0.1), seed=k)
-        z += t
+# Everything the player can click stands in the same leaning plane as the
+# television, so it faces the camera squarely and the game can crop and draw it.
+def at_tv(p):
+    return M @ Vector(p)
 
-# The two fallen storybooks, each come to rest against something.
-BOOK = (0.35, 0.452, 0.042)
-BOOKS = {
-    "fullscreen": ((-0.72, 2.6, 0.05), (math.radians(34), math.radians(7), math.radians(24)), (0.02, 0.06, 0.08)),
-    "settings": ((0.73, 2.58, 0.05), (math.radians(32), math.radians(-9), math.radians(-29)), (0.1, 0.02, 0.018)),
-}
+
+def furniture(name):
+    return empty(name)  # Built at the origin; stood in the set's plane once it is made.
+
+
+wood = bbb_rooms.wood()
+edge = bbb_rooms.paint("slat", (0.2, 0.13, 0.07))
+black = mat("vcr_black", (0.022, 0.021, 0.022), rough=0.38, grime=0.4, scale=11)
+steel = mat("vcr_steel", (0.2, 0.2, 0.19), rough=0.34, metal=0.8, grime=0.5, scale=14)
+void = mat("void", (0.0015, 0.001, 0.001), rough=1, bump_strength=0)
+green = mat("vcr_green", (0.1, 0.9, 0.45), rough=0.5, bump_strength=0)
+bsdf = next(n for n in green.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+bsdf.inputs["Emission Color"].default_value = (0.1, 0.9, 0.45, 1)
+bsdf.inputs["Emission Strength"].default_value = 1.6
+colors = [(0.12, 0.1, 0.04), (0.1, 0.03, 0.03), (0.04, 0.07, 0.05)]
+FLOOR = -0.70  # Where the floor is, in the television's own height.
+
+# The video recorder the television sits on.
+vcr = furniture("vcr")
+VX, VW, VH = 0.065, 0.70, 0.12
+top = tz0 - 0.002
+mid = top - VH / 2
+box((VX, 0.17, mid), (VW, 0.34, VH), black, vcr, "vcr", bevel=0.008)
+box((VX, -0.002, mid + 0.047), (VW - 0.02, 0.006, 0.006), steel, vcr, "trim", bevel=0.001)
+MOUTH = (VX - 0.11, mid - 0.004, 0.33, 0.054)  # x, z, width, height
+box((MOUTH[0], -0.003, MOUTH[1]), (MOUTH[2], 0.004, MOUTH[3]), void, vcr, "mouth", bevel=0.002)
+for s in (-1, 1):
+    box((MOUTH[0], -0.007, MOUTH[1] + s * (MOUTH[3] / 2 + 0.003)), (MOUTH[2] + 0.014, 0.008, 0.006), steel, vcr, "lip", bevel=0.0015)
+box((VX + 0.2, -0.004, mid + 0.012), (0.12, 0.004, 0.03), void, vcr, "window", bevel=0.001)
+for k, dx in enumerate((-0.033, -0.015, 0.015, 0.033)):  # 12:00, blinking forever.
+    box((VX + 0.2 + dx, -0.007, mid + 0.012), (0.009, 0.001, 0.017), green, vcr, "digit", bevel=0)
+for s in (-1, 1):
+    box((VX + 0.2, -0.007, mid + 0.012 + s * 0.005), (0.003, 0.001, 0.003), green, vcr, "dot", bevel=0)
+for k in range(5):
+    box((VX + 0.145 + k * 0.034, -0.007, mid - 0.033), (0.025, 0.01, 0.014), steel, vcr, "key", bevel=0.002)
+# A low stand under it.
+under = top - VH
+box((VX, 0.17, under - 0.013), (0.78, 0.4, 0.022), wood, vcr, "stand", bevel=0.005)
+for s in (-1, 1):
+    box((VX + s * 0.35, 0.03, (under + FLOOR) / 2 - 0.012), (0.045, 0.045, under - FLOOR - 0.025), edge, vcr, "leg", bevel=0.006)
+box((VX, 0.17, FLOOR + 0.06), (0.74, 0.34, 0.018), edge, vcr, "lower", bevel=0.004)
+for k in range(3):
+    book(0.24, 0.17, 0.024, colors[k], at_tv((VX - 0.12, 0.12, FLOOR + 0.071 + k * 0.0255)), (-PITCH, 0, 0.12 * k - 0.1), seed=k)
+
+# The bookshelf: four books lying flat, spines out, each a button.
+shelf = furniture("shelf")
+SX, SW, SPITCH, STOP = -0.693, 0.438, 0.122, -0.135
+BH = 0.088
+for s in (-1, 1):
+    box((SX + s * (SW / 2 - 0.009), 0.07, (STOP + FLOOR) / 2), (0.018, 0.18, STOP - FLOOR), wood, shelf, "side", bevel=0.004)
+box((SX, 0.158, STOP - 2 * SPITCH), (SW, 0.012, 4 * SPITCH), edge, shelf, "back", bevel=0.002)
+for k in range(5):
+    box((SX, 0.07, STOP - k * SPITCH), (SW, 0.18, 0.014), wood, shelf, "board", bevel=0.004)
 spots = {}
-for k, (name, (loc, rot, color)) in enumerate(BOOKS.items()):
-    turn = Euler(rot).to_matrix()
-    low = min((turn @ Vector((sx * BOOK[0] / 2, sy * BOOK[1] / 2, 0))).z for sx in (-1, 1) for sy in (-1, 1))
-    at = Vector((loc[0], loc[1], loc[2] - low))
-    e = book(*BOOK, color, at, rot, "book_" + name, seed=20 + k)
-    book(0.3, 0.4, 0.046, colors[k], (at.x + 0.02, at.y - 0.03, 0.001), (0, 0, 0.5 - k), seed=60 + k)
-    # A heap of other fallen books holds its top edge up.
-    back = at + turn @ Vector((0, BOOK[1] * 0.2, 0))
-    z, j = 0.0, 0
-    while z + 0.045 < back.z - 0.03:
-        book(0.2, 0.26, 0.045, colors[(j + k) % 3], (back.x + (j % 2) * 0.03, back.y + 0.15 - j * 0.004, z), (0, 0, 1.2 + j * 0.5), seed=40 + j)
-        z += 0.045
-        j += 1
-    W = e.matrix_world
-    # The cream button on the cover, in the cover's own proportions.
-    spots[name] = [W @ Vector(((u / 900 - 0.5) * BOOK[0], (0.5 - v / 1160) * BOOK[1], BOOK[2]))
-                   for u, v in ((88, 424), (812, 424), (812, 816), (88, 816))]
-    spots[name + "_book"] = [W @ Vector((sx * BOOK[0] / 2, sy * BOOK[1] / 2, BOOK[2]))
-                             for sx, sy in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+for k, (name, color, w, dx) in enumerate((("settings", (0.11, 0.017, 0.014), 0.386, -0.004),
+                                          ("fullscreen", (0.014, 0.05, 0.074), 0.372, 0.006),
+                                          ("art", (0.025, 0.058, 0.019), 0.392, 0.0),
+                                          ("credits", (0.052, 0.022, 0.074), 0.364, -0.008))):
+    cx, cz = SX + dx, STOP - (k + 1) * SPITCH + 0.007 + BH / 2
+    cloth = mat("spine_cloth_" + name, color, rough=0.8, grime=0.6, scale=9)
+    box((cx, 0.075, cz), (w, 0.14, BH), cloth, shelf, "book", bevel=0.006)
+    face = sheet(w - 0.008, BH - 0.006, 0.0, image_mat("spine_" + name), shelf)
+    face.location, face.rotation_euler = (cx, 0.0035, cz), (math.radians(90), 0, 0)
+    corners = [at_tv((cx + sx * w / 2, 0.003, cz + sz * BH / 2)) for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+    spots[name] = spots[name + "_book"] = corners
+
+# The tape rack: four slots, one above another.
+rack = furniture("rack")
+RX, RW, PITCH_Z, RTOP = 0.815, 0.34, 0.122, -0.135
+TW, TH = 0.292, 0.074
+for s in (-1, 1):
+    box((RX + s * (RW / 2 - 0.009), 0.07, (RTOP + FLOOR) / 2), (0.018, 0.17, RTOP - FLOOR), wood, rack, "side", bevel=0.004)
+box((RX, 0.15, RTOP - 2 * PITCH_Z), (RW, 0.012, 4 * PITCH_Z), void, rack, "back", bevel=0.002)
+for k in range(5):
+    box((RX, 0.07, RTOP - k * PITCH_Z), (RW, 0.17, 0.014), wood, rack, "board", bevel=0.004)
+
+shell = mat("tape_shell", (0.02, 0.02, 0.022), rough=0.4, grime=0.5, scale=15)
+card = mat("tape_card", (0.55, 0.5, 0.36), rough=0.8, grime=0.55, scale=18)
+red = mat("tape_red", (0.28, 0.05, 0.035), rough=0.7, grime=0.5, scale=18)
+tapes = []
+for k in range(4):
+    cz = RTOP - k * PITCH_Z - 0.007 - TH / 2
+    parts = [box((RX, 0.06, cz), (TW, 0.13, TH), shell, rack, "cassette", bevel=0.004),
+             box((RX, -0.0065, cz), (TW - 0.05, 0.002, TH - 0.022), card, rack, "card", bevel=0),
+             box((RX, -0.008, cz + TH / 2 - 0.017), (TW - 0.05, 0.001, 0.007), red, rack, "stripe", bevel=0)]
+    tapes += parts
+    spots["slot%d" % (k + 1)] = [at_tv((RX + sx * TW / 2, -0.008, cz + sz * TH / 2))
+                                 for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+spots["mouth"] = [at_tv((MOUTH[0] + sx * MOUTH[2] / 2, -0.008, MOUTH[1] + sz * MOUTH[3] / 2))
+                  for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+spots["vcr"] = [at_tv((VX + sx * VW / 2, -0.004, mid + sz * VH / 2))
+                for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+for e in (vcr, shelf, rack):
+    e.location, e.rotation_euler = tv.location, tv.rotation_euler
+bpy.context.view_layer.update()
 
 # Around it: tapes, blocks, loose pages, cables, and the set behind.
 rng = random.Random(8)
@@ -251,7 +308,10 @@ bpy.context.view_layer.update()
 spots = {name: [pixel(scene, p) for p in points] for name, points in spots.items()}
 
 with bbb_lib.cycles_gpu():
-    for name, on, who in (("dark", False, False), ("lit", True, False), ("host", True, True)):
+    for name, on, who, full in (("dark", False, False, False), ("lit", True, False, False), ("host", True, True, False),
+                                ("tapes_dark", False, False, True), ("tapes_lit", True, False, True)):
+        for ob in tapes:
+            ob.hide_render = not full
         for ob in (glow, spill):
             ob.hide_render = not on
         host.hide_render = rim.hide_render = not who

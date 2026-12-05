@@ -97,9 +97,12 @@ func _run() -> void:
 	view.queue_redraw()
 	await _snap("title_hover")
 	view.set_process(true)
-	var settings := _find("settings")
-	var full := _find("fullscreen")
-	results["settings on the right, fullscreen on the left"] = settings.x > 900 and full.x < 400 and full.x > 0
+	results["no tape, no signal"] = view.page == "nosignal"
+	for book: String in TitleView.BOOKS:
+		results[book + " is on the shelf"] = _find(book).x > 0 and _find(book).x < 300
+	await _click("tape 2")
+	await create_timer(TitleView.LOAD_SEC + 0.4).timeout
+	results["the tape brings up the menu"] = view.page == "title" and TitleView.inserted == 2
 	await _click("settings")
 	results["the book opens the settings"] = view.page == "settings"
 	view._hover = "volume"

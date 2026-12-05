@@ -18,6 +18,7 @@ const STRAIGHTEN := 4 ## Corners straightened in each path.
 const LOOK_AHEAD := 40 ## Cells ahead looked at for each.
 
 var astar := AStarGrid2D.new()
+var gap := CLEAR ## This walker's own CLEAR: set before build.
 var _corner := Vector2.ZERO ## Where cell (0, 0) starts.
 
 
@@ -42,7 +43,7 @@ func build(floors: Array[Rect2], solids: Array[Rect2]) -> void:
 	for r: Rect2 in solids:
 		_fill(r.grow(ROOMY), func(cell: Vector2i) -> void: astar.set_point_weight_scale(cell, NEAR_COST))
 	for r: Rect2 in solids:
-		_fill(r.grow(CLEAR), func(cell: Vector2i) -> void: astar.set_point_solid(cell, true))
+		_fill(r.grow(gap), func(cell: Vector2i) -> void: astar.set_point_solid(cell, true))
 
 
 func _fill(r: Rect2, each: Callable) -> void:

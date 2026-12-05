@@ -1,10 +1,12 @@
 """Shared Blender helpers for Barnaby's Bedtime Broadcast."""
 
 import contextlib
+import math
+import random
 import time
 
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 
 SCENE = "BBB"
 FRESH = False # True builds things as new: own material names, hardly any grime (the cast poster).
@@ -75,6 +77,17 @@ def mat(name, color, rough=0.85, metal=0.0, grime=0.6, scale=5.0, emit=0.0, bump
 
 # --- Primitives -------------------------------------------------------------
 
+ROUND_TOL = 0.001 # Metres a flat side may stray from the true curve.
+
+
+def sides(radius, most, least=8):
+    """How many sides a circle this big needs: a button needs far fewer than a barrel."""
+    radius = abs(radius)
+    if radius <= ROUND_TOL:
+        return min(least, most)
+    n = math.ceil(math.pi / math.acos(1 - ROUND_TOL / radius))
+    return min(most, max(least, n + n % 2))
+
 def _finish(ob, material, parent, name, smooth=True):
     ob.name = name
     if material:
@@ -90,10 +103,51 @@ def _finish(ob, material, parent, name, smooth=True):
     return ob
 
 
-def ball(loc, size, material, parent=None, name="ball", rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, location=loc, rotation=rot)
+
+def sheet(loc, size, material, parent=None, rot=(0, 0, 0), name="sheet", seed=0, curl=1.0):
+    """A sheet of paper lying where it fell: gently waved, a corner or two curled up off
+    the floor. It never dips below loc. curl 0 keeps it nearly flat (for one under another)."""
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=7, y_subdivisions=9, size=1, location=loc, rotation=rot)
     ob = bpy.context.object
-    ob.scale = size if hasattr(size, "__len__") else (size,) * 3
+    rng = random.Random(seed)
+    w, h = size[0], size[1]
+    corners = rng.sample([(-1, -1), (1, -1), (-1, 1), (1, 1)], rng.choice((1, 1, 2)))
+    lift = [rng.uniform(0.006, 0.022) * curl for _ in corners]
+    fold = rng.uniform(-0.4, 0.4) # A crease left from being folded once.
+    crease = rng.uniform(0.0, 0.004) * curl
+    phase = Vector((rng.uniform(0, 50), rng.uniform(0, 50), 0))
+    for v in ob.data.vertices:
+        u, t = v.co.x * 2, v.co.y * 2 # -1..1 across and along.
+        z = 0.0
+        for (cx, cy), up in zip(corners, lift):
+            near = max(0.0, 1 - math.hypot(u - cx, t - cy) / 1.3)
+            z += up * near ** 2.2
+        z += crease * max(0.0, 1 - abs(t - fold) * 3)
+        z += (noise.noise(phase + Vector((u * 1.3, t * 1.3, 0))) * 0.5 + 0.5) * 0.0025 * max(curl, 0.15)
+        v.co = Vector((v.co.x * w, v.co.y * h, z))
+    mod = ob.modifiers.new("solid", "SOLIDIFY")
+    mod.thickness, mod.offset = max(size[2], 0.0008), 1.0
+    return _finish(ob, material, parent, name)
+
+
+def crumple(ob, seed=0, amount=0.3):
+    """Squash a ball into a crumpled lump: creased in and out at random, sharp-edged."""
+    phase = Vector((seed * 3.7, seed * 1.3, seed * 2.1))
+    for v in ob.data.vertices:
+        d = v.co.normalized()
+        bump = noise.noise(phase + d * 2.2) * 0.65 + noise.noise(phase + d * 6.0) * 0.35
+        v.co = v.co * (1 + amount * bump)
+    for poly in ob.data.polygons:
+        poly.use_smooth = False
+    return ob
+
+
+def ball(loc, size, material, parent=None, name="ball", rot=(0, 0, 0)):
+    scale = size if hasattr(size, "__len__") else (size,) * 3
+    n = sides(max(map(abs, scale)), 32, 10)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=n, ring_count=max(6, round(n * 0.625)), location=loc, rotation=rot)
+    ob = bpy.context.object
+    ob.scale = scale
     return _finish(ob, material, parent, name)
 
 
@@ -103,7 +157,7 @@ def box(loc, size, material, parent=None, name="box", rot=(0, 0, 0), bevel=0.015
     ob.scale = size
     if bevel:
         mod = ob.modifiers.new("Bevel", "BEVEL")
-        mod.width, mod.segments = bevel, 2
+        mod.width, mod.segments = bevel, 1 if bevel <= 0.004 else 2 # Too fine to see as round.
     return _finish(ob, material, parent, name, smooth=False)
 
 
@@ -111,7 +165,7 @@ def rod(a, b, r1, material, parent=None, r2=None, name="rod", verts=20):
     """Cylinder or cone from point a to point b."""
     a, b = Vector(a), Vector(b)
     bpy.ops.mesh.primitive_cone_add(
-        vertices=verts, radius1=r1, radius2=r1 if r2 is None else r2,
+        vertices=sides(max(r1, r1 if r2 is None else r2), verts), radius1=r1, radius2=r1 if r2 is None else r2,
         depth=(b - a).length, location=(a + b) / 2)
     ob = bpy.context.object
     ob.rotation_euler = (b - a).to_track_quat("Z", "Y").to_euler()
@@ -120,7 +174,8 @@ def rod(a, b, r1, material, parent=None, r2=None, name="rod", verts=20):
 
 def ring(loc, major, minor, material, parent=None, rot=(0, 0, 0), name="ring"):
     bpy.ops.mesh.primitive_torus_add(
-        major_radius=major, minor_radius=minor, location=loc, rotation=rot)
+        major_radius=major, minor_radius=minor, location=loc, rotation=rot,
+        major_segments=sides(major + minor, 48, 16), minor_segments=sides(minor, 12, 6))
     return _finish(bpy.context.object, material, parent, name)
 
 

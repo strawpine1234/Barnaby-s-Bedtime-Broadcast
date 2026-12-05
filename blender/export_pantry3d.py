@@ -35,7 +35,8 @@ import bbb_mess
 import bbb_pose
 import bbb_rooms
 import bbb_roam
-for module in (bbb_lib, bbb_cast, bbb_mess, bbb_pose, bbb_rooms, bbb_roam):
+import bbb_wreck
+for module in (bbb_lib, bbb_cast, bbb_mess, bbb_pose, bbb_rooms, bbb_roam, bbb_wreck):
     importlib.reload(module)
 from bbb_lib import box, mat
 from bbb_rooms import wood
@@ -100,9 +101,14 @@ FIXTURES = {
           "lights": [[x - 0.2 + j * 0.1, 4.97, 1.12] for x in (1.75, 2.45) for j in range(5)],
           "transmitter": [2.1, 4.99, 1.2]},
     "3": {"chest": [-2.0, 5.2, 0.75]},
+    "1A": {"nightlight": [-0.9, 6.35, 1.086]},
     "B": {"desk": [0.0, 2.15, 0.8]},
 }
 ROOM_TEX = 4096
+# What was left lying about (bbb_mess pieces and the fallen plaster and papers) is baked on
+# its own, so small things get as many texels as the furniture, with a normal map for its
+# stitches, folds and grain.
+MESS_TEX = 4096
 # Walls, floors and ceilings are not baked: the game draws them sharp, in a tiling look of
 # their own, in the colour they have here. Material name -> look (shaders/surface.gdshader).
 LOOKS = {"room_ceiling": "ceiling", "room_hall": "plaster", "room_pantry": "plaster", "room_studio": "studio",
@@ -112,7 +118,7 @@ LOOKS = {"room_ceiling": "ceiling", "room_hall": "plaster", "room_pantry": "plas
          "paint_carpet": "carpet"}
 # The hunters, exported jointed so the game can move their heads and arms.
 HUNTERS = ("wallace", "odette", "pippin", "barnaby")
-ITEM_MODELS = ("form", "form_blood", "toy", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench")
+ITEM_MODELS = ("form", "form_blood", "toy", "toy0", "toy1", "toy2", "toy3", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench")
 
 
 def in_scene(scene):
@@ -315,6 +321,30 @@ def use_kept_coords(nt):
                 nt.links.new(kept.outputs["Vector"], link.to_socket)
 
 
+def sharp_group(ob):
+    """Which texture of its own a thing gets: "mess", "props" (the shelves), or "" for none."""
+    top = ob
+    while top.parent:
+        top = top.parent
+    for group in ("set", "set2"):
+        if top.name.startswith(group + "_"):
+            return group # Flats, cabinets, machines, racks.
+    if top.name.startswith("prop_"):
+        return "props" if top.matrix_world.translation.y < 3.5 else "props2" # One bay of shelves each.
+    return "mess" if top.name.startswith(("mess", "sheet", "rubble")) else ""
+
+
+def texels_per_metre(ob, size):
+    """How sharp the bake will be: texels along a metre of surface."""
+    uv = ob.data.uv_layers.active.data
+    uv_area = 0.0
+    for poly in ob.data.polygons:
+        pts = [uv[i].uv for i in poly.loop_indices]
+        uv_area += abs(sum(pts[i].x * pts[i - 1].y - pts[i - 1].x * pts[i].y for i in range(len(pts)))) / 2
+    area = sum(p.area for p in ob.data.polygons)
+    return round(size * math.sqrt(uv_area / area)) if area else 0
+
+
 def realise(scene):
     """Every visible thing as a plain, unparented mesh with modifiers applied."""
     depsgraph = scene.view_layers[0].depsgraph
@@ -327,6 +357,7 @@ def realise(scene):
             twin = bpy.data.objects.new(ob.name, data)
             twin.matrix_world = ob.matrix_world.copy()
             keep_object_coords(twin)
+            twin["group"] = sharp_group(ob)
             if not data.materials:
                 data.materials.append(plain)
             meshes.append(twin)
@@ -351,13 +382,13 @@ def join(scene, meshes, name):
     return ob
 
 
-def unwrap(ob):
+def unwrap(ob, margin=0.002):
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.002, area_weight=1.0)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin, area_weight=1.0)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -386,9 +417,22 @@ def _plain_jpeg(path):
     open(path, "wb").write(out)
 
 
-def bake(ob, size, png):
-    """Bake the surface colour (not lighting) into one texture, on copies of the materials."""
+def _save_jpeg(image, jpg, quality):
+    image.file_format = "JPEG"
+    image.save(filepath=jpg, quality=quality)
+    if open(jpg, "rb").read(2) != bytes((0xFF, 0xD8)):
+        raise RuntimeError("not a JPEG: " + jpg)
+    _plain_jpeg(jpg)
+
+
+def bake(ob, size, png, normals=False):
+    """Bake the surface colour (not lighting) into one texture, on copies of the materials.
+    normals: also bake the materials' bumps into <name>_normal.jpg (tangent space)."""
     image = bpy.data.images.new(os.path.basename(png), size, size, alpha=False)
+    bumps = None
+    if normals:
+        bumps = bpy.data.images.new(os.path.basename(png).replace(".png", "_normal"), size, size, alpha=False)
+        bumps.colorspace_settings.name = "Non-Color"
     copies = []
     for slot in ob.material_slots:
         if slot.material is None: # The sides of a cut doorway: wall.
@@ -399,8 +443,26 @@ def bake(ob, size, png):
         slot.material = m
         m.use_nodes = True
         nt = m.node_tree
-        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
         use_kept_coords(nt)
+        if bumps:
+            target = nt.nodes.new("ShaderNodeTexImage")
+            target.name = "bake_normal"
+            target.image = bumps
+            nt.nodes.active = target
+    scene = bpy.context.scene
+    bbb_lib.cycles_scene(scene, 4)
+    scene.cycles.use_denoising = False
+    scene.render.bake.margin = 6
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    if bumps:
+        scene.render.bake.normal_space = "TANGENT"
+        bpy.ops.object.bake(type="NORMAL", use_clear=True)
+        _save_jpeg(bumps, os.path.join(OUT, os.path.basename(png).replace(".png", "_normal.jpg")), 95)
+    for m in copies:
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
         emit = nt.nodes.new("ShaderNodeEmission")
         source = _albedo_source(m)
         if source is None:
@@ -413,24 +475,12 @@ def bake(ob, size, png):
         target = nt.nodes.new("ShaderNodeTexImage")
         target.image = image
         nt.nodes.active = target
-    scene = bpy.context.scene
-    bbb_lib.cycles_scene(scene, 4)
-    scene.cycles.use_denoising = False
-    scene.render.bake.margin = 6
-    bpy.ops.object.select_all(action="DESELECT")
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
     bpy.ops.object.bake(type="EMIT", use_clear=True)
     image.filepath_raw = png
     image.file_format = "PNG"
     image.save()
     # Godot drops textures embedded in a .glb, so the game loads this copy instead.
-    jpg = os.path.join(OUT, os.path.basename(png).replace(".png", ".jpg"))
-    image.file_format = "JPEG"
-    image.save(filepath=jpg, quality=90)
-    if open(jpg, "rb").read(2) != bytes((0xFF, 0xD8)):
-        raise RuntimeError("not a JPEG: " + jpg)
-    _plain_jpeg(jpg)
+    _save_jpeg(image, os.path.join(OUT, os.path.basename(png).replace(".png", ".jpg")), 90)
     # The exported mesh wears only the baked texture.
     baked = bpy.data.materials.new(os.path.basename(png).replace(".png", ""))
     baked.use_nodes = True
@@ -472,7 +522,7 @@ def export_now(ob, glb):
         o.select_set(True)
     layer.objects.active = ob
     bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, use_visible=True, use_active_scene=True,
-                              export_apply=True, export_image_format="NONE", export_jpeg_quality=90, export_yup=True)
+                              export_apply=True, export_tangents=True, export_image_format="NONE", export_jpeg_quality=90, export_yup=True)
     for other in hidden:
         other.hide_set(False, view_layer=layer)
     for o in linked:
@@ -595,14 +645,26 @@ def _room(name):
     meshes = realise(scene)
     data["shell"], used = _export_shell(scene, name, meshes, shell_of)
     meshes = [m for m in meshes if id(m) not in used] # The others were joined into the shell, and are gone.
+    sharp = ""
+    groups = {g: [m for m in meshes if m.get("group") == g] for g in ("mess", "props", "props2", "set", "set2")}
+    meshes = [m for m in meshes if not m.get("group")]
+    for group, own in groups.items():
+        if not own:
+            continue
+        joined = join(scene, own, f"room_{name}_{group}")
+        unwrap(joined, 0.002 if group == "mess" else 0.0007 if group.startswith("props") else 0.001) # The props are thousands of small parts.
+        bake(joined, MESS_TEX, os.path.join(BAKED, f"room_{name}_{group}.png"), normals=True)
+        export(joined, os.path.join(OUT, f"room_{name}_{group}.glb"))
+        sharp += f", {group} {len(joined.data.polygons)} faces at {texels_per_metre(joined, MESS_TEX)} texels/m"
     ob = join(scene, meshes, "room_" + name)
     faces = len(ob.data.polygons)
     unwrap(ob)
+    sharp += f", the rest at {texels_per_metre(ob, ROOM_TEX)} texels/m"
     bake(ob, ROOM_TEX, os.path.join(BAKED, f"room_{name}.png"))
     export(ob, os.path.join(OUT, f"room_{name}.glb"))
     with open(os.path.join(OUT, f"room_{name}.json"), "w") as f:
         json.dump(data, f)
-    log(f"room {name}: {faces} faces, {len(boxes)} boxes, {len(data['spots'])} spots, {round(time.time() - t)} s")
+    log(f"room {name}: {faces} faces, {len(boxes)} boxes, {len(data['spots'])} spots{sharp}, {round(time.time() - t)} s")
 
 
 NAMES = {"1A": "Bedroom Stage", "1B": "Studio Floor", "2": "Prop Store", "3": "Playroom Set", "4A": "West Hall",
@@ -617,8 +679,14 @@ def bbb_roam_name(key):
 JOINTS = ("head", "arm_l", "fore_l", "arm_r", "fore_r") # Forearms hang from their arms.
 # Hunters whose legs walk, and where each hip is. Wallace shambles after the player in the
 # 3D jobs; his short legs are mostly under his belly, so only these parts swing.
-LEGS = {"wallace": {"leg_l": (-0.25, 0.0, 0.5), "leg_r": (0.25, 0.0, 0.5)}}
+LEGS = {"wallace": {"leg_l": (-0.25, 0.0, 0.5), "leg_r": (0.25, 0.0, 0.5)},
+        # Odette runs: hips, and knees under them.
+        "odette": {"leg_l": (-0.12, 0.0, 0.94), "leg_r": (0.12, 0.0, 0.94),
+                   "shin_l": (-0.145, 0.07, 0.5), "shin_r": (0.145, 0.07, 0.5)}}
 PART_TEX = {"body": 2048, "head": 1024}
+# Share of the triangles kept, on top of the cap per hunter: faces show loss first.
+PART_KEEP = {"head": 0.65}
+KEEP = 0.45
 
 
 def rigged(name):
@@ -653,6 +721,10 @@ def _leg_of(ob, name, home):
     corners = [home @ ob.matrix_world @ Vector(c) for c in ob.bound_box]
     top = max(c.z for c in corners)
     middle = sum(c.x for c in corners) / 8
+    if name == "odette":
+        if top > 1.03 or abs(middle) < 0.045 or ob.name.startswith(("owl_body", "owl_tail")):
+            return None
+        return ("shin_" if top <= 0.55 else "leg_") + ("l" if middle < 0 else "r")
     if top < 0.6 and 0.12 < abs(middle) < 0.5: # Not the serving hook hanging from his hand.
         return "leg_l" if middle < 0 else "leg_r"
     return None
@@ -688,16 +760,17 @@ def _rigged(name, cast, root, depsgraph, t):
     for joint in (*JOINTS, *LEGS.get(name, {})):
         e = bpy.data.objects.new(f"{name}_j_{joint}", None)
         scene.collection.objects.link(e)
-        above = "arm_" + joint[-1] if joint.startswith("fore") else "body"
+        above = "arm_" + joint[-1] if joint.startswith("fore") else "leg_" + joint[-1] if joint.startswith("shin") else "body"
         e.parent = empties[above]
         e.location = pivots[joint] - pivots[above]
         empties[joint] = e
     faces = 0
     for part, parts in groups.items():
         ob = join(scene, parts, f"{name}_{part}")
-        if ratio < 1.0:
+        keep = ratio * PART_KEEP.get(part, KEEP)
+        if keep < 1.0:
             dec = ob.modifiers.new("fewer", "DECIMATE")
-            dec.ratio = ratio
+            dec.ratio = keep
             bpy.ops.object.modifier_apply(modifier=dec.name)
         faces += len(ob.data.polygons)
         unwrap(ob)
@@ -744,6 +817,9 @@ with bbb_lib.cycles_gpu():
     for item in ITEM_MODELS:
         if wanted(item):
             small_model(item, bbb_roam.SPRITES[item][0], 1024 if item.startswith("form") else 512)
+    for item, build in bbb_wreck.WRECKS.items(): # Hiding places Pippin has torn apart.
+        if wanted(item):
+            small_model(item, build, 1024)
 if bpy.context.window:
     bpy.context.window.scene = BASE
 for ob, glb in EXPORTS:

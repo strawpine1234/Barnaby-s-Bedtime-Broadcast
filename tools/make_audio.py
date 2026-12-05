@@ -435,6 +435,12 @@ def shots():
     save("done", room(x, 2.4, .8, 150, 3500), .55)
 
 
+def numbers():
+    """Each number of Pippin's count on its own, so the game can skip some."""
+    for k in range(10):
+        save("pippin_n%d" % (k + 1), room(toy(voice("count_%d" % (k + 1)), 1.3), 1.2, .5, 300, 3500), .65)
+
+
 def voices():
     x = np.zeros(int(1.6 * SR))
     for k in range(6):
@@ -624,6 +630,41 @@ def extras():
     save("splat", room(x, .5, .2, 120, 3500), .7)
 
 
+def stomp():
+    """One heavy foot: a deep boom, the boards knocking under it, and a short slap of contact."""
+    x = np.zeros(int(.45 * SR))
+    put(x, modes(.45, [(68, .075, .85), (108, .05, .7), (172, .03, .48), (270, .018, .28)]), 0, 1.0)
+    put(x, noise(.09, 80, 1100, -3) * env(.09, .001, .017), 0, .6)
+    return x
+
+
+def crunch(x, drive=3.0, steps=14, hold=4):
+    """Overdriven, then coarsened: fewer levels and fewer samples, like a worn speaker."""
+    y = np.tanh(x / np.max(np.abs(x)) * drive)
+    y = np.round(y * steps) / steps
+    return np.repeat(y[::hold], hold)[:len(y)]
+
+
+def faint_echo(x, loop=False):
+    """A couple of soft repeats off the far wall."""
+    out = x.copy()
+    for delay, g in ((.15, .22), (.3, .09)):
+        put(out, x, delay, g, loop)
+    return out
+
+
+def talons():
+    """Odette's feet: the same heavy thud for a step, for waking, and now and then where she stands."""
+    global rng
+    rng = np.random.default_rng(1993)
+    one = room(faint_echo(np.concatenate([stomp(), np.zeros(int(.4 * SR))])), .7, .22, 40, 2500)
+    save("talon", crunch(one, 2.0, 24, 2), .567)
+    save("talons", crunch(one, 2.0, 24, 2), .536)
+    x = np.zeros(int(7 * SR))
+    put(x, stomp(), .4, 1.0, True)
+    save("talons_loop", crunch(room(faint_echo(x, True), .7, .22, 40, 2500, True), 2.0, 24, 2), 0.378, True)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     loops()
@@ -631,4 +672,6 @@ if __name__ == "__main__":
     voices()
     scares()
     extras()
+    talons()
+    numbers()
     print(len(os.listdir(OUT)), "files;", len(LOOPS), "loops:", LOOPS)

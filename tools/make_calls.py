@@ -35,6 +35,16 @@ def lift():
     return x / np.max(np.abs(x))
 
 
+def sigh():
+    """A long breath let out: soft noise through an open mouth, falling away."""
+    s = 1.3
+    n = int(s * SR)
+    t = np.linspace(0, 1, n)
+    air = noise(s + .001, 300, 900)[:n] + .6 * noise(s + .001, 900, 2200)[:n]
+    x = air * np.minimum(t / .18, 1) * (1 - t) ** 1.6
+    return x / np.max(np.abs(x)) * .45
+
+
 def line(x, bad=0.0):
     """Down eight miles of old copper wire."""
     x = band(x, 330, 3100, .2)
@@ -74,6 +84,11 @@ def main():
         spoken, at = [], START
         subtitles[night] = []
         for k, (text, gap) in enumerate(lines):
+            if text == "*sighs*": # Heard, never captioned.
+                breath = sigh()
+                spoken.append((at, band(breath, 250, 3100, .2)))
+                at += len(breath) / SR + gap
+                continue
             v = a.voice(f"call_{night}_{k}")
             v = np.interp(np.arange(0, len(v) - 1, RIPE), np.arange(len(v)), v)
             v = v / np.max(np.abs(v))

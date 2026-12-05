@@ -30,11 +30,11 @@ const JOBS := [
 		"tip": "Wallace follows noise. Hold Shift to walk quietly. If he finds you, hide or creep away: never run."},
 	{"title": "Restore the Generator", "hunters": ["odette"], "kind": "fuse", "count": 3, "to": "G",
 		"brief": "Find 3 fuses, then fit them in the order on the Supper Set wall chart.",
-		"tip": "Odette perches in dark rooms. Keep your flashlight on her for 2 seconds."},
+		"tip": "Odette rests on the Bedroom Stage, then runs at you. Right click to flash her."},
 	{"title": "Tidy the Playroom", "hunters": ["pippin"], "kind": "toy", "count": 4, "to": "3",
 		"one_at_a_time": true, "verb": "Put the toy away",
 		"brief": "Return 4 lost toys to the toy chest on the Playroom Set.",
-		"tip": "Each toy starts Pippin counting to ten. Be hidden by then, never in the same place twice running."},
+		"tip": "Each toy starts Pippin counting, faster every time, and he cheats. He wrecks where you hid. Right click to flash him off doorways."},
 	{"title": "Collect the Lost Tapes", "hunters": ["understudy"], "kind": "tape", "count": 6, "to": "B",
 		"verb": "Lock the tapes away",
 		"brief": "Find 6 lost tapes and bring them to the Control Booth.",
@@ -53,12 +53,12 @@ const PAIRS := [["wallace", "odette"], ["pippin", "barnaby"], ["understudy", "wa
 const PAIR_SEC := 45.0
 
 const MEMOS := [
-	"To: all floor staff. The hosts stay switched on overnight from now on. Restarting them costs us a morning. Nobody is to be on the floor alone with them.",
-	"Maintenance log. The owl followed the light again. I reported it. I was told the hosts are 'only being friendly' and to stop writing things down.",
-	"Audience list, final taping. Five names are underlined in red pencil. Someone has written: say they went home early.",
-	"From the director. Tapes of the final taping are to be collected and wiped. If the police ask, we never record rehearsals.",
-	"Letter, never posted. They don't know they did anything wrong. They think it was bedtime. We knew, and we left them running.",
-	"Statement, signed by the station manager. 'I knew the hosts were unsafe. I kept the show on the air.' Dated the week the studio closed.",
+	"To: all floor staff. The hosts stay switched on overnight from now on. Restarting them costs us a morning and I don't care what the maintenance workers say about \"wear and tear\". Nobody is to be on the floor alone with them... just in case...",
+	"Maintenance log. The owl is scared of the light again. Might be the optical sensors. Why the hell does the owl need to be like a real owl? None of these dumb kids care. I was told the hosts are 'only being friendly' and to stop writing things down. Hypocrites.",
+	"Audience list: final taping. (Five blurred names are underlined in red pencil. Someone has written: say they went home early.)",
+	"Tapes of the final taping are to be collected and wiped AT ALL COSTS. (At all costs is underlined three times in red.) If the police ask, we never record rehearsals. Refusal means termination and barring from any of Barnaby's establishments.",
+	"They went in for a \"zero day flaw\" but no one was told what it was. They weren't in the workshop... We knew, and we left them running. Jesus Christ, we knew...",
+	"(Statement, signed by the station manager.) 'I had no idea the hosts were unsafe. I kept the show on the air.' Dated the week the studio closed.",
 ]
 
 

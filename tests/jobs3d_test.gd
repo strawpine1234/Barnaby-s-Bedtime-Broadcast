@@ -200,30 +200,49 @@ func _run() -> void:
 	results["too dark to take anything"] = view.items.has(fuse)
 	view.light_on = true
 	view._place("odette", view.room, view._spot_far_from(view.rooms[view.room], view._local_player()))
+	view.hunters["odette"]["state"] = "run"
 	view.take(fuse)
 	results["not while Odette watches"] = view.items.has(fuse)
 	view._place("odette", "", Vector3.ZERO)
 	view.take(fuse)
 	results["with the light, taken into the hand"] = not view.items.has(fuse) and view.held == fuse
-	# Odette in the beam: dazzled in 2 seconds, a flinch, and gone.
-	view._show_room("6")
-	stand(view, "6", Objective3D.b2g(0, 1.5), Objective3D.b2g(0, 4.5, 1.5))
-	view.light_on = true
-	in_front(view, "odette", 3.0)
+	# Odette: rests on the stage, vanishes, runs at you; a flash sends her home.
+	view.queue_free()
+	view = fresh(2, false)
 	await process_frame
-	results["Odette can be lit"] = view.is_lit("odette")
-	ticks(view, 1.9)
-	results["under 2 seconds she stays"] = view.hunters["odette"]["room"] == "6"
-	var flinched := false
-	for i in 40:
-		view.tick(1.0 / 30.0)
-		flinched = flinched or (view.hunters["odette"]["pivot"] as Node3D).rotation.x < -0.05
-	results["dazzled, she flinches and leaves"] = flinched and view.hunters["odette"]["room"] != "6" and not view.over
-	results["her flinch is under a second"] = Objective3D.FLINCH_SEC < 1.0
-	in_front(view, "odette", 3.0)
-	view.light_on = false
-	ticks(view, Objective3D.ODETTE_REACT_SEC + 0.2)
-	results["left in the dark, Odette gets you"] = view.over and not view._survived
+	var o: Dictionary = view.hunters["odette"]
+	results["Odette rests on the stage"] = o["room"] == "1A" and o["state"] == "rest" \
+			and o["next"] >= Objective3D.ODETTE_REST_MIN and o["next"] <= Objective3D.ODETTE_REST_MAX
+	view._show_room("1B")
+	stand(view, "1B", Objective3D.b2g(0, 2.0), Objective3D.b2g(0, 8.0, 1.5))
+	view._settle = 0.0
+	o["next"] = 0.05
+	ticks(view, 0.2)
+	results["she wakes"] = o["state"] == "wake"
+	ticks(view, Objective3D.ODETTE_WAKE_SEC)
+	results["then she is gone from the stage"] = o["state"] == "gone" and not (o["node"] as Node3D).visible
+	ticks(view, Objective3D.ODETTE_GONE_SEC + 0.1)
+	var from: float = (o["node"] as Node3D).global_position.distance_to(view._body.global_position)
+	ticks(view, 0.5)
+	var odette_near: float = (o["node"] as Node3D).global_position.distance_to(view._body.global_position)
+	results["she runs at you"] = o["state"] == "run" and odette_near < from - 1.0
+	var had: float = view.battery
+	view._body.rotation.y = atan2(-((o["node"] as Node3D).global_position.x - view._body.global_position.x),
+			-((o["node"] as Node3D).global_position.z - view._body.global_position.z))
+	view._camera.rotation.x = 0.0
+	await process_frame
+	var flashed: bool = view.flash()
+	results["a flash costs battery"] = flashed and view.battery <= had - Objective3D.FLASH_COST + 0.1
+	results["no second flash at once"] = not view.flash()
+	results["flashed, she reels"] = o["state"] == "reel"
+	ticks(view, Objective3D.ODETTE_REEL_SEC + 0.1)
+	results["and runs back"] = o["state"] == "flee"
+	ticks(view, 10.0)
+	results["to rest on the stage"] = o["room"] == "1A" and o["state"] == "rest" and not view.over
+	view._settle = 0.0
+	o["next"] = 0.0
+	ticks(view, 12.0)
+	results["unflashed, Odette gets you"] = view.over and not view._survived
 	view.queue_free()
 	view = fresh(2)
 	await process_frame
@@ -478,7 +497,7 @@ func _run() -> void:
 	view = fresh(6)
 	await process_frame
 	var lively := []
-	for who: String in ["wallace", "odette", "pippin", "barnaby"]:
+	for who: String in ["wallace", "pippin", "barnaby"]: # Odette sleeps, or runs.
 		for each: String in view.hunters:
 			view._place(each, "", Vector3.ZERO)
 		view._enter("1B", view._door_to("1B", "4A"))

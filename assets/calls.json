@@ -2,68 +2,73 @@
  "1": [
   [
    5.2,
-   3.71,
-   "Hello? Good, the line still works."
+   5.19,
+   "Hello? Hello? Good, the line still works."
   ],
   [
-   9.41,
+   10.89,
    7.48,
    "I used to work the floor here, back when there was a show. They asked me to talk you through your first night."
   ],
   [
-   17.39,
+   18.87,
    6.19,
    "Oh. The voice. Yes. I talk through a machine now."
   ],
   [
-   24.07,
-   6.12,
-   "There was an accident at work, with one of the hosts. It doesn't matter which one."
+   25.56,
+   7.05,
+   "There was an accident at my previous job, with one of the hosts. It doesn't matter which one."
   ],
   [
-   30.8,
-   7.9,
-   "It was a long time ago, it was nobody's fault, and I'm not supposed to discuss it. So don't ask."
+   33.21,
+   8.09,
+   "It was a long time ago, it was nobody's fault, and I'm not supposed to discuss it. So do not ask."
   ],
   [
-   39.6,
+   42.19,
    0.86,
    "Moving on."
   ],
   [
-   41.06,
-   7.54,
-   "The hosts are still switched on. They think we're on the air, and they think you're a child who should be in bed."
+   43.65,
+   6.19,
+   "The hosts are still switched on. I don't think they know we discontinued the broadcast."
   ],
   [
-   49.2,
-   3.69,
-   "So they'll come and check on you. Don't let them."
+   50.45,
+   6.98,
+   "So they'll come and check on you. Don't let them, and don't tell them. Please."
   ],
   [
-   53.49,
-   10.36,
-   "Odette, the owl, comes to your left door. Closing it only makes her wait. Hold the light on her for two seconds and she'll go."
+   58.03,
+   9.56,
+   "Odette, the owl, comes to your left door. Closing it only makes her wait. Hold the light on her a bit and she'll go."
   ],
   [
-   64.35,
-   9.05,
-   "Wallace, the walrus, comes to the right. Shut that door, and keep it shut until you hear the dragging fade away."
+   68.09,
+   14.74,
+   "Wallace, the walrus, comes to the right. He is pretty large and can't move that well, so you will hear him before he is at your door. He is big, but not big enough to get through the door."
   ],
   [
-   73.91,
-   4.87,
-   "Everything you use costs power. Don't run out before six."
+   83.33,
+   4.34,
+   "Everything uses power, so just don't run out before six."
   ],
   [
-   79.38,
+   88.27,
    4.97,
    "They were lovely with the audience, you know. Everyone said so."
   ],
   [
-   85.34,
-   2.24,
-   "Anyway. Goodnight."
+   95.44,
+   0.95,
+   "I will miss them."
+  ],
+  [
+   97.39,
+   1.92,
+   "Anyways, goodnight."
   ]
  ],
  "2": [
@@ -74,31 +79,36 @@
   ],
   [
    8.88,
-   11.37,
-   "Pippin will want to play tonight. Hide and seek. When you hear him giggle, look for him on cameras two, three and five, and click on him."
+   5.36,
+   "No one has played with Pippin in a while, so he might switch on hide and seek mode."
   ],
   [
-   20.75,
+   14.74,
+   2.06,
+   "You will know when he starts counting."
+  ],
+  [
+   17.29,
    7.06,
    "If you can't find him in time, he'll call, ready or not. Then it's your turn to hide."
   ],
   [
-   28.21,
-   6.34,
-   "Monitor down. Both lights off. Touch nothing until he says you win."
+   24.76,
+   6.19,
+   "Monitor down. Both lights off. Touch nothing and make no noise."
   ],
   [
-   35.25,
+   31.65,
    2.26,
    "He never could tell when a game was over."
   ],
   [
-   38.41,
-   7.22,
-   "You may see old posters in the halls. Just ignore them. They should have been taken down."
+   34.81,
+   6.27,
+   "You may see old posters in the halls, ignore them. They should have been taken down."
   ],
   [
-   46.33,
+   41.78,
    0.72,
    "Goodnight."
   ]
@@ -111,36 +121,31 @@
   ],
   [
    11.24,
-   11.94,
-   "He rings his bell once every time he moves. If you can see him on a camera, he stands still. We trained them to do that. Eyes on the host."
+   10.46,
+   "He rings his bell once every time he moves. If you can see him on a camera, he doesn't like to move for some reason. Eyes on the host."
   ],
   [
-   23.68,
-   7.75,
-   "When he's in the west corner, keep the left door shut unless you are watching him. He won't show up in your light."
+   22.2,
+   7.21,
+   "When he's in the corner, keep the left door shut unless you are watching him. He is shy of your light."
   ],
   [
-   32.13,
-   7.61,
-   "And if there's something sitting in the wardrobe, on camera five, change the camera. Don't look at it."
+   30.11,
+   4.0,
+   "Previous guards were telling me about a fifth character, but..."
   ],
   [
-   40.24,
-   3.66,
-   "If it's in the room with you, turn your back on it and wait."
-  ],
-  [
-   44.71,
+   34.91,
    8.07,
    "We never finished that one. It never had a face. So I don't know what people keep telling me they saw."
   ],
   [
-   53.57,
-   4.58,
-   "It was all right until the last taping. After the five of them..."
+   43.78,
+   4.74,
+   "You know, it was all right until the last taping. After..."
   ],
   [
-   59.45,
+   49.81,
    5.52,
    "No. Sorry. Forget that. Goodnight."
   ]
@@ -153,31 +158,31 @@
   ],
   [
    10.52,
-   5.05,
-   "I told them. I told them not to leave the hosts switched on with..."
+   4.63,
+   "I told them. I told them not to hire any more guards..."
   ],
   [
-   16.27,
+   15.84,
    4.47,
    "...found the door locked from the outside, and the music was still playing..."
   ],
   [
-   21.34,
+   20.91,
    6.17,
    "...only being friendly. That's what he wrote down. Only being friendly..."
   ],
   [
-   28.11,
+   27.69,
    6.68,
    "If the cameras go bad, trust your ears. The pans, the bell, the..."
   ],
   [
-   35.6,
+   35.17,
    1.8,
    "Is somebody else there with you?"
   ],
   [
-   39.5,
+   39.07,
    1.03,
    "Goodnight."
   ]
@@ -195,33 +200,33 @@
   ],
   [
    20.59,
-   6.45,
-   "The hosts didn't understand. They still don't. They thought it was bedtime."
+   12.14,
+   "The hosts didn't understand. They still don't. I might be fired for this, but I don't care anymore. I'm tired of pretending nothing happens."
   ],
   [
-   28.05,
+   33.73,
    9.02,
    "But we understood. Management knew they weren't safe. There were reports. I signed one of them myself."
   ],
   [
-   37.76,
-   6.45,
-   "And when it happened, they told us to say the children went home early. So I said it."
+   43.44,
+   7.49,
+   "And when it happened, they told us to say the children went home early. So that is what I told the cops."
   ],
   [
-   45.41,
-   6.47,
-   "There are papers hidden all over that building. Find them. Take them out with you."
+   52.13,
+   8.31,
+   "There are papers hidden all over that building. Find them. Take them out with you. They can't know."
   ],
   [
-   52.58,
-   5.71,
-   "And when you can, switch off the broadcast. Let them all go to sleep."
+   61.15,
+   5.66,
+   "And if you can, switch off the broadcast. Let them all go to sleep."
   ],
   [
-   59.5,
-   1.1,
-   "I'm so sorry."
+   68.01,
+   2.73,
+   "I'm so sorry. Good luck."
   ]
  ]
 }
