@@ -104,9 +104,11 @@ const FLASH_COST := 10.0 ## Percent of the battery.
 const FLASH_WAIT := 4.0
 const FLASH_RANGE := 14.0
 const FLASH_ANGLE := 35.0
-const BARNABY_STEP_SEC := 1.8
+const BARNABY_STEP_SEC := 1.8 ## Left in the dark, he creeps again this often.
+const BARNABY_PATIENCE_SEC := 3.0 ## Out of your light this long at a stretch and he has you.
+const BARNABY_CREEP := 0.8 ## How far each creep brings him...
+const BARNABY_CLOSE := 1.2 ## ...and how near it can: he never gets closer than this by creeping.
 const BARNABY_MOVE_SEC := 3.4
-const BARNABY_REACH := 2.2
 const COUNT_SEC := 10.0 ## His first count; each one after is shorter.
 const PIPPIN_COUNTS := [10, 8, 6, 5]
 const PEEK_EVERY := Vector2(18.0, 32.0) ## Seconds between one peek round a doorway and the next.
@@ -156,7 +158,7 @@ const HINTS := {
 	2: "Odette rests on the Bedroom Stage, but not for long. Right click to flash her when she runs at you.",
 	3: "Each toy starts Pippin counting. Be hidden in time. Right click to flash him off the doorways.",
 	4: "Count the costume forms against the room's tag. One too many? Touch nothing and leave.",
-	5: "Barnaby moves only out of your light: keep it on him as you back out. Wallace never stops following.",
+	5: "Barnaby creeps closer each time your light leaves him. Never leave him dark for long. Wallace follows.",
 	6: "They are all awake, two at a time. Everything you learned still works.",
 }
 
@@ -2180,32 +2182,87 @@ func _random_way(id: String) -> String:
 
 
 ## Barnaby moves only out of the light: a step nearer each time, and a bell.
+## One step nearer, straight at you or a little to one side, onto clear floor. Never
+## while he could be seen to move: false means try again.
+func _creep() -> bool:
+	var h: Dictionary = hunters["barnaby"]
+	var me := _local_player()
+	var away: Vector3 = h["at"] - me
+	away.y = 0.0
+	var dist := away.length()
+	if dist <= BARNABY_CLOSE + 0.05:
+		return true
+	var want := maxf(dist - BARNABY_CREEP, BARNABY_CLOSE)
+	var lamp_on := light_on and _blink <= 0.0
+	if lamp_on and in_view("barnaby"):
+		return false
+	var origin := _room_node(room).global_position
+	var shape := SphereShape3D.new()
+	shape.radius = 0.38
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.exclude = [_body.get_rid()]
+	# Straight on if he can; else the room's own open floor, nearest that distance.
+	var places: Array[Vector3] = []
+	for turn: float in [0.0, 0.45, -0.45, 0.9, -0.9]:
+		var straight: Vector3 = me + away.normalized().rotated(Vector3.UP, turn) * want
+		straight.y = h["at"].y
+		places.append(straight)
+	var open: Array = rooms[room]["spots"].filter(func(s: Vector3) -> bool:
+			return _flat(s - me) >= BARNABY_CLOSE and _flat(s - me) < dist - 0.4)
+	open.sort_custom(func(x: Vector3, y: Vector3) -> bool:
+			return absf(_flat(x - me) - want) < absf(_flat(y - me) - want))
+	places.append_array(open)
+	for spot: Vector3 in places:
+		query.transform = Transform3D(Basis(), origin + spot + Vector3(0, 0.9, 0))
+		if not _world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty() 				or not _clear_line(origin + me + Vector3(0, 1.0, 0), origin + spot + Vector3(0, 1.0, 0)) 				or (lamp_on and _seen_at(spot)):
+			continue
+		var unseen: float = h["unseen"]
+		var here: float = h["here"]
+		_place("barnaby", room, spot, me)
+		h["unseen"] = unseen # Moving him up does not start his patience afresh.
+		h["here"] = here
+		_sound_at("bell_near", spot + Vector3(0, 1.6, 0), -9.0)
+		return true
+	return false
+
+
 func _tick_barnaby(delta: float) -> void:
 	var h: Dictionary = hunters["barnaby"]
 	if h["room"] == room:
 		if hiding:
+			h["unseen"] = 0.0
 			if _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS):
 				_leave("barnaby")
 			return
 		if is_lit("barnaby"):
+			h["unseen"] = 0.0
+			h["creep_t"] = 0.0
+			h["watched"] = true
+			h["owed"] = false
 			return
+		if h.get("watched", false): # Every look away is worth a step to him.
+			h["watched"] = false
+			h["owed"] = true
+		var before: float = h["unseen"]
 		h["unseen"] += delta
-		if h["unseen"] < BARNABY_STEP_SEC:
-			return
-		h["unseen"] = 0.0
-		var me := _local_player()
-		var dist := _flat(me - h["at"])
-		if dist <= BARNABY_REACH:
+		if h["unseen"] >= BARNABY_PATIENCE_SEC:
 			_die("barnaby")
 			return
-		var spot := _nearer(me, Vector2(1.6, 2.4), false, dist)
-		if spot == Vector3.INF:
-			return
-		_lights_out(rng.randf_range(OUT_NEAR.x, OUT_NEAR.y))
-		_place("barnaby", room, spot, me)
-		_sound_at("bell_near", spot + Vector3(0, 1.6, 0), -2.0)
-		say("[a bell, much closer]")
+		if before < BARNABY_PATIENCE_SEC * 0.65 and h["unseen"] >= BARNABY_PATIENCE_SEC * 0.65:
+			_sound_at("bell_near", h["at"] + Vector3(0, 1.6, 0), 2.0)
+			say("[a bell, much closer]")
+		h["creep_t"] = h.get("creep_t", 0.0) + delta
+		if h["creep_t"] >= BARNABY_STEP_SEC:
+			h["creep_t"] = 0.0
+			h["owed"] = true
+		if h.get("owed", false) and _creep():
+			h["owed"] = false
 		return
+	h["watched"] = false
+	h["owed"] = false
+	h["creep_t"] = 0.0
 	h["next"] -= delta
 	if h["next"] > 0.0:
 		return

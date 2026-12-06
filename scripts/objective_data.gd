@@ -42,7 +42,7 @@ const JOBS := [
 	{"title": "Silence the Bell", "hunters": ["barnaby", "wallace"], "kind": "clapper", "count": 1,
 		"from": ["1A"], "to": "B", "verb": "Lock the clapper in the drawer",
 		"brief": "Find a wrench, unbolt the bell's clapper on the Bedroom Stage, and bring it to the Control Booth.",
-		"tip": "Barnaby only moves unseen. Keep him in view and in the light, even as you leave. Wallace still follows noise."},
+		"tip": "Barnaby creeps closer each time you look away. Leave him unlit too long and he has you. Wallace still follows noise."},
 	{"title": "End the Broadcast", "hunters": [], "kind": "page", "count": 3, "to": "G",
 		"brief": "Find 3 pages of the final script, then shut down the transmitter in the Generator Room.",
 		"tip": "They are all awake, two at a time. Everything you learned still works."},
