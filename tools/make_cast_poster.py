@@ -579,7 +579,7 @@ def front():
 CANDY = ["#ff9b21", "#ffd43b", "#ff5a8f", "#3fb9ff", "#6fd85c", "#b67dff"]
 
 
-def title(ribbon=True):
+def title(ribbon=True, words=(("Barnaby's", 255, 205, 1240, 34), ("Bedtime", 490, 240, 1180, 26), ("Broadcast", 720, 205, 1300, 30))):
     defs = ['<filter id="puff" x="-10%" y="-10%" width="120%" height="120%">'
             '<feGaussianBlur in="SourceAlpha" stdDeviation="7" result="blur"/>'
             '<feSpecularLighting in="blur" surfaceScale="7" specularConstant="0.85" specularExponent="22" lighting-color="#ffffff" result="spec">'
@@ -591,7 +591,7 @@ def title(ribbon=True):
                     f'<stop offset="0.35" stop-color="{c}"/><stop offset="1" stop-color="{c}"/></linearGradient>')
     out = ["".join(defs)]
     colour = 0
-    for word, base, size, length, arch in (("Barnaby's", 255, 205, 1240, 34), ("Bedtime", 490, 240, 1180, 26), ("Broadcast", 720, 205, 1300, 30)):
+    for word, base, size, length, arch in words:
         n = len(word)
         ys = [base - arch * math.sin(math.pi * (i + 0.5) / n) + (9 if i % 2 else -9) for i in range(n)]
         rot = [(-6 if i % 2 else 5) for i in range(n)]
@@ -724,9 +724,37 @@ def aged_poster(photo):
     return "".join(g)
 
 
+def solo_poster(who, render):
+    """A host's own poster: the name alone over the render of them (SOLO=who)."""
+    name = who.title()
+    solo = title(ribbon=False, words=((name, 300, 280, 190 * len(name), 40),))
+    return photo_poster(render).split("<g transform")[0] + solo + "</svg>"
+
+
+def shoot(svg, png):
+    page = OUT / "_poster_page.html"
+    page.write_text(f'<!DOCTYPE html><html><body style="margin:0;background:#000">{svg.read_text(encoding="utf-8")}</body></html>', encoding="utf-8")
+    try:
+        subprocess.run([EDGE, "--headless", "--disable-gpu", "--allow-file-access-from-files", "--hide-scrollbars", f"--screenshot={png}",
+                        f"--window-size={W},{H}", "--virtual-time-budget=3000", page.as_uri()], check=True, timeout=120,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        page.unlink(missing_ok=True)
+    print(png, png.stat().st_size)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
-    if "--aged" in sys.argv:
+    who = next((a[2:] for a in sys.argv if a[2:] in ("barnaby", "wallace", "odette", "pippin")), None)
+    if who:
+        # SOLO=<who> blender/render_cast_poster.py first. Flattened with the name, then aged
+        # like the booth's poster.
+        flat_svg, flat = OUT / f"{who}_poster_photo.svg", OUT / f"{who}_poster_photo.png"
+        flat_svg.write_text(solo_poster(who, ROOT / "blender" / "preview" / f"{who}_poster_render.png"), encoding="utf-8")
+        shoot(flat_svg, flat)
+        svg, png = OUT / f"{who}_poster.svg", ROOT / "assets" / "surfaces" / f"{who}_poster.png"
+        svg.write_text(aged_poster(flat), encoding="utf-8")
+    elif "--aged" in sys.argv:
         # The photo poster, fifteen years on: the texture for the one in the booth.
         svg, png = OUT / "cast_poster_aged.svg", OUT / "cast_poster_aged.png"
         svg.write_text(aged_poster(OUT / "cast_poster_photo.png"), encoding="utf-8")
@@ -737,15 +765,7 @@ def main():
     else:
         svg, png = OUT / "cast_poster.svg", OUT / "cast_poster.png"
         svg.write_text(poster(), encoding="utf-8")
-    page = OUT / "_poster_page.html"
-    page.write_text(f'<!DOCTYPE html><html><body style="margin:0;background:#000">{svg.read_text(encoding="utf-8")}</body></html>', encoding="utf-8")
-    try:
-        subprocess.run([EDGE, "--headless", "--disable-gpu", "--allow-file-access-from-files", "--hide-scrollbars", f"--screenshot={png}",
-                        f"--window-size={W},{H}", "--virtual-time-budget=3000", page.as_uri()], check=True, timeout=120,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    finally:
-        page.unlink(missing_ok=True)
-    print(png, png.stat().st_size)
+    shoot(svg, png)
 
 
 if __name__ == "__main__":

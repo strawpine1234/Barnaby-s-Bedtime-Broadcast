@@ -228,21 +228,14 @@ def tv_camera(x, y, turn=0.0, number=1):
     ball(at(0.1, 0.075, 1.7), (0.015, 0.025, 0.025), mat("tally", (1, 0.03, 0.01), emit=3, grime=0, bump_strength=0))
 
 
-def poster(x, y, z, turn=0.0, w=0.6):
-    """Cheerful, faded show poster: a moon and stars over a bed. No lettering."""
-    h = w * 1.4
-    c, s = math.cos(turn), math.sin(turn)
+def poster(who, x, y, z, turn=0.0, w=0.6):
+    """One host's poster (tools/make_cast_poster.py --<who>), faded like the booth's."""
+    _picture(os.path.join(POSTER_DIR, who + "_poster.png"), "poster", x, y, z, w, turn)
 
-    def at(u, v, out):
-        return (x + u * c + out * s, y + u * s - out * c, z + v)
 
-    box(at(0, 0, 0.0), (w, 0.012, h), paint("poster", (0.1, 0.13, 0.22)), rot=(0, 0, turn), bevel=0, name="poster")
-    ring_rot = (math.pi / 2, 0, turn)
-    ring(at(w * 0.1, h * 0.2, 0.01), w * 0.16, 0.014, paint("moon", (0.5, 0.4, 0.15)), rot=ring_rot)
-    box(at(0, -h * 0.25, 0.012), (w * 0.7, 0.01, h * 0.16), paint("quilt", (0.35, 0.09, 0.07)), rot=(0, 0, turn), bevel=0)
-    box(at(-w * 0.24, -h * 0.13, 0.014), (w * 0.2, 0.01, h * 0.07), paper(), rot=(0, 0, turn), bevel=0)
-    for u, v in ((-.3, .33), (-.15, .12), (.35, .4), (.33, .02), (-.36, 0.0)):
-        ball(at(u * w, v * h, 0.01), 0.012, paint("moon", (0.5, 0.4, 0.15)))
+POSTER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "surfaces")
+# Whose poster hangs where (also POSTERS in scripts/objective_3d.gd).
+POSTER_WHO = {"4A": "odette", "4B": "barnaby", "7A": "wallace", "7B": "pippin", "1B": "barnaby"}
 
 
 CAST_NOSE = (800, 880) # Barnaby's nose on the poster picture, in its pixels (1600 x 2260). It honks.
@@ -252,11 +245,17 @@ CAST_POSTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 def cast_poster(x, y, z, w=0.6, turn=0.0):
     """The show's cast poster, fifteen years on (tools/make_cast_poster.py --aged), flat on a wall.
     turn 0 faces -y. The picture is read from object coordinates, so it survives the 3D studio's join and bake."""
+    return _picture(CAST_POSTER, "cast_poster", x, y, z, w, turn)
+
+
+def _picture(path, name, x, y, z, w, turn):
+    """A 1600 x 2260 picture on a thin board."""
     h = w * 2260 / 1600
-    ob = box((x, y, z), (w, 0.004, h), None, rot=(0, 0, turn), bevel=0, name="cast_poster")
-    m = bpy.data.materials.get("cast_poster_aged")
+    ob = box((x, y, z), (w, 0.004, h), None, rot=(0, 0, turn), bevel=0, name=name)
+    key = os.path.splitext(os.path.basename(path))[0]
+    m = bpy.data.materials.get(key)
     if m is None:
-        m = bpy.data.materials.new("cast_poster_aged")
+        m = bpy.data.materials.new(key)
         m.use_nodes = True
         nt = m.node_tree
         bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
@@ -274,7 +273,7 @@ def cast_poster(x, y, z, w=0.6, turn=0.0):
         nt.links.new(u.outputs[0], uv.inputs["X"])
         nt.links.new(v.outputs[0], uv.inputs["Y"])
         tex = nt.nodes.new("ShaderNodeTexImage")
-        tex.image = bpy.data.images.load(CAST_POSTER, check_existing=True)
+        tex.image = bpy.data.images.load(path, check_existing=True)
         tex.extension = "EXTEND"
         nt.links.new(uv.outputs[0], tex.inputs["Vector"])
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
@@ -388,7 +387,7 @@ def cam_1B():
     tv_camera(-0.4, 7.7, turn=-0.4, number=3)
     doorway(0.7, 9)
     doorway(3.1, 9)
-    poster(-1.2, 8.95, 2.0)
+    poster(POSTER_WHO["1B"], -1.2, 8.95, 2.0)
     curtain(-4.4, -2.1, 8.75, 3.6, (0.05, 0.06, 0.11), seed=5)
     fresnel(3.7, 2.9, 2.2, (0.8, 5.5, 0.8), 260)
     fresnel(-3.8, 3.4, 2.1, (0, 0, 0), 0, on=False)
@@ -461,16 +460,47 @@ HALL_LEN = 10
 HALL_DOORS = True
 
 
+def star_paper():
+    """The halls' lower wallpaper (tools/make_stars.py), the same tile the 3D game hangs."""
+    m = bpy.data.materials.get("paint_hall_stars")
+    if m:
+        return m
+    m = bpy.data.materials.new("paint_hall_stars")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.9
+    at = nt.nodes.new("ShaderNodeNewGeometry")
+    xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
+    along = nt.nodes.new("ShaderNodeMath") # x + y runs along either wall direction.
+    uv = nt.nodes.new("ShaderNodeCombineXYZ")
+    scale = nt.nodes.new("ShaderNodeVectorMath")
+    scale.operation = "SCALE"
+    scale.inputs["Scale"].default_value = 1 / 0.9
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load("C:/Users/antho/Desktop/FNAF Fangame/assets/surfaces/stars.png", check_existing=True)
+    tex.image.reload()
+    nt.links.new(at.outputs["Position"], xyz.inputs[0])
+    nt.links.new(xyz.outputs["X"], along.inputs[0])
+    nt.links.new(xyz.outputs["Y"], along.inputs[1])
+    nt.links.new(along.outputs[0], uv.inputs["X"])
+    nt.links.new(xyz.outputs["Z"], uv.inputs["Y"])
+    nt.links.new(uv.outputs[0], scale.inputs[0])
+    nt.links.new(scale.outputs[0], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return m
+
+
 def hallway(cam_id, mirror, end_door=True, seed=0):
     """Long staff corridor. mirror = -1 swaps left and right."""
     w, d = 2.9, HALL_LEN
     room(cam_id, w, d, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
     for s in (-1, 1):
-        box((s * (w / 2 - 0.012), d / 2, 0.55), (0.02, d, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
+        box((s * (w / 2 - 0.012), d / 2, 0.55), (0.02, d, 1.0), star_paper(), bevel=0)
         box((s * (w / 2 - 0.02), d / 2, 1.07), (0.03, d, 0.05), wood(), bevel=0)
     if end_door:
         doorway(0, d)
-    poster(-mirror * (w / 2 - 0.004), 3.5, 1.65, turn=-mirror * -math.pi / 2, w=0.85)
+    poster(POSTER_WHO[cam_id], -mirror * (w / 2 - 0.004), 3.5, 1.65, turn=-mirror * -math.pi / 2, w=0.85)
     for k, y in enumerate((2.6, 7.6) if HALL_DOORS else ()):
         x = mirror * (w / 2 - 0.03)
         box((x, y, 1.02), (0.05, 0.95, 2.04), paint("hall_door", (0.17, 0.1, 0.06)))
@@ -508,8 +538,8 @@ def cam_7A():
 def corner(cam_id, mirror, seed):
     """Tight corner just outside the booth."""
     room(cam_id, 3.2, 4.2, 2.7, wall_mat("hall", (0.2, 0.2, 0.145)), paint("lino", (0.13, 0.115, 0.085)), pipe=-mirror)
-    box((0, 4.18, 0.55), (3.2, 0.02, 1.0), paint("hall_lower", (0.1, 0.135, 0.115)), bevel=0)
-    poster(-mirror * 0.8, 4.16, 1.75, w=0.75)
+    box((0, 4.18, 0.55), (3.2, 0.02, 1.0), star_paper(), bevel=0)
+    poster(POSTER_WHO[cam_id], -mirror * 0.8, 4.16, 1.75, w=0.75)
     # Fuse cabinet and its conduit.
     bbb_fixtures.fuse_cabinet(mirror)
     cables([[(mirror * 0.75, 4.09, 1.225), (mirror * 0.9, 3.95, 0.6), (mirror * 1.2, 3.3, 0.03), (mirror * 0.3, 2.5, 0.02)]])

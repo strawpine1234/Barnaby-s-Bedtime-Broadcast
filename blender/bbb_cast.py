@@ -738,13 +738,30 @@ def wallace():
         if s > 0:
             shell("walrus_fore", folds=0.014, parts=[("r", arm[1], arm[2], 0.135, 0.12)], material=skin, parent=root, voxel=0.013, lumps=0.02, seed=28,
                   holes=[(arm[1], (0.16, 0.14, 0.12)), (arm[2], (0.14, 0.1, 0.1))], tears=0.36)
+        before = names_now()
         hand((s * 0.78, -0.38, 0.7), root, reach=0.17, fingers=4, r=0.021, spread=0.05, tip=0.09, seed=s + 8)
+        if bbb_lib.FRESH and s < 0: # The fist round the spoon replaces the open fingers.
+            for name in names_now() - before:
+                if not name.startswith("palm"):
+                    bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
         bones([(s * 0.25, 0, 0.5), (s * 0.3, -0.04, 0.12)], root, 0.055)
         shell("walrus_leg", folds=0.016, parts=[("r", (s * 0.25, 0, 0.5), (s * 0.3, -0.03, 0.14), 0.21, 0.19)], material=skin, parent=root, voxel=0.016, lumps=0.02,
               seed=30 + s, holes=[((s * 0.3, 0, 0.06), (0.3, 0.3, 0.1))], tears=0.4)
     feet(root, 0.31, (0.27, 0.38), toes=4)
     # A cleaver-flat serving hook in place of a cosy ladle.
-    rod((-0.78, -0.43, 0.64), (-0.8, -0.5, 0.2), 0.016, steel(), root)
+    if bbb_lib.FRESH: # On the poster: a closed fist, the handle standing up through it.
+        rod((-0.775, -0.45, 0.9), (-0.8, -0.5, 0.2), 0.022, steel(), root)
+        ball((-0.775, -0.45, 0.9), 0.034, steel(), root)
+        for z in (0.7, 0.636, 0.572): # Fingers wrapped round the front of it, and the thumb above.
+            y = -0.462 - (0.73 - z) * 0.07
+            a, b = (-0.71, y + 0.04, z), (-0.755, y - 0.035, z)
+            c = (-0.835, y - 0.02, z)
+            for p, q in ((a, b), (b, c)):
+                rod(p, q, 0.032, glove(), root)
+            for q in (b, c):
+                ball(q, 0.032, glove(), root)
+    else:
+        rod((-0.78, -0.43, 0.64), (-0.8, -0.5, 0.2), 0.016, steel(), root)
     ring((-0.8, -0.52, 0.15), 0.05, 0.013, rust(), root, rot=(0, math.pi / 2, 0))
     bones([(0, 0, 1.52), (0, -0.04, 1.74)], root, 0.06)
     head = empty("wallace_head", (0, -0.03, 1.7), root)

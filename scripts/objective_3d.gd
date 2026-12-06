@@ -447,29 +447,70 @@ func _build_floor() -> void:
 	_slim.build(floors + booth_floor, solids)
 
 
-## Doorways out of this job's part of the studio are shut: a door in the opening.
+## Doorways out of this job's part of the studio are shut, and the staff door never
+## opens: a closed door in each.
 func _build_locked_doors() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.17, 0.1, 0.06)
-	wood.roughness = 0.8
+	var grain := FastNoiseLite.new()
+	grain.frequency = 0.03
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.5, 0.45))
+	ramp.set_color(1, Color.WHITE)
+	var texture := NoiseTexture2D.new()
+	texture.noise = grain
+	texture.color_ramp = ramp
+	texture.seamless = true
+	var wood := _door_paint(Color(0.3, 0.17, 0.09), 0.75)
+	var panel := _door_paint(Color(0.23, 0.125, 0.065), 0.8)
+	for mat: StandardMaterial3D in [wood, panel]:
+		mat.albedo_texture = texture
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3(5.0, 0.5, 5.0) # The grain runs up the door.
+	var brass := _door_paint(Color(0.55, 0.42, 0.18), 0.35)
+	brass.metallic = 0.8
 	for id: String in room_list():
 		for door: Dictionary in rooms[id]["doors"]:
-			if not door["locked"] or door["to"] == "":
-				continue # The staff door was never opened up.
+			if not door["locked"]:
+				continue
 			var slab := StaticBody3D.new()
 			var shape := CollisionShape3D.new()
-			var size := Vector3(1.15, 2.2, 0.06)
 			shape.shape = BoxShape3D.new()
-			(shape.shape as BoxShape3D).size = size
+			(shape.shape as BoxShape3D).size = Vector3(1.15, 2.2, 0.06)
+			shape.position.y = 1.1
 			slab.add_child(shape)
-			var mesh := MeshInstance3D.new()
-			mesh.mesh = BoxMesh.new()
-			(mesh.mesh as BoxMesh).size = size
-			mesh.material_override = wood
-			slab.add_child(mesh)
-			slab.position = door["at"] - door["normal"] * 0.05 + Vector3(0, 1.1, 0)
+			_door_box(slab, Vector3(1.15, 2.2, 0.06), Vector3(0, 1.1, 0), wood)
+			# Four raised panels and a handle, facing into the room.
+			for x: float in [-0.23, 0.23]:
+				_door_box(slab, Vector3(0.34, 0.82, 0.02), Vector3(x, 1.55, 0.035), panel)
+				_door_box(slab, Vector3(0.34, 0.62, 0.02), Vector3(x, 0.55, 0.035), panel)
+			_door_box(slab, Vector3(0.07, 0.18, 0.012), Vector3(0.45, 1.02, 0.036), brass)
+			var knob := MeshInstance3D.new()
+			knob.mesh = SphereMesh.new()
+			(knob.mesh as SphereMesh).radius = 0.035
+			(knob.mesh as SphereMesh).height = 0.07
+			knob.material_override = brass
+			knob.position = Vector3(0.45, 1.02, 0.085)
+			slab.add_child(knob)
+			# The staff door was never cut through its wall: it stands just in front.
+			var out := 0.14 if door["to"] == "" else -0.05
+			slab.position = door["at"] + door["normal"] * out
 			slab.rotation.y = atan2(door["normal"].x, door["normal"].z)
 			_room_node(id).add_child(slab)
+
+
+static func _door_paint(colour: Color, roughness: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.roughness = roughness
+	return mat
+
+
+func _door_box(door: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = BoxMesh.new()
+	(mesh.mesh as BoxMesh).size = size
+	mesh.material_override = mat
+	mesh.position = at
+	door.add_child(mesh)
 
 
 ## Which room a point of the world is in ("" in a doorway between two).
@@ -488,12 +529,130 @@ func _ensure_model(id: String) -> void:
 		var model := _model("room_" + id)
 		rooms[id]["model"] = model
 		rooms[id]["node"].add_child(model)
+		_attach_frames(id, model)
+		_hang_stars(id)
+		_hang_poster(id, model)
 		# What was left lying about, and the Prop Store's shelves, have sharper textures of
 		# their own and normal maps.
 		for part: String in ["mess", "props", "props2", "set", "set2"]:
 			if ResourceLoader.exists(DIR + "room_%s_%s.glb" % [id, part]):
 				rooms[id]["node"].add_child(_model("room_%s_%s" % [id, part]))
 		_add_shell(id)
+
+
+## The baked door frames stand a little off their walls: carry the back of each
+## one into the wall. The booth has frames of its own.
+func _attach_frames(id: String, model: Node3D) -> void:
+	if id == "B":
+		return
+	var node := _room_node(id)
+	for instance: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var to_room := node.global_transform.affine_inverse() * instance.global_transform
+		var back := to_room.affine_inverse()
+		var whole := instance.mesh
+		var fixed := ArrayMesh.new()
+		var moved := 0
+		for s in whole.get_surface_count():
+			var arrays := whole.surface_get_arrays(s)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in points.size():
+				var p := to_room * points[i]
+				for door: Dictionary in rooms[id]["doors"]:
+					var normal: Vector3 = door["normal"]
+					var off: Vector3 = p - door["at"]
+					var out := off.dot(normal)
+					var along := absf(off.dot(Vector3(-normal.z, 0.0, normal.x)))
+					if absf(out - 0.08) < 0.004 and along > 0.52 and along < 0.63 and p.y > -0.06 and p.y < 2.26:
+						points[i] = back * (p - normal * (out + 0.01))
+						moved += 1
+						break
+			arrays[Mesh.ARRAY_VERTEX] = points
+			fixed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			fixed.surface_set_material(s, whole.surface_get_material(s))
+		if moved > 0:
+			instance.mesh = fixed
+
+
+## The star wallpaper along the foot of the hall and corner walls, hung in front of
+## the baked band and left open at each doorway.
+func _hang_stars(id: String) -> void:
+	if id not in ["4A", "7A", "4B", "7B"]:
+		return
+	var b: Array = rooms[id]["data"]["bounds"]
+	var runs := [] # [one end, other end, the way into the room], on the wall's face.
+	if id.ends_with("A"):
+		for side: float in [-1.0, 1.0]:
+			var x: float = b[1] if side > 0 else b[0]
+			runs.append([b2g(x, b[2]), b2g(x, b[3]), Vector3(-side, 0, 0)])
+	else:
+		runs.append([b2g(b[0], b[3]), b2g(b[1], b[3]), b2g(0, -1)])
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = load("res://assets/surfaces/stars.png")
+	paper.roughness = 0.9
+	paper.albedo_color = Color(0.75, 0.75, 0.75)
+	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for run: Array in runs:
+		var from: Vector3 = run[0]
+		var normal: Vector3 = run[2]
+		var length := from.distance_to(run[1])
+		var along: Vector3 = (run[1] - from) / length
+		var gaps := []
+		for door: Dictionary in rooms[id]["doors"]:
+			if door["normal"].is_equal_approx(normal):
+				var middle: float = (door["at"] - from).dot(along)
+				gaps.append(Vector2(middle - 0.6, middle + 0.6))
+		gaps.sort()
+		gaps.append(Vector2(length, length))
+		var start := 0.0
+		for gap: Vector2 in gaps:
+			if gap.x - start > 0.01:
+				for corner: Array in [[start, 0.16], [gap.x, 0.16], [gap.x, 1.045], [start, 0.16], [gap.x, 1.045], [start, 1.045]]:
+					tool.set_normal(normal)
+					tool.set_uv(Vector2(corner[0], -corner[1]) / 0.9)
+					tool.add_vertex(from + along * corner[0] + normal * (0.0235 if id.ends_with("A") else 0.0315) + Vector3(0, corner[1], 0))
+			start = maxf(start, gap.y)
+	tool.generate_tangents()
+	var strip := MeshInstance3D.new()
+	strip.name = "stars"
+	strip.mesh = tool.commit()
+	strip.material_override = paper
+	_room_node(id).add_child(strip)
+
+
+## The hosts' posters, as bbb_rooms.poster hangs them: x, y, z, turn, width and who.
+const POSTERS := {"4A": [1.446, 3.5, 1.65, -PI / 2, 0.85, "odette"], "7A": [-1.446, 3.5, 1.65, PI / 2, 0.85, "wallace"],
+		"4B": [0.8, 4.16, 1.75, 0.0, 0.75, "barnaby"], "7B": [-0.8, 4.16, 1.75, 0.0, 0.75, "pippin"],
+		"1B": [-1.2, 8.95, 2.0, 0.0, 0.6, "barnaby"]}
+
+
+## A sharp copy in place of the baked one, whose raised pieces are taken off first.
+func _hang_poster(id: String, model: Node3D) -> void:
+	if not POSTERS.has(id):
+		return
+	var p: Array = POSTERS[id]
+	var normal := b2g(sin(p[3]), -cos(p[3]))
+	var along := Vector3(absf(normal.z), 0.0, absf(normal.x))
+	var centre := b2g(p[0], p[1], p[2])
+	var half: Vector3 = along * (p[4] / 2.0 + 0.02) + Vector3(0, p[4] * 0.72, 0)
+	var cut := AABB(centre - normal * 0.004 - half, Vector3.ZERO).expand(centre + normal * 0.04 + half).abs()
+	var node := _room_node(id)
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		_cut_mesh(mesh, node.global_transform.affine_inverse() * mesh.global_transform, cut)
+	var sheet := MeshInstance3D.new()
+	sheet.name = "host_poster"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(p[4], p[4] * 2260.0 / 1600.0)
+	sheet.mesh = quad
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = load("res://assets/surfaces/%s_poster.png" % p[5])
+	paper.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	paper.roughness = 0.85
+	sheet.material_override = paper
+	sheet.position = centre + normal * 0.0075
+	sheet.rotation.y = atan2(normal.x, normal.z)
+	_room_node(id).add_child(sheet)
 
 
 ## Looks of the floors, walls and ceilings, as numbered in shaders/surface.gdshader.

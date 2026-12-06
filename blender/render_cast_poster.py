@@ -24,7 +24,8 @@ for module in (bbb_lib, bbb_cast, bbb_pose):
 from bbb_lib import ball, box, camera, fresh_scene, lamp, mat, rod
 
 PREVIEW = bool(os.environ.get("PREVIEW"))
-OUT = os.path.join(ROOT, "preview", "cast_poster_render_preview.png" if PREVIEW else "cast_poster_render.png")
+SOLO = os.environ.get("SOLO") # SOLO=barnaby: that host alone, for his own poster.
+OUT = os.path.join(ROOT, "preview", (f"{SOLO}_poster_render" if SOLO else "cast_poster_render") + ("_preview.png" if PREVIEW else ".png"))
 
 scene = fresh_scene("POSTER")
 scene.render.resolution_x, scene.render.resolution_y = 1600, 2260
@@ -146,6 +147,8 @@ PLACE = {
 # The jaws are built hanging open; swing each up until the lower teeth meet the upper.
 CLOSE = {"barnaby": 0.4, "wallace": 0.36, "pippin": 0.3}
 for name, (x, y, turn, arms, head) in PLACE.items():
+    if SOLO and name != SOLO:
+        continue
     bbb_cast.GLOVE = LOOKS[name]
     root = bbb_pose.rig(bbb_cast.CAST[name]())
     objects = scene.objects
@@ -163,7 +166,11 @@ for name, (x, y, turn, arms, head) in PLACE.items():
             if ob.type == "MESH" and any(m and m.name.endswith("tusk") for m in ob.data.materials):
                 ob.location.y -= 0.1
         objects["wallace_jaw"].scale.y = 0.88
-    root.location = (x, y, 0)
+    if name == "odette": # The wings are the arms: the padded limbs under them would poke through.
+        for ob in list(root.children_recursive):
+            if ob.get("arm_part"):
+                ob.hide_render = True
+    root.location = (0, 0.1, 0) if SOLO and SOLO != "barnaby" else (x, y, 0)
     root.rotation_euler.z = turn
 
 # --- Lights: a warm stage key, coloured rims from behind, spots on each host ----
@@ -186,6 +193,19 @@ lamp((0, -1.2, -0.05), (0, 0, 0.8), 60, (1, 0.8, 0.5), size=3) # Footlight glow 
 scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.01, 0.01, 0.025, 1)
 # A long lens, low and level: the cast fills the lower three quarters; the top is left for the title.
 camera((0, -12.0, 1.2), (0, 0, 1.6), lens=88)
+if SOLO == "barnaby": # Closer, head and shoulders under the name.
+    scene.camera.data.lens = 150
+elif SOLO: # Framed on the host: head below the name, most of the body showing.
+    from mathutils import Vector
+    bpy.context.view_layer.update()
+    mine = [ob.matrix_world @ Vector(c) for ob in root.children_recursive if ob.type == "MESH" and not ob.hide_render for c in ob.bound_box]
+    top = max(p.z for p in mine)
+    width = max(p.x for p in mine) - min(p.x for p in mine)
+    seen = max(top * {"pippin": 1.5, "odette": 1.15}.get(SOLO, 1.3), width * 1.41 / 0.92)
+    scene.camera.data.lens = 12.0 * 36 / seen
+    aim = top + 0.24 * seen - seen / 2
+    scene.camera.location.z = aim
+    scene.camera.rotation_euler = (math.pi / 2, 0, 0)
 
 with bbb_lib.cycles_gpu():
     bbb_lib.cycles_scene(scene, 48 if PREVIEW else 320)
