@@ -12,6 +12,7 @@ from mathutils import Vector
 
 import bbb_mess
 import bbb_rooms
+import bbb_staff
 from bbb_cast import hide
 from bbb_lib import ball, blood_cloth, box, fresh_scene, lamp, mat, ring, rod
 from bbb_rooms import (cables, crate, curtain, doorway, iron, litter, paint, paper, poster, put, room, strip_light, wall_mat, wood)
@@ -115,8 +116,8 @@ def locker(x, y, s):
 def build(name):
     bbb_rooms.DRESS_FORMS = False
     try:
-        if name in ("6", "P", "G"):
-            {"6": cam_6, "P": cam_P, "G": cam_G}[name]()
+        if name in ("6", "P", "G", "S"):
+            {"6": cam_6, "P": cam_P, "G": cam_G, "S": bbb_staff.cam_S}[name]()
             bbb_rooms.abandon()
         elif name == "B":
             _, sides, main = bbb_rooms.booth()
@@ -160,7 +161,7 @@ def build(name):
 
 # Where things can be, in each room's own metres.
 HUNTER = {"1A": (0.3, 5.0, 0.32), "1B": (0.5, 4.1, 0), "2": (-0.1, 4.0, 0), "3": (-0.6, 4.0, 0), "4A": (0, 4.2, 0), "4B": (0, 3.5, 0),
-          "5": (0.1, 4.1, 0), "6": (0.5, 4.1, 0), "7A": (0, 4.2, 0), "7B": (0, 3.5, 0), "P": (0, 3.8, 0), "G": (0.3, 4.0, 0), "B": (1.0, 3.0, 0)}
+          "5": (0.1, 4.1, 0), "6": (0.5, 4.1, 0), "7A": (0, 4.2, 0), "7B": (0, 3.5, 0), "P": (0, 3.8, 0), "G": (0.3, 4.0, 0), "S": (0.0, 2.2, 0), "B": (1.0, 3.0, 0)}
 ITEMS = {"1A": [(-0.6, 3.9, .32), (1.5, 4.0, .32), (2.5, 4.6, .32)], "1B": [(-0.4, 4.0, 0), (1.9, 4.3, 0), (1.0, 5.8, 0)],
          "2": [(-1.2, 3.6, 0), (-0.5, 4.6, 0), (0.2, 3.5, 0), (0.75, 4.7, 0), (1.2, 3.7, 0)], "3": [(-1.5, 3.7, 0), (-0.2, 4.6, 0), (0.45, 3.5, 0)],
          "4A": [(-0.7, 3.6, 0), (0.6, 3.9, 0), (-0.5, 5.4, 0)], "5": [(-1.3, 3.6, 0), (0.6, 3.7, 0), (1.7, 4.2, 0)],
@@ -169,7 +170,7 @@ ITEMS = {"1A": [(-0.6, 3.9, .32), (1.5, 4.0, .32), (2.5, 4.6, .32)], "1B": [(-0.
 FORMS = {"1A": [(2.2, 5.6, .32), (-0.5, 5.9, .32)], "1B": [(2.0, 5.0, 0), (-0.6, 6.4, 0), (1.5, 7.2, 0)], "2": [(-1.5, 4.9, 0), (0.35, 5.2, 0), (-0.6, 5.2, 0)],
          "3": [(-1.2, 4.9, 0), (0.5, 5.2, 0)], "4A": [(-0.9, 6.0, 0), (0.6, 6.8, 0)], "5": [(-1.9, 4.4, 0), (1.5, 4.9, 0), (-0.3, 4.9, 0)],
          "6": [(0.5, 5.3, 0), (2.5, 4.9, 0)], "7A": [(0.9, 6.0, 0), (-0.5, 6.8, 0)], "P": [(1.2, 4.4, 0), (-1.2, 4.4, 0)], "G": [(1.1, 5.1, 0), (0.1, 5.3, 0)]}
-MEMO = {"1A": (1.2, 6.8, 1.6), "2": (-0.9, 5.9, 1.2), "3": (0.9, 5.9, 1.75), "5": (0.15, 5.9, 2.2), "6": (-1.7, 6.1, 1.3), "P": (1.45, 5.1, 1.5), "G": (-0.5, 5.7, 1.7)}
+MEMO = {"1A": (1.2, 6.8, 1.6), "2": (-0.9, 5.9, 1.2), "3": (0.9, 5.9, 1.75), "5": (0.15, 5.9, 2.2), "6": (-1.7, 6.1, 1.3), "P": (1.45, 5.1, 1.5), "G": (-0.5, 5.7, 1.7), "S": bbb_staff.MEMO_AT}
 # Hiding places: centre and size.
 HIDES = {"1A": ((-2.3, 5.3, 0.6), (1.9, 2, 0.7)), "1B": ((-3.3, 8.7, 1.7), (2.2, 0.2, 3.2)), "2": ((2.0, 5.0, 0.7), (1.2, 1, 1.4)),
          "3": ((1.9, 4.7, 0.3), (2.2, 1.9, 0.6)), "4A": ((1.18, 5, 1), (0.5, 0.62, 2)), "7A": ((-1.18, 5, 1), (0.5, 0.62, 2)),
@@ -343,7 +344,8 @@ def sprite_wrench():
 # name: (builder, metres the square picture covers)
 SPRITES = {"form": (form, 2.0), "form_blood": (lambda: form(True), 2.0), "crate": (sprite_crate, 0.8), "toy": (sprite_toy, 0.6), "toy0": (toy_rings, 0.6), "toy1": (toy_train, 0.6), "toy2": (toy_box, 0.6), "toy3": (toy_drum, 0.6), "tape": (sprite_tape, 0.6),
            "fuse_red": (sprite_fuse("red"), 0.6), "fuse_blue": (sprite_fuse("blue"), 0.6), "fuse_yellow": (sprite_fuse("yellow"), 0.6),
-           "clapper": (sprite_clapper, 0.6), "page": (sprite_page, 0.6), "battery": (sprite_battery, 0.6), "wrench": (sprite_wrench, 0.6)}
+           "clapper": (sprite_clapper, 0.6), "page": (sprite_page, 0.6), "battery": (sprite_battery, 0.6), "wrench": (sprite_wrench, 0.6),
+           "crowbar": (bbb_staff.crowbar, 0.8), "vent_cover": (bbb_staff.vent_cover, 1.0)}
 
 
 def sprite_scene(name):

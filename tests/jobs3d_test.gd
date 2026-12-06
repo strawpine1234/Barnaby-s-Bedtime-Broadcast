@@ -93,7 +93,7 @@ func _run() -> void:
 	# --- Every room ---------------------------------------------------------
 	var view := fresh(2)
 	await process_frame
-	results["jobs 2-6 start in the booth with every room"] = view.room == "B" and view.rooms.size() == 13
+	results["jobs 2-6 start in the booth with every room"] = view.room == "B" and view.rooms.size() == 14
 	results["the booth leads to both corners"] = not view._door_to("B", "4B")["locked"] and not view._door_to("B", "7B")["locked"]
 	var unpaired := []
 	for id: String in view.rooms:
@@ -568,6 +568,33 @@ func _run() -> void:
 				view._animate(who, 1.0 / 30.0)
 			view.light_on = true
 			await _snap("j3d_%s_later" % who)
+	view.queue_free()
+
+	# --- Each job's note is in its own room; five open the Staff Room, whose vent holds the sixth.
+	DirAccess.remove_absolute(SAVE)
+	var note_rooms := {2: "G", 3: "3", 4: "1A", 5: "2"}
+	for n: int in note_rooms:
+		var other := fresh(n)
+		await process_frame
+		results["job %d's note is in room %s" % [n, note_rooms[n]]] = other.memo_room == note_rooms[n]
+		other.queue_free()
+	view = fresh(2)
+	await process_frame
+	var staff_door: Dictionary = view._door_to("7A", "S")
+	results["the staff door is shut, with a door in it, before any notes"] = staff_door["locked"] and staff_door.has("slab")
+	for n: int in [1, 2, 3, 4]:
+		SaveData.add_memo(n, SAVE)
+	view._finish_memo(5)
+	results["the fifth note opens the staff door"] = not staff_door["locked"] and view.staff_open()
+	view._show_room("S")
+	view.pry_vent()
+	results["the vent will not come off by hand"] = view._vent_cover != null and not view.has_crowbar
+	view.take_crowbar()
+	view.pry_vent()
+	results["with the crowbar the cover comes off"] = view._vent_cover == null and view.has_crowbar
+	view.light_on = true
+	view.read_vent_note()
+	results["the last note is in the vent"] = 6 in SaveData.load_all(SAVE)["memos"] and view.memo_text == ObjectiveData.MEMOS[5]
 	view.queue_free()
 
 	DirAccess.remove_absolute(SAVE)

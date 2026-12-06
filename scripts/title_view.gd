@@ -19,6 +19,8 @@ const INK := Color(0.04, 0.05, 0.11)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
 const BOOKS := ["settings", "fullscreen", "art", "credits"]
+const POWER_AT := Vector2(940, 464) ## The power button on the television's side panel.
+const POWER_R := 19.0
 ## The tapes the player has, by rack slot.
 const TAPES := {2: "TAPE 2: TRISTFUL"}
 const LOAD_SEC := 1.6 ## A tape's trip from the rack into the recorder, and back out.
@@ -170,6 +172,8 @@ func spot_at(at: Vector2) -> String:
 			if button["rect"].has_point(on):
 				return button["id"]
 		return ""
+	if p.distance_to(POWER_AT) <= POWER_R:
+		return "power"
 	for book: String in BOOKS:
 		if Geometry2D.is_point_in_polygon(p, _spots[book + "_book"]):
 			return book
@@ -215,7 +219,7 @@ func press(id: String) -> void:
 			pass # Sliders are dragged, not pressed.
 		"objective":
 			objective_chosen.emit(int(_save["pending"]))
-		"quit":
+		"quit", "power":
 			quit_pressed.emit()
 		"back":
 			_retune(_home())
@@ -354,6 +358,7 @@ func _draw() -> void:
 	draw_texture_rect(_art["dark"], Rect2(Vector2.ZERO, VIEW), false)
 	draw_texture_rect(_art["host" if _visitor else "lit"], Rect2(Vector2.ZERO, VIEW), false, Color(1, 1, 1, _glow))
 	_draw_tapes()
+	_draw_power()
 	if _hover.begins_with("tape ") or _hover == "eject":
 		var box: PackedVector2Array = _spots["vcr" if _hover == "eject" else "slot" + _hover.trim_prefix("tape ")].duplicate()
 		box.append(box[0])
@@ -372,6 +377,20 @@ func _draw() -> void:
 		draw_colored_polygon(soft, Color(GOLD, 0.16))
 		soft.append(soft[0])
 		draw_polyline(soft, Color(GOLD, 0.95), 4.0, true)
+
+
+## A round power button under the vents: it glows red while the set is on, and
+## turning it off quits the game.
+func _draw_power() -> void:
+	var hot := _hover == "power"
+	var lit := 0.55 + 0.45 * _glow
+	draw_circle(POWER_AT, POWER_R + 3.0, Color(0.03, 0.03, 0.035))
+	draw_circle(POWER_AT, POWER_R, Color(0.2, 0.19, 0.18) * Color(lit, lit, lit) if not hot else Color(0.42, 0.14, 0.12))
+	var mark := Color(1.0, 0.3, 0.22, 0.55 + 0.45 * _glow) if not hot else Color(1.0, 0.75, 0.6)
+	draw_arc(POWER_AT, 8.0, -PI * 0.3, -PI * 0.7 + TAU, 20, mark, 2.5, true)
+	draw_line(POWER_AT + Vector2(0, -11), POWER_AT + Vector2(0, -2), mark, 2.5, true)
+	if hot:
+		draw_arc(POWER_AT, POWER_R + 3.0, 0.0, TAU, 28, Color(GOLD, 0.95), 3.0, true)
 
 
 func _spot_rect(spot: String) -> Rect2:

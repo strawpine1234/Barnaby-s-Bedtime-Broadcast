@@ -67,11 +67,12 @@ DOORS = {
            dict(to="1B", at=(0.0, 12.4), normal=(0, -1))],
     "7A": [dict(to="7B", at=(0.0, 0.0), normal=FRONT),
            dict(to="G", at=(1.45, 8.2), normal=(-1, 0)),
-           dict(to="", at=(1.45, 2.6), normal=(-1, 0)),
+           dict(to="S", at=(1.45, 2.6), normal=(-1, 0)),
            dict(to="1B", at=(0.0, 12.4), normal=(0, -1))],
     "2": [dict(to="4A", at=(3.0, 2.0), normal=(-1, 0))],
     "3": [dict(to="4A", at=(3.25, 2.8), normal=(-1, 0))],
     "G": [dict(to="7A", at=(-3.0, 2.0), normal=(1, 0))],
+    "S": [dict(to="7A", at=(-1.8, 1.7), normal=(1, 0))],
     "1B": [dict(to="4A", at=(-3.2, 0.0), normal=FRONT),
            dict(to="7A", at=(3.2, 0.0), normal=FRONT),
            dict(to="5", at=(-4.5, 1.8), normal=(1, 0)),
@@ -86,7 +87,7 @@ DOORS = {
 HALL_LEN = 12.4
 LAYOUT = {"B": (0, 0), "4B": (-4.0, -0.8), "7B": (4.0, -0.8), "4A": (-3.2, 3.6), "7A": (3.2, 3.6),
           "2": (-7.85, 3.6), "3": (-8.1, 9.8), "G": (7.85, 9.8), "1B": (0, 16.2), "5": (-7.7, 16.6),
-          "6": (7.9, 19.0), "P": (5.7, 25.4), "1A": (-1.4, 25.4)}
+          "6": (7.9, 19.0), "P": (5.7, 25.4), "1A": (-1.4, 25.4), "S": (6.65, 4.5)}
 DOOR_W, DOOR_H = 1.05, 2.15
 SILL = {("4B", "B"): 0.13, ("7B", "B"): 0.13} # Out to the booth's thicker wall; elsewhere to the middle of the gap.
 bbb_rooms.HALL_LEN = HALL_LEN
@@ -102,6 +103,7 @@ FIXTURES = {
           "transmitter": [2.1, 4.99, 1.2]},
     "3": {"chest": [-2.0, 5.2, 0.75]},
     "1A": {"nightlight": [-0.9, 6.35, 1.086]},
+    "S": {"vent": [0.9, 2.925, 0.95], "crowbar": [1.2, 1.05, 0.935]},
     "B": {"desk": [0.0, 2.15, 0.8]},
 }
 ROOM_TEX = 4096
@@ -118,7 +120,7 @@ LOOKS = {"room_ceiling": "ceiling", "room_hall": "plaster", "room_pantry": "plas
          "paint_carpet": "carpet"}
 # The hunters, exported jointed so the game can move their heads and arms.
 HUNTERS = ("wallace", "odette", "pippin", "barnaby")
-ITEM_MODELS = ("form", "form_blood", "toy", "toy0", "toy1", "toy2", "toy3", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench")
+ITEM_MODELS = ("form", "form_blood", "toy", "toy0", "toy1", "toy2", "toy3", "tape", "fuse_red", "fuse_blue", "fuse_yellow", "clapper", "page", "battery", "wrench", "crowbar", "vent_cover")
 
 
 def in_scene(scene):
@@ -669,7 +671,7 @@ def _room(name):
 
 NAMES = {"1A": "Bedroom Stage", "1B": "Studio Floor", "2": "Prop Store", "3": "Playroom Set", "4A": "West Hall",
          "4B": "West Corner", "5": "Wardrobe", "6": "Supper Set", "7A": "East Hall", "7B": "East Corner", "P": "Pantry",
-         "G": "Generator Room", "B": "Control Booth"}
+         "G": "Generator Room", "S": "Staff Room", "B": "Control Booth"}
 
 
 def bbb_roam_name(key):

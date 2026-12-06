@@ -43,7 +43,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var view := fresh()
 	await process_frame
-	results["starts in the West Hall, with the whole studio there and five rooms open"] = view.room == "4A" and view.rooms.size() == 13 and view.room_list().size() == 5
+	results["starts in the West Hall, with the whole studio there and five rooms open"] = view.room == "4A" and view.rooms.size() == 14 and view.room_list().size() == 5
 	results["three crates in the Prop Store"] = view.crates.size() == 3 \
 			and view.crates.all(func(c: Dictionary) -> bool: return c["room"] == "2")
 	results["six minutes on the clock"] = view.time_left() > 359.0 and view.time_left() <= 360.0
@@ -337,7 +337,7 @@ func _run() -> void:
 	view.queue_free()
 	view = fresh()
 	await process_frame
-	results["the note is in one of the rooms"] = view.memo_room in ["2", "6", "P"]
+	results["the note is in one of the rooms"] = view.memo_room == "P"
 	view._enter(view.memo_room, view.rooms[view.memo_room]["doors"][0])
 	view.read_memo()
 	results["too dark to read without the light"] = view.memo_text == ""

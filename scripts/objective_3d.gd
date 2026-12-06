@@ -22,6 +22,11 @@ signal finished(survived: bool)
 const VIEW := Vector2(1280, 720)
 const DIR := "res://assets/pantry3d/"
 const ALL_ROOMS := ["B", "4B", "4A", "2", "3", "1B", "1A", "5", "6", "P", "7A", "7B", "G"]
+const STAFF := "S" ## Behind the East Hall's staff door: opens once five notes are found.
+const BUILT := ["B", "4B", "4A", "2", "3", "1B", "1A", "5", "6", "P", "7A", "7B", "G", "S"]
+## Each job's note lies in its own room. The sixth is in the Staff Room vent.
+const MEMO_ROOMS := {1: "P", 2: "G", 3: "3", 4: "1A", 5: "2"}
+const SHELF_MEMO := [-2.55, 2.58, 1.345] ## Job 5's note: lying flat on the stack of books on a Prop Store shelf.
 const PANTRY_ROOMS := ["4A", "2", "1B", "6", "P"]
 const EYE := 1.55
 const CROUCH := 0.72 ## Eye height while hiding.
@@ -104,11 +109,11 @@ const FLASH_COST := 10.0 ## Percent of the battery.
 const FLASH_WAIT := 4.0
 const FLASH_RANGE := 14.0
 const FLASH_ANGLE := 35.0
-const BARNABY_STEP_SEC := 1.8 ## Left in the dark, he creeps again this often.
+const BARNABY_STEP_SEC := 3.0## Left in the dark, he creeps again this often.
 const BARNABY_PATIENCE_SEC := 3.0 ## Out of your light this long at a stretch and he has you.
 const BARNABY_CREEP := 0.8 ## How far each creep brings him...
 const BARNABY_CLOSE := 1.2 ## ...and how near it can: he never gets closer than this by creeping.
-const BARNABY_MOVE_SEC := 3.4
+const BARNABY_MOVE_SEC := 6.0
 const COUNT_SEC := 10.0 ## His first count; each one after is shorter.
 const PIPPIN_COUNTS := [10, 8, 6, 5]
 const PEEK_EVERY := Vector2(18.0, 32.0) ## Seconds between one peek round a doorway and the next.
@@ -247,6 +252,11 @@ var _breath: AudioStreamPlayer3D
 var _hud := Control.new()
 var _camcorder := CamcorderLayer.new()
 var _memo_node: Node3D
+var _vent_note: Node3D
+var _vent_cover: Node3D
+var _crowbar_node: Node3D
+var has_crowbar := false
+var _staff_unlocked := false ## The fifth note was found just now: the staff door opened.
 var _chunk: Node3D ## The rotten chunk in flight, or null.
 var _chunk_velocity := Vector3.ZERO
 var _chunk_time := 0.0
@@ -273,7 +283,7 @@ func _ready() -> void:
 	add_child(_world)
 	_build_environment()
 	# The whole studio, every room in its place on one floor plan, walked through seamlessly.
-	for id: String in ALL_ROOMS:
+	for id: String in BUILT:
 		for path: String in [DIR + "room_%s.glb" % id, DIR + "room_%s.jpg" % id, DIR + "room_%s_shell.glb" % id,
 				DIR + "room_%s_mess.glb" % id, DIR + "room_%s_mess.jpg" % id, DIR + "room_%s_mess_normal.jpg" % id,
 				DIR + "room_%s_props.glb" % id, DIR + "room_%s_props.jpg" % id, DIR + "room_%s_props_normal.jpg" % id,
@@ -283,9 +293,9 @@ func _ready() -> void:
 			if ResourceLoader.exists(path) and not ResourceLoader.has_cached(path) \
 					and ResourceLoader.load_threaded_request(path) == OK:
 				_requested[path] = true
-	for id: String in ALL_ROOMS:
+	for id: String in BUILT:
 		_build_room(id)
-	for id: String in ALL_ROOMS:
+	for id: String in BUILT:
 		_ensure_model(id)
 	_build_locked_doors()
 	_build_floor()
@@ -335,6 +345,20 @@ func pause() -> void:
 
 func _exit_tree() -> void:
 	Settings.free_mouse()
+
+
+## The five notes of the other jobs have been found: the staff door opens.
+func staff_open() -> bool:
+	if number == 1:
+		return false
+	var found: Array = SaveData.load_all(save_path)["memos"]
+	return [1, 2, 3, 4, 5].all(func(n: int) -> bool: return n in found)
+
+
+func _door_shut(d: Dictionary) -> bool:
+	if d["to"] == STAFF:
+		return not staff_open()
+	return d["locked"] or d["to"] not in room_list()
 
 
 func room_list() -> Array:
@@ -401,7 +425,7 @@ func _build_room(id: String) -> void:
 	var doors := []
 	for d: Dictionary in data["doors"]:
 		doors.append({"to": d["to"], "at": b2g(d["at"][0], d["at"][1]), "normal": b2g(d["normal"][0], d["normal"][1]),
-				"locked": d["locked"] or d["to"] not in room_list(), "label": d["label"]})
+				"locked": _door_shut(d), "label": d["label"]})
 	var spots: Array[Vector3] = []
 	for s: Array in data["spots"]:
 		spots.append(_point(s))
@@ -491,6 +515,7 @@ func _build_locked_doors() -> void:
 			knob.position = Vector3(0.45, 1.02, 0.085)
 			slab.add_child(knob)
 			# The staff door was never cut through its wall: it stands just in front.
+			door["slab"] = slab
 			var out := 0.14 if door["to"] == "" else -0.05
 			slab.position = door["at"] + door["normal"] * out
 			slab.rotation.y = atan2(door["normal"].x, door["normal"].z)
@@ -625,6 +650,10 @@ func _hang_stars(id: String) -> void:
 const POSTERS := {"4A": [1.446, 3.5, 1.65, -PI / 2, 0.85, "odette"], "7A": [-1.446, 3.5, 1.65, PI / 2, 0.85, "wallace"],
 		"4B": [0.8, 4.16, 1.75, 0.0, 0.75, "barnaby"], "7B": [-0.8, 4.16, 1.75, 0.0, 0.75, "pippin"],
 		"1B": [-1.2, 8.95, 2.0, 0.0, 0.6, "barnaby"]}
+## Where each poster hangs now, on the wall itself: x, y, z of the wall and the turn. The corner and
+## studio ones were baked into a doorway (the doors there are real in the walk-through), so they move.
+const HUNG := {"4A": [1.45, 3.5, 1.65, -PI / 2], "7A": [-1.45, 3.5, 1.65, PI / 2],
+		"4B": [-1.6, 2.9, 1.65, PI / 2], "7B": [1.6, 2.9, 1.65, -PI / 2], "1B": [1.9, 9.0, 2.0, 0.0]}
 
 
 ## A sharp copy in place of the baked one, whose raised pieces are taken off first.
@@ -650,8 +679,10 @@ func _hang_poster(id: String, model: Node3D) -> void:
 	paper.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	paper.roughness = 0.85
 	sheet.material_override = paper
-	sheet.position = centre + normal * 0.0075
-	sheet.rotation.y = atan2(normal.x, normal.z)
+	var hung: Array = HUNG[id]
+	var facing := b2g(sin(hung[3]), -cos(hung[3]))
+	sheet.position = b2g(hung[0], hung[1], hung[2]) + facing * 0.0015 # Flat on the wall.
+	sheet.rotation.y = atan2(facing.x, facing.z)
 	_room_node(id).add_child(sheet)
 
 
@@ -1165,21 +1196,24 @@ func _build_forms() -> void:
 		_form_spare[id] = _point(spots[order[count]])
 
 
-## The optional note, on a wall in one of the rooms that has a spot for one.
+## The job's note, in its own room, and the Staff Room's tools and vent.
 func _build_memo() -> void:
-	if number in SaveData.load_all(save_path)["memos"]:
+	var found: Array = SaveData.load_all(save_path)["memos"]
+	_build_staff(6 not in found)
+	if not MEMO_ROOMS.has(number) or number in found:
 		return
-	if number == 1:
-		var choices := room_list().filter(func(id: String) -> bool: return rooms[id]["data"].has("memo"))
-		if choices.is_empty():
-			return
-		memo_room = choices[rng.randi_range(0, choices.size() - 1)]
-	else:
-		memo_room = sim.memo_room
+	memo_room = MEMO_ROOMS[number]
 	if not rooms.has(memo_room) or not rooms[memo_room]["data"].has("memo"):
 		memo_room = ""
 		return
-	var at: Array = rooms[memo_room]["data"]["memo"]
+	if number == 5:
+		_memo_node = _make_note(memo_room, SHELF_MEMO, true)
+	else:
+		_memo_node = _make_note(memo_room, rooms[memo_room]["data"]["memo"], false)
+
+
+## A sheet of paper that can be read: on a wall facing the room, or lying flat.
+func _make_note(id: String, at: Array, flat: bool) -> StaticBody3D:
 	var note := StaticBody3D.new()
 	note.collision_layer = 4
 	note.collision_mask = 0
@@ -1193,13 +1227,116 @@ func _build_memo() -> void:
 	note.add_child(sheet)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.3, 0.38, 0.06)
+	box.size = Vector3(0.3, 0.06, 0.38) if flat else Vector3(0.3, 0.38, 0.06)
 	shape.shape = box
 	note.add_child(shape)
-	note.position = b2g(at[0], at[1] - 0.04, at[2]) # Just off the back wall, facing the room.
+	if flat:
+		note.position = b2g(at[0], at[1], at[2] + 0.005)
+		note.rotation = Vector3(-PI / 2.0, 0.0, 0.15)
+	else:
+		note.position = b2g(at[0], at[1] - 0.04, at[2]) # Just off the back wall, facing the room.
 	note.set_meta("memo", true)
-	rooms[memo_room]["node"].add_child(note)
-	_memo_node = note
+	rooms[id]["node"].add_child(note)
+	return note
+
+
+## The Staff Room: a crowbar on the bench, and a vent cover screwed over the last note.
+func _build_staff(with_note: bool) -> void:
+	if not rooms.has(STAFF) or not ResourceLoader.exists(DIR + "crowbar.glb"):
+		return
+	var fixtures: Dictionary = rooms[STAFF]["data"]["fixtures"]
+	var node := _room_node(STAFF)
+	var bar := StaticBody3D.new()
+	bar.collision_layer = 4
+	bar.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.16, 0.14, 0.8)
+	shape.shape = box
+	shape.position = Vector3(0, 0.05, 0)
+	bar.add_child(shape)
+	bar.add_child(_model("crowbar"))
+	bar.position = b2g(fixtures["crowbar"][0], fixtures["crowbar"][1], fixtures["crowbar"][2])
+	bar.set_meta("tool", "crowbar")
+	node.add_child(bar)
+	_crowbar_node = bar
+	if with_note:
+		_vent_note = _make_note(STAFF, rooms[STAFF]["data"]["memo"], false)
+	var cover := StaticBody3D.new()
+	cover.collision_layer = 4
+	cover.collision_mask = 0
+	var plate := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(0.8, 0.5, 0.08)
+	plate.shape = slab
+	cover.add_child(plate)
+	cover.add_child(_model("vent_cover"))
+	cover.position = b2g(fixtures["vent"][0], fixtures["vent"][1], fixtures["vent"][2])
+	cover.set_meta("vent", true)
+	node.add_child(cover)
+	_vent_cover = cover
+
+
+## The crowbar goes in the pocket.
+func take_crowbar() -> void:
+	if _crowbar_node == null:
+		return
+	has_crowbar = true
+	_crowbar_node.collision_layer = 0
+	Sfx.play("pickup", 0.0, -4.0)
+	var gone := _crowbar_node
+	_crowbar_node = null
+	_to_hand(gone, Vector3(0, -0.3, -0.3), Vector3.ZERO, 0.2)
+	get_tree().create_timer(0.3).timeout.connect(gone.queue_free)
+	say("A crowbar.")
+
+
+## The vent cover comes off its screws and clatters to the floor.
+func pry_vent() -> void:
+	if _vent_cover == null:
+		return
+	if not has_crowbar:
+		say("Screwed on tight. You would need something to pry it with.")
+		return
+	var cover := _vent_cover
+	_vent_cover = null
+	cover.collision_layer = 0
+	Sfx.play("fuse_bang", 0.0, -8.0)
+	var floor_at := cover.position + Vector3(0, 0, 0)
+	floor_at.y = 0.03
+	floor_at += Vector3(0, 0, 0.55)
+	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(cover, "position", floor_at, 0.4)
+	tween.tween_property(cover, "rotation", Vector3(-PI / 2.0, 0.0, 0.2), 0.4)
+	say("The cover comes off.")
+
+
+func read_vent_note() -> void:
+	if _vent_note == null:
+		return
+	if not light_on:
+		say("Too dark to read.")
+		return
+	var note := _vent_note
+	_vent_note = null
+	note.queue_free()
+	_finish_memo(6)
+
+
+## The note is read and kept; the fifth opens the staff door.
+func _finish_memo(n: int) -> void:
+	var was_open := staff_open()
+	memo_text = ObjectiveData.MEMOS[n - 1]
+	SaveData.add_memo(n, save_path)
+	Sfx.play("paper")
+	if not was_open and staff_open():
+		for door: Dictionary in rooms["7A"]["doors"]:
+			if door["to"] == STAFF:
+				door["locked"] = false
+				if door.has("slab") and is_instance_valid(door["slab"]):
+					(door["slab"] as Node).queue_free()
+		Sfx.play("door_open", 0.0, -6.0)
+		_staff_unlocked = true
 
 
 # --- Rooms and doors ----------------------------------------------------------
@@ -1262,7 +1399,7 @@ func _door_to(from: String, to: String) -> Dictionary:
 func _neighbours(id: String) -> Array:
 	var out := []
 	for door: Dictionary in rooms[id]["doors"]:
-		if not door["locked"] and rooms.has(door["to"]):
+		if not door["locked"] and rooms.has(door["to"]) and door["to"] != STAFF and id != STAFF:
 			out.append(door["to"])
 	return out
 
@@ -1302,6 +1439,9 @@ func go_through(door: Dictionary) -> void:
 
 
 func _locked(door: Dictionary) -> void:
+	if door["to"] == STAFF:
+		say("Staff only. The door will not budge.")
+		return
 	say("Not until the job is done." if number == 1 and door["to"] in ["4B", "B", "3", "5", "7A", "1A"] else "Locked.")
 
 
@@ -1373,7 +1513,7 @@ func _far_room() -> String:
 	for least: int in [3, 2, 1]:
 		choices = room_list().filter(func(id: String) -> bool:
 			return id != "B" and id != room and _occupant(id, "") == "" \
-					and ObjectiveData.distance(id, room) >= least)
+					and ObjectiveData.distance(id, "7A" if room == STAFF else room) >= least)
 		if not choices.is_empty():
 			break
 	if choices.is_empty():
@@ -1737,9 +1877,11 @@ func _set_joints(h: Dictionary) -> void:
 
 
 ## The shared hide-and-hold-your-breath rule. True once the searcher gives up.
-func _search(who: String, delta: float, seconds: float, repeats: int) -> bool:
+func _search(who: String, delta: float, seconds: float, repeats: int, lethal := true) -> bool:
 	var h: Dictionary = hunters[who]
 	h["here"] += delta
+	if not lethal: # Barnaby only waits; hiding from him is safe.
+		return h["here"] >= seconds
 	if not holding:
 		_exposed += delta
 		if _exposed > EXPOSED_SEC:
@@ -2392,7 +2534,7 @@ func _tick_barnaby(delta: float) -> void:
 	if h["room"] == room:
 		if hiding:
 			h["unseen"] = 0.0
-			if _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS):
+			if _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS, false):
 				_leave("barnaby")
 			return
 		if is_lit("barnaby"):
@@ -2753,7 +2895,7 @@ func looking_at() -> Node3D:
 	if hit.is_empty() or not (hit["collider"] is Node3D):
 		return null
 	var thing: Node3D = hit["collider"]
-	for meta: String in ["crate", "memo", "item", "fixture", "spare"]:
+	for meta: String in ["crate", "memo", "item", "fixture", "spare", "tool", "vent"]:
 		if thing.has_meta(meta):
 			return thing
 	return null
@@ -2780,8 +2922,15 @@ func use() -> void:
 		return
 	if thing.has_meta("crate"):
 		pick_up(int(thing.get_meta("crate")))
+	elif thing.has_meta("tool"):
+		take_crowbar()
+	elif thing.has_meta("vent"):
+		pry_vent()
 	elif thing.has_meta("memo"):
-		read_memo()
+		if thing == _vent_note:
+			read_vent_note()
+		else:
+			read_memo()
 	elif thing.has_meta("item"):
 		take(thing.get_meta("item"))
 	elif thing.has_meta("fixture"):
@@ -3009,12 +3158,10 @@ func read_memo() -> void:
 	if not light_on:
 		say("Too dark to read.")
 		return
-	memo_text = ObjectiveData.MEMOS[number - 1]
-	SaveData.add_memo(number, save_path)
 	_memo_node.queue_free()
 	_memo_node = null
 	memo_room = ""
-	Sfx.play("paper")
+	_finish_memo(number)
 
 
 func toggle_light() -> void:
@@ -3293,6 +3440,10 @@ func _prompt_now() -> String:
 	if thing != null:
 		if thing.has_meta("crate"):
 			return "E   Pick up the crate" if carrying < 0 else ""
+		if thing.has_meta("tool"):
+			return "E   Take the crowbar"
+		if thing.has_meta("vent"):
+			return "E   Pry off the cover" if has_crowbar else "A vent cover, screwed on tight"
 		if thing.has_meta("memo"):
 			return "E   Read the note"
 		if thing.has_meta("item"):
