@@ -36,11 +36,30 @@ const SLIDERS := {
 }
 const SWITCHES := {"subtitles": "Call subtitles", "cctv": "CCTV filter", "vhs": "VHS filter"}
 const SLIDER_PAD := 12.0 ## Tube pixels at each end of a slider that mean its lowest and highest.
+## The concept art book's pages, in order: picture in assets/art_book (made by tools/make_art_book.ps1) and caption.
+const ART_BOOK := [
+	["t2_lineup", "Tape 2: the cast"],
+	["t2_barnaby", "Tape 2: Barnaby"], ["t2_barnaby_face", "Tape 2: Barnaby up close"],
+	["t2_pippin", "Tape 2: Pippin"], ["t2_pippin_face", "Tape 2: Pippin up close"],
+	["t2_odette", "Tape 2: Odette"], ["t2_odette_face", "Tape 2: Odette up close"],
+	["t2_wallace", "Tape 2: Wallace"], ["t2_wallace_face", "Tape 2: Wallace up close"],
+	["t2_understudy", "Tape 2: the Understudy"], ["t2_understudy_face", "Tape 2: the Understudy up close"],
+	["early_group", "Bowling Barn, early try: the four"],
+	["early_barnaby", "Early try: Barnaby"], ["early_barnaby_face", "Early try: Barnaby's face"],
+	["early_hank", "Early try: Hank on two legs"], ["early_hank_face", "Early try: Hank's face"],
+	["early_ricky_bird", "Early try: Ricky as a real rooster"], ["early_ricky_cowboy", "Early try: Ricky in a hat and vest"],
+	["early_ricky_joints", "Early try: Ricky with joints showing"],
+	["early_sally", "Early try: Sally"], ["early_sally_face", "Early try: Sally's face"],
+	["early_sally_ears", "Early try: Sally with new ears"], ["early_sally_jaw", "Early try: Sally with a hinged jaw"],
+	["barn_front", "Bowling Barn: the cast now"], ["barn_angle", "Bowling Barn: the cast, from the side"],
+]
+const ART_FRAME := Rect2(40, 82, 560, 270) ## Where on the picture tube a page's art fits.
 
 static var _warm := false ## It stays on once the player has seen it come on.
 static var inserted := 0 ## The slot of the tape in the recorder, 0 for none.
 
 var page := "title" ## "nosignal", "title", "nights", "settings", "art" or "credits".
+var leaf := 0 ## The page the concept art book is open at.
 var loading := 0 ## The slot of the tape on its way in or out.
 var _ejecting := false
 var _load_t := 0.0
@@ -57,6 +76,7 @@ var _visitor := false
 var _visit_at := 0.0
 var _rng := RandomNumberGenerator.new()
 var _art := {}
+var _leaves := {} ## The art book pages looked at, kept: a texture let go of draws nothing.
 var _tube := SubViewport.new()
 var _page_layer := Control.new()
 var _screen := TextureRect.new()
@@ -122,7 +142,11 @@ func open(to: String) -> void:
 	page = to
 	buttons = []
 	match page:
-		"art", "credits":
+		"art":
+			_add("prev", Rect2(60, 396, 160, 58), "Previous", 30)
+			_add("back", Rect2(240, 396, 160, 58), "Back", 30)
+			_add("next", Rect2(420, 396, 160, 58), "Next", 30)
+		"credits":
 			_add("back", Rect2(220, 396, 200, 58), "Back")
 		"title":
 			buttons = [{"id": "start", "rect": START, "text": ""}]
@@ -223,8 +247,18 @@ func press(id: String) -> void:
 			quit_pressed.emit()
 		"back":
 			_retune(_home())
+		"prev":
+			turn(-1)
+		"next":
+			turn(1)
 		_:
 			night_chosen.emit(int(id.trim_prefix("night ")))
+
+
+## Leaf through the concept art book; it goes round from the last page to the first.
+func turn(step: int) -> void:
+	leaf = posmod(leaf + step, ART_BOOK.size())
+	_page_layer.queue_redraw()
 
 
 ## The page the set rests on: the menu of the tape in it, if there is one.
@@ -266,6 +300,8 @@ func _gui_input(event: InputEvent) -> void:
 			_set_slider(over, _save[over] + step)
 			SaveData.set_option(over, _save[over])
 			_changed()
+		elif event.pressed and page == "art" and tube_at(event.position).x >= 0.0 and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			turn(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 	elif event is InputEventMouseMotion and _dragging != "":
 		_slide(event.position)
 
@@ -316,6 +352,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		press("tape %d" % TAPES.keys()[0])
 	elif event.is_action("ui_cancel") and page != _home():
 		press("back")
+	elif page == "art" and (event.is_action("ui_left") or event.is_action("ui_right")):
+		press("prev" if event.is_action("ui_left") else "next")
 
 
 func _process(delta: float) -> void:
@@ -349,6 +387,10 @@ func _process(delta: float) -> void:
 	fail = maxf(fail, _retuning / 0.35 * 0.6)
 	_effect.set_shader_parameter("power", clampf(clock / WARM_UP, 0.0, 1.0))
 	_effect.set_shader_parameter("fuzz", 1.0 + 3.4 * maxf(fail, 0.0))
+	# The concept art is shown sharp: neither the tube's fuzz nor the camcorder's.
+	var sharp := page == "art"
+	_effect.set_shader_parameter("clean", sharp)
+	_camcorder.set_clear(screen_rect() if sharp else Rect2())
 	_glow = smoothstep(0.2, 1.0, clock / WARM_UP) * (0.86 + 0.08 * sin(clock * 11.0) * sin(clock * 3.7)
 			+ 0.06 * sin(clock * 1.9)) * (1.0 - maxf(fail, 0.0))
 	queue_redraw()
@@ -492,7 +534,7 @@ func _draw_page() -> void:
 			"credits": "Credits"}[page]
 	_write(heading, Rect2(0, 22, TUBE.x, 60), 44, GOLD)
 	if page == "art":
-		_write("Coming soon", Rect2(0, 190, TUBE.x, 60), 34, CREAM)
+		_draw_art()
 	elif page == "credits":
 		var lines := ["Barnaby's Bedtime Broadcast", "An original fan-made horror game", "Built with Godot and Blender",
 				"Made with help from Claude Code"]
@@ -520,6 +562,18 @@ func _draw_page() -> void:
 			box.draw_center = false
 		paper.draw_style_box(box, rect)
 		_write(button["text"], rect, button["size"], CREAM)
+
+
+## The open page of the concept art book: the picture, as large as fits, over its caption.
+func _draw_art() -> void:
+	if not _leaves.has(leaf):
+		_leaves[leaf] = load("res://assets/art_book/%s.jpg" % ART_BOOK[leaf][0])
+	var art: Texture2D = _leaves[leaf]
+	var size_ := art.get_size() * minf(ART_FRAME.size.x / art.get_width(), ART_FRAME.size.y / art.get_height())
+	var at := Rect2(ART_FRAME.get_center() - size_ / 2.0, size_)
+	_page_layer.draw_rect(at.grow(4), CREAM)
+	_page_layer.draw_texture_rect(art, at, false)
+	_write("%s   %d/%d" % [ART_BOOK[leaf][1], leaf + 1, ART_BOOK.size()], Rect2(0, 356, TUBE.x, 34), 22, CREAM)
 
 
 func _write(text: String, rect: Rect2, font_size: int, color: Color) -> void:

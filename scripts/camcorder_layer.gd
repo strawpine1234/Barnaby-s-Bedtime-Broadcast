@@ -49,6 +49,12 @@ func advance(delta: float) -> void:
 	_marks.queue_redraw()
 
 
+## Leave one part of the picture off the tape (window pixels); an empty rect for none.
+func set_clear(part: Rect2) -> void:
+	_effect.set_shader_parameter("clear", Vector4(part.position.x / VIEW.x, part.position.y / VIEW.y,
+			part.size.x / VIEW.x, part.size.y / VIEW.y))
+
+
 func set_glitch(amount: float) -> void:
 	_effect.set_shader_parameter("glitch", amount)
 

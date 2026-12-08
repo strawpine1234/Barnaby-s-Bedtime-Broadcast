@@ -103,6 +103,22 @@ func _run() -> void:
 	await _click("tape 2")
 	await create_timer(TitleView.LOAD_SEC + 0.4).timeout
 	results["the tape brings up the menu"] = view.page == "title" and TitleView.inserted == 2
+	await _click("art")
+	results["the art book opens"] = view.page == "art" and view.leaf == 0
+	for entry: Array in TitleView.ART_BOOK:
+		results["art page " + entry[0]] = load("res://assets/art_book/%s.jpg" % entry[0]) is Texture2D
+	await create_timer(0.5).timeout
+	await _snap("title_art")
+	await _click("next")
+	results["next turns the page"] = view.leaf == 1
+	await _click("prev")
+	await _click("prev")
+	results["and it goes round"] = view.leaf == TitleView.ART_BOOK.size() - 1
+	await _snap("title_art_last")
+	await _wheel("next", MOUSE_BUTTON_WHEEL_DOWN)
+	results["the wheel turns pages too"] = view.leaf == 0
+	await _click("back")
+	results["the art book closes"] = view.page == "title"
 	await _click("settings")
 	results["the book opens the settings"] = view.page == "settings"
 	view._hover = "volume"

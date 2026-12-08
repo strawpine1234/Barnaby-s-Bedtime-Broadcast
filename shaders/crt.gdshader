@@ -5,6 +5,7 @@ uniform float power = 1.0; // 0 is off; the picture opens from a bright line.
 uniform float fuzz = 1.0; // How badly tuned it is; rises for a moment now and then.
 // Keep in step with TitleView.BULGE, so clicks land on what is seen.
 uniform float bulge = 0.14;
+uniform bool clean = false; // No snow, tearing, colour split or scan lines: for the concept art.
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -49,10 +50,14 @@ void fragment() {
 	col += vec3(0.7, 0.85, 1.0) * (1.0 - smoothstep(0.35, 1.0, power)) * step(0.001, power);
 	col *= inside * step(0.001, power);
 
+	if (clean) {
+		col = texture(TEXTURE, open).rgb * inside * step(0.001, power);
+	}
+
 	// Rounded corners of the tube, and a soft reflection on the glass.
 	vec2 q = abs(c) - vec2(0.5) + vec2(0.07, 0.09);
 	float corner = length(max(q, 0.0) / vec2(0.07, 0.09));
 	float mask = 1.0 - smoothstep(0.93, 1.0, corner);
-	col += vec3(0.02, 0.025, 0.03) * smoothstep(0.5, 0.0, length(c - vec2(-0.25, -0.3)));
+	col += vec3(0.02, 0.025, 0.03) * smoothstep(0.5, 0.0, length(c - vec2(-0.25, -0.3))) * (clean ? 0.0 : 1.0);
 	COLOR = vec4(col * mask, 1.0);
 }
