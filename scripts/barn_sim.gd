@@ -10,8 +10,6 @@ signal repaired
 signal died(who: String)
 signal won
 
-const CAMS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-
 var rng := RandomNumberGenerator.new()
 var night := 1
 var time := 0.0
@@ -23,10 +21,11 @@ var held := "" ## "", "door" or "shutter".
 var door_pos := 0.0 ## 0 open, 1 shut.
 var shutter_pos := 0.0
 
-var pos := {"ricky": "1", "sally": "1", "hank": "10", "barnaby": "1"}
+## Spot ids from BarnConfig.PATHS, not camera numbers.
+var pos := {"ricky": BarnConfig.PERCH, "sally": BarnConfig.STAGE, "hank": BarnConfig.KENNEL, "barnaby": BarnConfig.STAGE}
 var pecks := 0
 var knocks := 0
-var hank_state := "idle" ## idle, chewing, chute
+var hank_state := "idle" ## idle, chewing, hatch
 var chew_time := 0.0
 
 var _roll_timer := {"ricky": 0.0, "sally": 0.0, "hank": 0.0, "barnaby": 0.0}
@@ -36,7 +35,7 @@ var _knock_timer := 0.0
 var _sally_wait := 0.0
 var _sally_leave := 0.0
 var _hank_cooldown := 0.0
-var _chute_timer := 0.0
+var _lid_timer := 0.0
 var _inside_time := 0.0
 
 
@@ -52,15 +51,22 @@ func level(who: String) -> int:
 	return BarnConfig.level_for(who, night, hour())
 
 
-func occupant(room: String) -> String:
+func occupant(spot: String) -> String:
 	for who: String in pos:
-		if pos[who] == room:
+		if pos[who] == spot:
 			return who
 	return ""
 
 
 func watching(room: String) -> bool:
 	return monitor_up and cam == room
+
+
+## The spot a character would step to next, or "" at the end of the path.
+func next_spot(who: String) -> String:
+	var path: Array = BarnConfig.PATHS[who]
+	var i := path.find(pos[who])
+	return path[i + 1] if i >= 0 and i + 1 < path.size() else ""
 
 
 func door_shut() -> bool:
@@ -71,11 +77,11 @@ func shutter_shut() -> bool:
 	return shutter_pos >= BarnConfig.CLOSED_AT
 
 
-## 0 for steady lights, up to 1 just before the chute rumbles.
+## 0 for steady lights, up to 1 just before the out hatch rattles.
 func flicker() -> float:
 	if hank_state == "chewing":
 		return clampf(chew_time / BarnConfig.chew_seconds(level("hank")), 0.0, 1.0)
-	return 1.0 if hank_state == "chute" else 0.0
+	return 1.0 if hank_state == "hatch" else 0.0
 
 
 ## How far the window glass has cracked, 0 for whole to 1 just before it shatters.
@@ -109,27 +115,24 @@ func toggle_monitor() -> void:
 
 
 func select_cam(id: String) -> void:
-	if monitor_up and id in CAMS:
+	if monitor_up and BarnConfig.ROOMS.has(id):
 		cam = id
 
 
-## The dog whistle button on camera 10.
+## The dog whistle button on the in hatch camera.
 func whistle() -> void:
-	if over or not watching("10") or hank_state != "chewing":
+	if over or not watching(BarnConfig.WHISTLE_CAM) or hank_state != "chewing":
 		return
-	hank_state = "idle"
-	chew_time = 0.0
-	_hank_cooldown = 15.0
-	cue.emit("whistle")
+	_send_hank_home()
+	cue.emit("dog_whistle")
 
 
-## The ball-return chute cover on the desk.
-func click_chute() -> void:
-	if hank_state == "chute":
-		hank_state = "idle"
-		chew_time = 0.0
-		_hank_cooldown = 15.0
-		cue.emit("chute_shut")
+## The lid of the out hatch, in the guard post.
+func shut_lid() -> void:
+	if over or hank_state != "hatch":
+		return
+	_send_hank_home()
+	cue.emit("lid_shut")
 
 
 # --- Time -------------------------------------------------------------------
@@ -176,35 +179,33 @@ func opportunity(who: String) -> void:
 	match who:
 		"ricky": _move_ricky()
 		"sally": _move_sally()
-		"hank": _start_chewing()
+		"hank": _move_hank()
 		"barnaby": _move_barnaby()
 
 
-func _go(who: String, room: String) -> bool:
-	if room in [BarnConfig.DOOR, BarnConfig.WINDOW, BarnConfig.INSIDE] and occupant(room) != "" \
-			and room != BarnConfig.INSIDE:
+func _go(who: String, spot: String) -> bool:
+	# Only one fits at the door. Elsewhere they can share a room.
+	if spot == BarnConfig.DOOR and occupant(spot) != "":
 		return false
 	# The first two nights keep a peck and a knock from landing together.
-	if night <= 2 and ((who == "ricky" and room == BarnConfig.WINDOW and pos["sally"] == BarnConfig.DOOR) \
-			or (who == "sally" and room == BarnConfig.DOOR and pos["ricky"] == BarnConfig.WINDOW)):
+	if night <= 2 and ((who == "ricky" and spot == BarnConfig.WINDOW and pos["sally"] == BarnConfig.DOOR) \
+			or (who == "sally" and spot == BarnConfig.DOOR and pos["ricky"] == BarnConfig.WINDOW)):
 		return false
 	var from: String = pos[who]
-	pos[who] = room
-	moved.emit(who, from, room)
+	pos[who] = spot
+	moved.emit(who, from, spot)
 	return true
 
 
 # --- Ricky: the window ------------------------------------------------------
 
 func _move_ricky() -> void:
-	match pos["ricky"]:
-		"1": _go("ricky", "8") # A hop through the rafters, never seen.
-		"8":
-			if _go("ricky", BarnConfig.WINDOW):
-				pecks = 0
-				_shut_time = 0.0
-				_peck_timer = 1.5
-				cue.emit("wings")
+	var to := next_spot("ricky")
+	if to != "" and _go("ricky", to) and to == BarnConfig.WINDOW:
+		pecks = 0
+		_shut_time = 0.0
+		_peck_timer = 1.5
+		cue.emit("wings")
 
 
 func _tick_ricky(delta: float) -> void:
@@ -216,7 +217,7 @@ func _tick_ricky(delta: float) -> void:
 			if pecks >= BarnConfig.CRACKS_FROM_PECK:
 				repaired.emit()
 			pecks = 0
-			_go("ricky", "1")
+			_go("ricky", BarnConfig.RETREAT["ricky"])
 			cue.emit("wings")
 		return
 	_shut_time = 0.0
@@ -235,15 +236,12 @@ func _tick_ricky(delta: float) -> void:
 # --- Sally: three knocks ----------------------------------------------------
 
 func _move_sally() -> void:
-	match pos["sally"]:
-		"1": _go("sally", "5")
-		"5": _go("sally", "4")
-		"4":
-			if _go("sally", BarnConfig.DOOR):
-				knocks = 0
-				_knock_timer = BarnConfig.KNOCK_GAP_SEC
-				_sally_wait = 0.0
-				_sally_leave = 0.0
+	var to := next_spot("sally")
+	if to != "" and _go("sally", to) and to == BarnConfig.DOOR:
+		knocks = 0
+		_knock_timer = BarnConfig.KNOCK_GAP_SEC
+		_sally_wait = 0.0
+		_sally_leave = 0.0
 
 
 func _tick_sally(delta: float) -> void:
@@ -252,7 +250,7 @@ func _tick_sally(delta: float) -> void:
 	if _sally_leave > 0.0:
 		_sally_leave -= delta
 		if _sally_leave <= 0.0:
-			_go("sally", "4")
+			_go("sally", BarnConfig.RETREAT["sally"])
 		return
 	_knock_timer -= delta
 	if _knock_timer > 0.0:
@@ -264,7 +262,7 @@ func _tick_sally(delta: float) -> void:
 			knocks = 0
 			_sally_wait += BarnConfig.KNOCK_GAP_SEC
 			if _sally_wait >= BarnConfig.SALLY_PATIENCE_SEC:
-				_go("sally", "4")
+				_go("sally", BarnConfig.RETREAT["sally"])
 			return
 		knocks += 1
 		cue.emit("knock")
@@ -280,11 +278,22 @@ func _tick_sally(delta: float) -> void:
 
 # --- Hank: the wires --------------------------------------------------------
 
-func _start_chewing() -> void:
-	if hank_state == "idle" and _hank_cooldown <= 0.0:
+## Doghouse, round to the in hatch, down into the tunnel; there he chews.
+func _move_hank() -> void:
+	if hank_state != "idle" or _hank_cooldown > 0.0:
+		return
+	var to := next_spot("hank")
+	if to != "" and _go("hank", to) and to == BarnConfig.TUNNEL:
 		hank_state = "chewing"
 		chew_time = 0.0
 		cue.emit("gnaw")
+
+
+func _send_hank_home() -> void:
+	hank_state = "idle"
+	chew_time = 0.0
+	_hank_cooldown = 15.0
+	_go("hank", BarnConfig.RETREAT["hank"])
 
 
 func _tick_hank(delta: float) -> void:
@@ -293,38 +302,34 @@ func _tick_hank(delta: float) -> void:
 		"chewing":
 			chew_time += delta
 			if chew_time >= BarnConfig.chew_seconds(level("hank")):
-				hank_state = "chute"
-				_chute_timer = BarnConfig.CHUTE_WINDOW_SEC
-				cue.emit("chute_rumble")
-		"chute":
-			_chute_timer -= delta
-			if _chute_timer <= 0.0:
+				hank_state = "hatch"
+				_lid_timer = BarnConfig.LID_WINDOW_SEC
+				cue.emit("hatch_rattle")
+		"hatch":
+			_lid_timer -= delta
+			if _lid_timer <= 0.0:
 				_die("hank")
 
 
-# --- Barnaby: the central door ----------------------------------------------
+# --- Barnaby: the slab door -------------------------------------------------
 
+## He only moves unwatched, and whistles every time he does.
 func _move_barnaby() -> void:
 	var at: String = pos["barnaby"]
-	if at == BarnConfig.INSIDE or watching(at):
+	if at == BarnConfig.INSIDE or watching(BarnConfig.SPOT_CAM.get(at, "")):
 		return
-	var went := false
-	match at:
-		"1":
-			# Always the last to leave the stage.
-			if pos["ricky"] != "1" and pos["sally"] != "1":
-				went = _go("barnaby", "5" if rng.randf() < 0.5 else "6")
-		"5", "7": went = _go("barnaby", "4")
-		"6": went = _go("barnaby", "7")
-		"4": went = _go("barnaby", BarnConfig.DOOR)
-		BarnConfig.DOOR:
-			if door_shut():
-				went = _go("barnaby", "4")
-			else:
-				_inside_time = 0.0
-				went = _go("barnaby", BarnConfig.INSIDE)
-	if went:
-		cue.emit("jingle")
+	# Always the last to leave the stage.
+	if at == BarnConfig.STAGE and (pos["sally"] == BarnConfig.STAGE or pos["ricky"] == BarnConfig.PERCH):
+		return
+	var to := next_spot("barnaby")
+	if at == BarnConfig.DOOR:
+		if door_shut():
+			to = BarnConfig.RETREAT["barnaby"]
+		else:
+			to = BarnConfig.INSIDE
+			_inside_time = 0.0
+	if to != "" and _go("barnaby", to):
+		cue.emit("barnaby_whistle")
 
 
 func _tick_barnaby(delta: float) -> void:

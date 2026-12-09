@@ -36,6 +36,7 @@ func _init() -> void:
 	test_holds()
 	test_ricky()
 	test_sally()
+	test_paths()
 	test_hank()
 	test_barnaby()
 	test_night()
@@ -83,7 +84,7 @@ func test_ricky() -> void:
 	check(sim.pecks >= BarnConfig.CRACKS_FROM_PECK and sim.cracks() > 0.0, "cracks start after the 7th peck")
 	sim.hold("shutter")
 	run(sim, 3.0)
-	check(sim.pos["ricky"] == "1" and dead.is_empty(), "a held shutter sends him away")
+	check(sim.pos["ricky"] == BarnConfig.PERCH and dead.is_empty(), "a held shutter sends him away")
 	check(fixed.size() == 1 and sim.cracks() == 0.0, "the cracks are repaired when he leaves")
 
 
@@ -105,7 +106,7 @@ func test_sally() -> void:
 	run(sim, 3.0)
 	check(dead.is_empty() and sim.knocks == 3, "held before the third knock, she is answered")
 	run(sim, 5.0)
-	check(sim.pos["sally"] == "4", "and she leaves")
+	check(sim.pos["sally"] == "S4", "and she goes back to the kitchen")
 
 	sim = quiet(3)
 	dead = killer_of(sim)
@@ -118,70 +119,109 @@ func test_sally() -> void:
 	# Nights one and two never put a peck and a knock together.
 	sim = quiet(1)
 	sim.pos["sally"] = BarnConfig.DOOR
-	sim.pos["ricky"] = "8"
+	sim.pos["ricky"] = "R2"
 	sim._move_ricky()
-	check(sim.pos["ricky"] == "8", "night 1: Ricky waits while Sally is at the door")
+	check(sim.pos["ricky"] == "R2", "night 1: Ricky waits while Sally is at the door")
 	sim = quiet(4)
 	sim.pos["sally"] = BarnConfig.DOOR
-	sim.pos["ricky"] = "8"
+	sim.pos["ricky"] = "R2"
 	sim._move_ricky()
 	check(sim.pos["ricky"] == BarnConfig.WINDOW, "night 4: they may overlap")
+
+
+## Walks Hank from his doghouse down into the tunnel.
+func to_tunnel(sim: BarnSim) -> void:
+	for i in BarnConfig.PATHS["hank"].size() - 1:
+		sim.opportunity("hank")
+
+
+func test_paths() -> void:
+	for who: String in BarnConfig.PATHS:
+		for spot: String in BarnConfig.PATHS[who]:
+			if spot != BarnConfig.DOOR:
+				check(BarnConfig.ROOMS.has(BarnConfig.SPOT_CAM.get(spot, "")), "%s's spot %s has a camera" % [who, spot])
+		check(BarnConfig.RETREAT[who] in BarnConfig.PATHS[who], "%s retreats along the path" % who)
+	# Sally walks every stop in order to the door.
+	var sim := quiet(3)
+	var walked := [sim.pos["sally"]]
+	for i in 10:
+		sim.opportunity("sally")
+		if sim.pos["sally"] != walked.back():
+			walked.append(sim.pos["sally"])
+	check(walked == BarnConfig.PATHS["sally"], "Sally visits each stop in order")
+	# Barnaby and Sally can share the staff hall, not the door.
+	sim = quiet(3)
+	sim.pos["sally"] = "S6"
+	sim.pos["barnaby"] = "B4"
+	sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == "B5" and sim.pos["sally"] == "S6", "both can be in the staff hall")
+	sim.opportunity("sally")
+	sim.opportunity("barnaby")
+	check(sim.pos["sally"] == BarnConfig.DOOR and sim.pos["barnaby"] == "B5", "one at a time at the door")
 
 
 func test_hank() -> void:
 	var sim := quiet(3)
 	var dead := killer_of(sim)
 	sim.opportunity("hank")
-	check(sim.hank_state == "chewing", "Hank starts chewing")
+	check(sim.pos["hank"] == "H1" and sim.hank_state == "idle", "he sets off from the doghouse")
+	to_tunnel(sim)
+	check(sim.pos["hank"] == BarnConfig.TUNNEL and sim.hank_state == "chewing", "in the tunnel he starts chewing")
 	run(sim, 10.0)
 	check(sim.flicker() > 0.0, "the lights flicker while he chews")
 	sim.toggle_monitor()
-	sim.select_cam("10")
+	sim.select_cam("14")
 	sim.whistle()
-	check(sim.hank_state == "idle" and sim.flicker() == 0.0, "the whistle on camera 10 sends him back")
+	check(sim.hank_state == "chewing", "the whistle does nothing on other cameras")
+	sim.select_cam("13")
+	sim.whistle()
+	check(sim.hank_state == "idle" and sim.flicker() == 0.0 and sim.pos["hank"] == BarnConfig.KENNEL, "the whistle on camera 13 sends him home")
 
 	sim = quiet(3)
 	dead = killer_of(sim)
-	sim.opportunity("hank")
+	to_tunnel(sim)
 	run(sim, BarnConfig.chew_seconds(sim.level("hank")) + 0.5)
-	check(sim.hank_state == "chute", "the chute rumbles when he is not whistled away")
-	sim.click_chute()
+	check(sim.hank_state == "hatch", "the out hatch rattles when he is not whistled away")
+	sim.shut_lid()
 	run(sim, 5.0)
-	check(sim.hank_state == "idle" and dead.is_empty(), "the chute cover stops him")
+	check(sim.hank_state == "idle" and dead.is_empty() and sim.pos["hank"] == BarnConfig.KENNEL, "shutting the lid stops him")
 
 	sim = quiet(3)
 	dead = killer_of(sim)
-	sim.opportunity("hank")
+	to_tunnel(sim)
 	run(sim, BarnConfig.chew_seconds(sim.level("hank")) + 3.0)
-	check(dead == ["hank"], "ignore the chute and he comes through")
+	check(dead == ["hank"], "ignore the hatch and he comes through")
 
 
 func test_barnaby() -> void:
 	var sim := quiet(4)
-	sim.pos["ricky"] = "8"
-	sim.pos["sally"] = "4"
 	var sounds := []
 	sim.cue.connect(func(s: String) -> void: sounds.append(s))
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] in ["5", "6"], "he leaves the stage towards the concourse")
-	check(sounds.has("jingle"), "with a spur jingle")
-	sim.pos["barnaby"] = "4"
+	check(sim.pos["barnaby"] == BarnConfig.STAGE and sounds.is_empty(), "he is the last to leave the stage")
+	sim.pos["ricky"] = "R1"
+	sim.pos["sally"] = "S1"
+	for i in BarnConfig.PATHS["barnaby"].size() - 2:
+		sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == "B5", "he walks to the staff hall")
+	check(sounds.count("barnaby_whistle") == 5, "whistling at every move")
 	sim.toggle_monitor()
-	sim.select_cam("4")
+	sim.select_cam("7")
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "4", "he freezes on camera")
+	check(sim.pos["barnaby"] == "B5" and sounds.count("barnaby_whistle") == 5, "he freezes on camera, silent")
 	sim.toggle_monitor()
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.DOOR, "unwatched he comes to the door")
 	sim.hold("door")
 	run(sim, 0.5)
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "4", "a held door sends him back")
+	check(sim.pos["barnaby"] == "B4", "a held door sends him back to the break room")
 	sim.release()
 	run(sim, 2.5)
 	sim.pos["barnaby"] = BarnConfig.DOOR
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.INSIDE, "an open door lets him in")
+	check(sounds.count("barnaby_whistle") == 8, "the door, the retreat and coming in are whistled too")
 	var dead := killer_of(sim)
 	sim.toggle_monitor()
 	sim.toggle_monitor()

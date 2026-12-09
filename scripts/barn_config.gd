@@ -7,27 +7,49 @@ const NIGHT_LENGTH_SEC := 540.0
 const HOUR_LENGTH_SEC := 90.0
 const MAX_LEVEL := 20
 
-## Camera rooms, in camera order 1 to 10.
+## Camera rooms, in camera order 1 to 14 (blender/barn/alley_blockout.py).
 const ROOMS := {
-	"1": "Barn Stage",
-	"2": "Welcome Porch",
-	"3": "Shoe Counter",
-	"4": "Main Concourse",
-	"5": "Snack Bar",
-	"6": "Party Corral",
-	"7": "Arcade Loft",
-	"8": "West Lanes",
-	"9": "East Lanes",
-	"10": "Pinsetter Pit",
+	"1": "Arcade",
+	"2": "Ricky's Stage",
+	"3": "Back of the Lanes",
+	"4": "Over the Lanes",
+	"5": "Break Room",
+	"6": "Kitchen",
+	"7": "Staff Hallway",
+	"8": "Shoe & Ball Rental",
+	"9": "Prize Counter",
+	"10": "Pin Storage",
+	"11": "Front of the Lanes",
+	"12": "Maintenance",
+	"13": "In Hatch",
+	"14": "Tunnel",
 }
-## Which rooms touch which, for the minimap and for the walkers.
-const LINKS := [
-	["1", "5"], ["1", "6"], ["6", "7"], ["5", "4"], ["7", "4"], ["2", "3"], ["3", "4"],
-	["4", "8"], ["4", "9"], ["8", "10"], ["9", "10"],
-]
-const DOOR := "DOOR" ## Outside the central door.
-const WINDOW := "WINDOW" ## On the ledge of the left window.
+const DOOR := "DOOR" ## Outside the slab door.
+const WINDOW := "R3" ## At the one-way glass; Ricky pecks from here, still on camera 9.
 const INSIDE := "IN"
+const STAGE := "STAGE" ## The main stage: Barnaby and Sally.
+const PERCH := "PERCH" ## Ricky's own stage.
+const KENNEL := "KENNEL" ## Hank's doghouse.
+const TUNNEL := "H4" ## Under the floor, where Hank chews.
+
+## Where each one walks, a step at a time (STOPS in blender/barn/alley_routes.py).
+const PATHS := {
+	"barnaby": [STAGE, "B1", "B2", "B3", "B4", "B5", DOOR],
+	"sally": [STAGE, "S1", "S2", "S3", "S4", "S5", "S6", DOOR],
+	"ricky": [PERCH, "R1", "R2", WINDOW],
+	"hank": [KENNEL, "H1", "H2", "H3", TUNNEL],
+}
+## Where each one goes back to when you stop them.
+const RETREAT := {"ricky": PERCH, "sally": "S4", "hank": KENNEL, "barnaby": "B4"}
+## The camera that shows each spot. DOOR and INSIDE are on none.
+const SPOT_CAM := {
+	STAGE: "4", PERCH: "2", KENNEL: "11",
+	"B1": "3", "B2": "4", "B3": "8", "B4": "5", "B5": "7",
+	"S1": "3", "S2": "1", "S3": "9", "S4": "6", "S5": "12", "S6": "7",
+	"R1": "1", "R2": "9", "R3": "9",
+	"H1": "10", "H2": "11", "H3": "13", "H4": "14",
+}
+const WHISTLE_CAM := "13" ## The dog whistle works from the in hatch camera.
 
 ## The door drops fast and lifts slowly; the shutter the same.
 const DOOR_DROP_PER_SEC := 4.0
@@ -43,11 +65,13 @@ const KNOCKS := 3
 const KNOCK_GAP_SEC := 1.8
 const SALLY_PATIENCE_SEC := 12.0 ## A door shut too early only buys this long.
 const SALLY_LEAVE_SEC := 3.0
-const HANK_CHEW_SEC := 30.0 ## Chewing time before the chute rumbles, at level 0.
-const CHUTE_WINDOW_SEC := 2.0
+const HANK_CHEW_SEC := 30.0 ## Chewing time before the out hatch rattles, at level 0.
+const LID_WINDOW_SEC := 2.0 ## Time to shut the out hatch lid.
 const BARNABY_INSIDE_SEC := 20.0
 
-const OPPORTUNITY_SEC := {"ricky": 5.0, "sally": 5.2, "hank": 5.5, "barnaby": 3.2}
+## Seconds between each one's chances to step. Shorter than a first guess would be, because the paths are
+## long: a whole walk from home takes about as long as it did with fewer stops.
+const OPPORTUNITY_SEC := {"ricky": 3.4, "sally": 2.3, "hank": 1.4, "barnaby": 1.9}
 
 ## Starting levels at 12 AM, indexed by night - 1.
 const LEVELS := [
