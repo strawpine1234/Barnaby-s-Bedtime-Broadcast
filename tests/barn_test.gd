@@ -47,11 +47,13 @@ func _init() -> void:
 func test_holds() -> void:
 	var sim := quiet()
 	sim.hold("door")
-	run(sim, 0.5)
+	run(sim, 1.0)
+	check(not sim.door_shut(), "the door takes its time falling")
+	run(sim, 1.1)
 	check(sim.door_shut(), "holding the handle drops the door")
 	sim.hold("shutter")
 	check(sim.held == "shutter", "only one hold at a time")
-	run(sim, 0.5)
+	run(sim, 1.1)
 	check(sim.shutter_shut() and not sim.door_shut(), "the door has started to lift when the shutter is taken")
 	check(sim.door_pos > 0.0, "the door lifts slowly, leaving a gap")
 	sim.release()
@@ -93,17 +95,17 @@ func test_sally() -> void:
 	var dead := killer_of(sim)
 	sim.pos["sally"] = BarnConfig.DOOR
 	sim._knock_timer = BarnConfig.KNOCK_GAP_SEC
-	run(sim, 8.0)
+	run(sim, BarnConfig.KNOCK_GAP_SEC * 3.0 + 0.5)
 	check(dead == ["sally"], "the third knock on an open door is the end")
 
 	sim = quiet(3)
 	dead = killer_of(sim)
 	sim.pos["sally"] = BarnConfig.DOOR
 	sim._knock_timer = BarnConfig.KNOCK_GAP_SEC
-	run(sim, 4.0) # two knocks have landed
+	run(sim, BarnConfig.KNOCK_GAP_SEC * 2.0 + 0.4) # two knocks have landed
 	check(sim.knocks == 2, "two knocks so far")
 	sim.hold("door")
-	run(sim, 3.0)
+	run(sim, BarnConfig.KNOCK_GAP_SEC)
 	check(dead.is_empty() and sim.knocks == 3, "held before the third knock, she is answered")
 	run(sim, 5.0)
 	check(sim.pos["sally"] == "S4", "and she goes back to the kitchen")
@@ -113,7 +115,7 @@ func test_sally() -> void:
 	sim.pos["sally"] = BarnConfig.DOOR
 	sim._knock_timer = BarnConfig.KNOCK_GAP_SEC
 	sim.hold("door")
-	run(sim, 8.0)
+	run(sim, BarnConfig.KNOCK_GAP_SEC * 3.0 + 0.5)
 	check(dead.is_empty() and sim.knocks == 0, "holding too early makes her wait and start over")
 
 	# Nights one and two never put a peck and a knock together.
@@ -212,13 +214,17 @@ func test_barnaby() -> void:
 	sim.toggle_monitor()
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.DOOR, "unwatched he comes to the door")
+	sim.opportunity("barnaby")
+	check(sim.pos["barnaby"] == BarnConfig.DOOR, "he waits a moment before stepping in")
 	sim.hold("door")
-	run(sim, 0.5)
+	run(sim, 2.1)
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == "B4", "a held door sends him back to the break room")
 	sim.release()
 	run(sim, 2.5)
 	sim.pos["barnaby"] = BarnConfig.DOOR
+	sim._door_time = 0.0
+	run(sim, BarnConfig.BARNABY_DOOR_WAIT_SEC + 0.1)
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.INSIDE, "an open door lets him in")
 	check(sounds.count("barnaby_whistle") == 8, "the door, the retreat and coming in are whistled too")
@@ -243,4 +249,7 @@ func test_night() -> void:
 			if soak.over:
 				break
 		check(true, "night %d runs without error" % night)
-	check(BarnConfig.level_for("barnaby", 1, 3) == 0 and BarnConfig.level_for("barnaby", 6, 0) > 0, "Barnaby arrives on night 3")
+	for night in range(1, BarnConfig.NIGHT_COUNT + 1):
+		check(BarnConfig.level_for("ricky", night, 0) > 0 and BarnConfig.level_for("sally", night, 0) > 0, "Ricky and Sally on night %d" % night)
+		check((BarnConfig.level_for("barnaby", night, 0) > 0) == (night >= 2), "Barnaby from night 2 (night %d)" % night)
+		check((BarnConfig.level_for("hank", night, 3) > 0) == (night >= 3), "Hank from night 3 (night %d)" % night)

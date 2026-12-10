@@ -1,6 +1,6 @@
 """Makes preview recordings of the flashlight switch from scratch (standard library only; nothing downloaded).
 python blender/barn/flashlight_click.py <folder>   ->   click_a.wav and click_b.wav: on, pause, off.
-The chosen switch (A) is also written to tests/alley_roam/ as torch_on.wav and torch_off.wav."""
+The chosen switch (A) is also written to assets/alley/ as torch_on.wav and torch_off.wav."""
 import math, os, random, struct, sys, wave
 
 RATE = 44100
@@ -50,6 +50,6 @@ for on in (True, False):
     click(buf, 0.0, "a", on)
     pair.append(buf)
 scale = 0.8 / max(abs(v) for b in pair for v in b)             # one scale, so off stays a shade softer than on
-roam = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "alley_roam")
+roam = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "alley")
 for name, buf in zip(("torch_on", "torch_off"), pair):
     save(os.path.join(roam, name + ".wav"), buf, scale)

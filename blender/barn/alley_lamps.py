@@ -86,7 +86,7 @@ def lamps():
               "desk": hanging_mesh("desk", SHADE_GREEN, 0.7, (255, 196, 120)), "cage": cage_mesh(), "stage": stage_mesh()}
     spots = [("panel", p, H - 0.07) for p in PANELS] + [("can", p, H - 0.062) for p in CANS]
     spots += [("pendant", p, H - 0.78) for p in PENDANTS]
-    spots += [("desk", (585, 458), H - 0.7), ("cage", (521, 452), -0.2)]
+    spots += [("desk", (590, 449), H - 0.7), ("cage", (521, 452), -0.2)]
     spots += [("stage", p, H - 0.36) for p in STAGE]
     count = {}
     for kind, (px, py), z in spots:

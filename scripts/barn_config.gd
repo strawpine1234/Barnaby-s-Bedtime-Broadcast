@@ -51,10 +51,10 @@ const SPOT_CAM := {
 }
 const WHISTLE_CAM := "13" ## The dog whistle works from the in hatch camera.
 
-## The door drops fast and lifts slowly; the shutter the same.
-const DOOR_DROP_PER_SEC := 4.0
+## The door falls slowly, about two seconds; the shutter and the hatch lid about one. They lift as before.
+const DOOR_DROP_PER_SEC := 0.48
 const DOOR_LIFT_PER_SEC := 0.7
-const SHUTTER_DROP_PER_SEC := 4.0
+const SHUTTER_DROP_PER_SEC := 1.0
 const SHUTTER_LIFT_PER_SEC := 0.7
 const CLOSED_AT := 0.95 ## A door or shutter this far down is shut.
 
@@ -62,12 +62,13 @@ const PECKS_TO_SHATTER := 15
 const CRACKS_FROM_PECK := 7
 const RICKY_RETREAT_SEC := 2.0 ## Shutter held this long and he gives up.
 const KNOCKS := 3
-const KNOCK_GAP_SEC := 1.8
+const KNOCK_GAP_SEC := 2.8 ## Long enough to drop the door between the second knock and the third.
 const SALLY_PATIENCE_SEC := 12.0 ## A door shut too early only buys this long.
 const SALLY_LEAVE_SEC := 3.0
 const HANK_CHEW_SEC := 30.0 ## Chewing time before the out hatch rattles, at level 0.
-const LID_WINDOW_SEC := 2.0 ## Time to shut the out hatch lid.
+const LID_WINDOW_SEC := 2.5 ## Time to shut the out hatch lid.
 const BARNABY_INSIDE_SEC := 20.0
+const BARNABY_DOOR_WAIT_SEC := 3.5 ## At an open door he waits at least this long before stepping in.
 
 ## Seconds between each one's chances to step. Shorter than a first guess would be, because the paths are
 ## long: a whole walk from home takes about as long as it did with fewer stops.
@@ -76,7 +77,7 @@ const OPPORTUNITY_SEC := {"ricky": 3.4, "sally": 2.3, "hank": 1.4, "barnaby": 1.
 ## Starting levels at 12 AM, indexed by night - 1.
 const LEVELS := [
 	{"ricky": 2, "sally": 2, "hank": 0, "barnaby": 0},
-	{"ricky": 4, "sally": 4, "hank": 3, "barnaby": 0},
+	{"ricky": 4, "sally": 4, "hank": 0, "barnaby": 2},
 	{"ricky": 6, "sally": 6, "hank": 5, "barnaby": 3},
 	{"ricky": 8, "sally": 8, "hank": 8, "barnaby": 5},
 	{"ricky": 11, "sally": 10, "hank": 10, "barnaby": 8},

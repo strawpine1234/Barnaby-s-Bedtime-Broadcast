@@ -37,6 +37,7 @@ var _sally_leave := 0.0
 var _hank_cooldown := 0.0
 var _lid_timer := 0.0
 var _inside_time := 0.0
+var _door_time := 0.0 ## How long Barnaby has stood at the door.
 
 
 func start(which_night: int) -> void:
@@ -192,6 +193,8 @@ func _go(who: String, spot: String) -> bool:
 			or (who == "sally" and spot == BarnConfig.DOOR and pos["ricky"] == BarnConfig.WINDOW)):
 		return false
 	var from: String = pos[who]
+	if who == "barnaby" and spot == BarnConfig.DOOR:
+		_door_time = 0.0
 	pos[who] = spot
 	moved.emit(who, from, spot)
 	return true
@@ -313,7 +316,7 @@ func _tick_hank(delta: float) -> void:
 
 # --- Barnaby: the slab door -------------------------------------------------
 
-## He only moves unwatched, and whistles every time he does.
+## He only moves unwatched, and every time he does his spurs jingle and he whistles.
 func _move_barnaby() -> void:
 	var at: String = pos["barnaby"]
 	if at == BarnConfig.INSIDE or watching(BarnConfig.SPOT_CAM.get(at, "")):
@@ -325,14 +328,19 @@ func _move_barnaby() -> void:
 	if at == BarnConfig.DOOR:
 		if door_shut():
 			to = BarnConfig.RETREAT["barnaby"]
+		elif _door_time < BarnConfig.BARNABY_DOOR_WAIT_SEC:
+			return
 		else:
 			to = BarnConfig.INSIDE
 			_inside_time = 0.0
 	if to != "" and _go("barnaby", to):
+		cue.emit("barnaby_spurs")
 		cue.emit("barnaby_whistle")
 
 
 func _tick_barnaby(delta: float) -> void:
+	if pos["barnaby"] == BarnConfig.DOOR:
+		_door_time += delta
 	if pos["barnaby"] != BarnConfig.INSIDE:
 		return
 	_inside_time += delta

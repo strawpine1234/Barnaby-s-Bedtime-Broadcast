@@ -3,7 +3,7 @@ Positions are written in the sketch's own pixels so they can be checked against 
 it (re)builds scene ALLEY. North is the top of the sketch (+Y).
 The user asked for a bigger bowling room: its east wall is at x 1340, 300 px past the sketch's."""
 import bpy, bmesh, math
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 S = 0.035                        # metres per sketch pixel: the building comes out about 42 x 17 m
 H = 3.2                          # wall height
@@ -97,9 +97,6 @@ wall((494, 520), (494, 550))
 wall((494, 412), (494, 428)); wall((494, 505), (494, 520))
 wall((494, 428), (494, 505), h=0.9); wall((494, 428), (494, 505), h=H - 2.4, z0=2.4)
 slab("oneway_glass", 493, 428, 495, 505, 0.9, 2.4, GLASS)
-slab("desk", 540, 462, 622, 486, 0.72, 0.8, WOOD)
-for x in (543, 619): slab(f"desk_leg{x}", x - 3, 464, x + 3, 484, 0, 0.72, WOOD)
-slab("monitor", 541, 466, 562, 470, 0.8, 1.08, PROP)
 slab("ball_return", 640, 430, 662, 486, 0, 0.75, PROP)
 for i in range(3): cyl(f"desk_ball{i}", P(651, 440 + i * 18, 0.87), 0.13, 0.22, STAND, 0.08)
 
@@ -121,6 +118,7 @@ exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_seating.py").r
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_lounge.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_curtains.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_gates.py").read())   # the drop door, its pull bar and the window shutter
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_desk.py").read())    # the guard's desk and its 1982 computer
 slab("stage", 1288, 252, 1338, 405, 0.0, 0.6, WOOD)
 slab("stage_curtain", 1332, 252, 1338, 405, 0.6, H, METAL)
 slab("stage_header", 1288, 252, 1296, 405, H - 0.35, H, WOOD)
@@ -129,10 +127,8 @@ for y in (252, 405): slab(f"stage_post{y}", 1288, y - 3, 1296, y + 3, 0.6, H, WO
 # ---------------- furniture so the rooms read ----------------
 slab("break_table", 625, 190, 680, 222, 0.7, 0.76, WOOD); slab("break_leg", 648, 202, 658, 210, 0, 0.7, PROP)
 for i in range(4): slab(f"locker{i}", 690 + i * 14, 161, 702 + i * 14, 176, 0, 2.0, PROP)
-counter("k_counter_n", 345, 280, 405, 298, 0.9, "swe"); counter("k_island", 390, 340, 470, 362, 0.9)
-slab("k_stove", 516, 290, 535, 340, 0, 0.95, PROP); slab("k_fridge", 340, 385, 372, 409, 0, 2.0, PROP)
-slab("m_bench", 336, 163, 440, 182, 0, 0.9, WOOD); slab("m_shelf", 336, 200, 352, 268, 0, 2.2, PROP)
-slab("m_crates", 470, 235, 505, 268, 0, 0.8, WOOD); slab("m_stand", 508, 244, 532, 269, 0, 1.4, PROP)
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_kitchen.py").read())
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_workshop.py").read())   # the maintenance room
 shoe_cubbies(626, 270, 640, 380, 2.2)
 
 # ---------------- Ricky's own stage: a curved recess open to the back walkway ----------------
@@ -174,8 +170,8 @@ CAMS = {
     3:  ("Lanes, back",      (1330, 73),  (1215, 185), 2.9, 0.4),
     4:  ("Over the lanes",   (1044, 168), (1285, 330), 3.0, 0.5),
     5:  ("Break room",       (548, 168),  (655, 250), 2.9, 0.6),
-    6:  ("Kitchen",          (530, 402),  (470, 325), 2.9, 0.3),
-    7:  ("Staff hallway",    (550, 404),  (592, 280), 2.8, 0.9),
+    6:  ("Kitchen",          (478, 405),  (476, 322), 2.9, 0.3),
+    7:  ("Staff hallway",    (550, 404),  (590, 325), 2.8, 0.9),
     8:  ("Shoe & ball rental", (630, 400), (710, 295), 2.9, 0.7),
     9:  ("Prize counter",    (134, 544),  (240, 420), 2.9, 0.6),
     10: ("Pin & ball storage", (674, 472), (775, 540), 2.8, 0.4),
@@ -292,7 +288,7 @@ slab("greenline", 546, 408, 622, 416, 3.95, 4.0, MANUAL, "mark")
 # the player's two views from the chair
 for nm, look, lens in (("post_front", (584, 405), 16), ("post_left", (494, 470), 16), ("post_right", (643, 508), 16)):
     cd = bpy.data.cameras.new("al_" + nm); cd.lens = lens; cd.clip_start = 0.05
-    c = bpy.data.objects.new("al_" + nm, cd); sc.collection.objects.link(c); c.location = P(590, 522, 1.55)
+    c = bpy.data.objects.new("al_" + nm, cd); sc.collection.objects.link(c); c.location = P(590, 486, 1.55)
     c.rotation_euler = (P(*look, 0.45 if nm == "post_right" else 1.35) - c.location).to_track_quat("-Z", "Y").to_euler(); CAM_OBJ[nm] = c
 
 cd = bpy.data.cameras.new("al_top"); cd.type = "ORTHO"; cd.ortho_scale = 44.0

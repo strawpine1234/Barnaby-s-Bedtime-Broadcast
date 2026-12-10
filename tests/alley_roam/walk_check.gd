@@ -46,7 +46,7 @@ func _init() -> void:
 	roam.go_to_post()
 	roam.player.position = roam.at(roam.SLAB_AT, 0.02)
 	_key(KEY_E, true)
-	for i in 90: # It shuts in a second now.
+	for i in 150: # It shuts in about two seconds now.
 		await physics_frame
 	if roam.slab_pos < 0.99:
 		failures += 1

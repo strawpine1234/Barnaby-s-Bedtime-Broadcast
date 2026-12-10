@@ -8,7 +8,7 @@ extends SceneTree
 const VIEWS := [
 	[Vector2(765, 425), Vector2(900, 210), 1.7, 0.7], [Vector2(965, 190), Vector2(1250, 330), 1.8, 0.4],
 	[Vector2(262, 300), Vector2(168, 130), 1.6, 0.9], [Vector2(405, 538), Vector2(440, 412), 1.6, 1.3],
-	[Vector2(526, 400), Vector2(390, 300), 1.7, 0.9], [Vector2(590, 522), Vector2(584, 405), 1.55, 1.35],
+	[Vector2(526, 400), Vector2(390, 300), 1.7, 0.9], [Vector2(590, 486), Vector2(584, 405), 1.55, 1.35],
 ]
 
 

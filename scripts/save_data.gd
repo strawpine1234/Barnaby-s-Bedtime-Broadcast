@@ -4,6 +4,7 @@ extends RefCounted
 ## unlocked: highest night the player may start. pending: the objective that must
 ## be finished before the next night unlocks (0 for none). memos: numbers found.
 ## volume: percent. notice: whether the missing notice has been seen in a hall.
+## barn_unlocked: highest night of Tape 1 the player may start (Tape 1 has no jobs between nights).
 ## subtitles, cctv, vhs: options, on by default. sensitivity: edge panning speed, percent.
 
 const DEFAULT_PATH := "user://save.json"
@@ -13,7 +14,7 @@ const SENSITIVITY_MAX := 200
 
 static func load_all(path := DEFAULT_PATH) -> Dictionary:
 	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false,
-			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100}
+			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100, "barn_unlocked": 1}
 	if not FileAccess.file_exists(path):
 		return save
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -21,6 +22,8 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 		return save
 	if data.get("unlocked") is float:
 		save["unlocked"] = clampi(int(data["unlocked"]), 1, NightConfig.NIGHT_COUNT)
+	if data.get("barn_unlocked") is float:
+		save["barn_unlocked"] = clampi(int(data["barn_unlocked"]), 1, BarnConfig.NIGHT_COUNT)
 	if data.get("pending") is float:
 		save["pending"] = clampi(int(data["pending"]), 0, NightConfig.NIGHT_COUNT)
 	if data.get("volume") is float:
@@ -64,6 +67,13 @@ static func complete_night(night: int, path := DEFAULT_PATH) -> void:
 	var save := load_all(path)
 	save["unlocked"] = maxi(save["unlocked"], mini(night + 1, NightConfig.NIGHT_COUNT))
 	save["pending"] = 0
+	_store(save, path)
+
+
+## A Tape 1 night survived to 6 AM: the next one may be started.
+static func complete_barn_night(night: int, path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	save["barn_unlocked"] = maxi(save["barn_unlocked"], mini(night + 1, BarnConfig.NIGHT_COUNT))
 	_store(save, path)
 
 

@@ -1,0 +1,388 @@
+class_name AlleyWorld
+extends Node3D
+## The Tape 1 bowling alley in 3D: the building and its lights, the guard post's door, shutter and hatch lid,
+## the fourteen cameras and the animatronics at their spots. The night (scripts/barn_view.gd) and the
+## walkthrough (tests/alley_roam) are both built on it. alley.glb comes from blender/barn/alley_export.py.
+## Positions here are in the floor sketch's pixels.
+
+## Walk around the grey Tape 1 alley to test the layout. Not part of the game (tests/ is left out of builds).
+## alley.glb comes from blender/barn/alley_export.py. Positions here are in the floor sketch's pixels.
+const S := 0.035 ## Metres per sketch pixel, as in alley_blockout.py.
+const EYE := 1.55
+const START := Vector2(590, 486) ## The guard's chair.
+## Camera number: [point, looks at, height, aim height, lens mm], copied from alley_blockout.py.
+const CAMS := {
+	"1": [Vector2(137, 74), Vector2(230, 175), 2.9, 0.6, 17], "2": [Vector2(476, 102), Vector2(492, 176), 2.9, 0.9, 17],
+	"3": [Vector2(1330, 73), Vector2(1215, 185), 2.9, 0.4, 17], "4": [Vector2(1044, 168), Vector2(1285, 330), 3.0, 0.5, 17],
+	"5": [Vector2(548, 168), Vector2(655, 250), 2.9, 0.6, 17], "6": [Vector2(478, 405), Vector2(476, 322), 2.9, 0.3, 17],
+	"7": [Vector2(550, 404), Vector2(590, 325), 2.8, 0.9, 17], "8": [Vector2(630, 400), Vector2(710, 295), 2.9, 0.7, 17],
+	"9": [Vector2(134, 544), Vector2(240, 420), 2.9, 0.6, 17], "10": [Vector2(674, 472), Vector2(775, 540), 2.8, 0.4, 22],
+	"11": [Vector2(1332, 542), Vector2(1190, 420), 2.9, 0.5, 17], "12": [Vector2(343, 165), Vector2(435, 262), 2.9, 0.4, 17],
+	"13": [Vector2(815, 452), Vector2(722, 418), 2.8, 0.3, 20], "14": [Vector2(521, 424), Vector2(521, 468), -0.28, -1.0, 17],
+}
+## Every spot: [point, floor height]. STOPS in alley_routes.py, plus the four homes.
+const SPOTS := {
+	"STAGE": [Vector2(1313, 330), 0.6], "PERCH": [Vector2(491, 174), 0.4], "KENNEL": [Vector2(1219, 524), 0.05],
+	"DOOR": [Vector2(584, 390.4), 0.0], # Right outside the drop door.
+	"B1": [Vector2(1297, 146), 0.0], "B2": [Vector2(1135, 253), 0.12], "B3": [Vector2(677, 272), 0.0],
+	"B4": [Vector2(702, 236), 0.0], "B5": [Vector2(560, 352), 0.0],
+	"S1": [Vector2(1230, 128), 0.0], "S2": [Vector2(189, 212), 0.0], "S3": [Vector2(298, 428), 0.0],
+	"S4": [Vector2(510, 350), 0.0], "S5": [Vector2(399, 259), 0.0], "S6": [Vector2(606, 350), 0.0],
+	"R1": [Vector2(241, 126), 0.0], "R2": [Vector2(162, 441), 0.0], "R3": [Vector2(467, 466), 0.0],
+	"H1": [Vector2(848, 532), 0.0], "H2": [Vector2(886, 447), 0.0], "H3": [Vector2(771, 404), 0.0], "H4": [Vector2(521, 465), -1.4],
+}
+## Office mode: the things you shut by clicking and holding on them, by the name of the model the crosshair is on.
+## Area names for the screen, first match wins.
+const AREAS := [
+	["Guard post", Rect2(494, 412, 172, 138)], ["Staff hallway", Rect2(538, 258, 85, 154)],
+	["Break room", Rect2(538, 159, 213, 99)], ["Maintenance", Rect2(332, 159, 206, 117)],
+	["Kitchen", Rect2(332, 276, 206, 136)], ["Shoe & ball rental", Rect2(623, 258, 128, 154)],
+	["Pin & ball storage", Rect2(666, 464, 209, 86)], ["Main stage", Rect2(1288, 252, 52, 153)],
+	["Bowling lanes", Rect2(815, 64, 525, 366)], ["Arcade", Rect2(128, 64, 150, 175)],
+	["Prize counter", Rect2(128, 380, 140, 170)], ["Main entrance", Rect2(268, 430, 226, 120)],
+]
+const CLICKABLE := {
+	"al_drop_door": "slab", "al_gate_header": "slab",
+	"al_shutter": "shutter", "al_shutter_hood": "shutter", "al_hatch_out_lid": "hatch",
+}
+const CLICK_RANGE := 8.0
+const TORCH_LIGHT := 0.25 ## The strength of your flashlight: very, very weak.
+const CAM_LIGHT := 0.18 ## And of a camera's beam.
+const HATCH_OPEN_DEG := 17.0 ## How far the out hatch's lid stands open in alley.glb.
+const LOOK_YAW := Vector2(-140.0, 100.0) ## Degrees right and left of straight ahead you can turn in the office.
+const LOOK_PITCH := Vector2(-50.0, 35.0)
+var player: CharacterBody3D
+var head: Camera3D
+var cams := {}
+var figures := Node3D.new()
+var ceiling: Array[Node] = []
+var view := "walk" ## walk, cams, map
+var cam := "1"
+var env: Environment
+var lamps: Node3D
+var flat: Node3D
+var lit := true
+var cam_light: SpotLight3D
+var night := false ## Every light turned down to AlleyLights.NIGHT.
+var world: Node3D
+var torch: SpotLight3D ## The flashlight, carried in night mode.
+var torch_on := true
+var clicker: AudioStreamPlayer ## The flashlight's switch.
+var slab: Node3D
+var shutter: Node3D
+var lid: Node3D ## The out hatch's lid, in the guard post.
+var lid_open: Basis
+var lid_shut: Basis
+var yaw := 0.0 ## Radians, office only.
+var pitch := 0.0
+var fig_groups: Array = [] ## [group, who letter, spot, model, name tag] for every figure.
+
+
+## Sketch pixels and a height to world metres (Blender's north, +Y, is -Z here).
+static func at(p: Vector2, y := 0.0) -> Vector3:
+	return Vector3((p.x - 584.0) * S, y, (p.y - 307.0) * S)
+
+
+func _ready() -> void:
+	_build_world()
+	_build_player()
+	_build_cameras()
+	_build_figures()
+
+
+func _paint(color: Color, unshaded := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.9
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+func _box(parent: Node, centre: Vector3, size: Vector3, color: Color, unshaded := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = _paint(color, unshaded)
+	mi.mesh = mesh
+	mi.position = centre
+	parent.add_child(mi)
+	return mi
+
+
+func _build_world() -> void:
+	var alley: Node3D = load("res://assets/alley/alley.glb").instantiate()
+	add_child(alley)
+	world = alley
+	for mi: MeshInstance3D in alley.find_children("*", "MeshInstance3D", true, false):
+		if mi.name.begins_with("al_ceilcov"):
+			ceiling.append(mi) # Hidden on the map; nothing to bump into.
+		elif not mi.name.begins_with("al_floorcov") and not mi.name.begins_with("al_doorcurtain") and not mi.name.begins_with("al_lamp_"): # Floor coverings, cloth you brush past, light fittings.
+			mi.create_convex_collision()
+	slab = alley.find_child("al_drop_door", true, false)
+	shutter = alley.find_child("al_shutter", true, false) # Both slide straight down: the door 2.15 m, the shutter 1.5 m.
+	# The lid turns about the hinge pin, which is its node's origin; Blender's +Y is -Z here.
+	lid = alley.find_child("al_hatch_out_lid", true, false)
+	lid_open = lid.transform.basis
+	lid_shut = Basis((lid_open * Vector3(0, 0, -1)).normalized(), deg_to_rad(HATCH_OPEN_DEG)) * lid_open
+
+	AlleyLights.quality(get_viewport())
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.02, 0.025)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	lamps = AlleyLights.build(self, alley, at(SPOTS["STAGE"][0], 0.9))
+	flat = Node3D.new() # The old even light, to compare against with L.
+	add_child(flat)
+	for turn: Vector3 in [Vector3(-55, 35, 0), Vector3(-30, -140, 0)]:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = turn
+		sun.light_energy = 0.55 if turn.y > 0 else 0.25
+		flat.add_child(sun)
+	cam_light = SpotLight3D.new()
+	cam_light.light_energy = CAM_LIGHT
+	cam_light.light_color = Color(1.0, 0.93, 0.8)
+	cam_light.light_specular = 0.2
+	cam_light.spot_range = 45.0 # To the far end of the lanes, faintly.
+	cam_light.spot_attenuation = 0.35
+	cam_light.spot_angle = 11.0
+	cam_light.spot_angle_attenuation = 1.2
+	cam_light.shadow_enabled = true
+	cam_light.shadow_bias = 0.03
+	cam_light.visible = false
+	add_child(cam_light)
+	set_lit(true)
+
+
+## The alley's own lamps and shadows, or the flat light it had before.
+func set_lit(on: bool) -> void:
+	lit = on
+	lamps.visible = on
+	flat.visible = not on
+	if on:
+		AlleyLights.environment(env)
+	else:
+		env.ambient_light_color = Color(0.75, 0.77, 0.85)
+		env.ambient_light_energy = 0.45
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		env.ssao_enabled = false
+		env.glow_enabled = false
+	AlleyLights.night(lamps, world, env, night and on, on)
+	_show_cam_light()
+	_show_torch()
+	_show_eyes()
+
+
+## At night a camera is blind but for its own weak flashlight, there only while you watch it.
+func _show_cam_light() -> void:
+	cam_light.visible = night and lit and view == "cams"
+	if cam_light.visible:
+		aim_cam_light(Vector2(0.5, 0.5))
+
+
+## Swings the beam from the watched camera to a point of its picture (0 to 1 across and down).
+func aim_cam_light(uv: Vector2) -> void:
+	var from: Camera3D = cams[cam]
+	var along := from.project_ray_normal(uv * from.get_viewport().get_visible_rect().size)
+	# Just ahead of the lens, so the camera's own housing does not shade it.
+	cam_light.look_at_from_position(from.global_position + along * 0.2, from.global_position + along * 2.0,
+			Vector3.UP)
+
+
+## Night mode, in the alley's own lighting (so it also leaves the flat light).
+func set_night(on: bool) -> void:
+	night = on
+	set_lit(true)
+
+
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.25
+	capsule.height = 1.7
+	shape.shape = capsule
+	shape.position.y = 0.85
+	player.add_child(shape)
+	player.floor_snap_length = 0.4
+	head = Camera3D.new()
+	head.position.y = EYE
+	head.fov = 70
+	head.near = 0.05
+	player.add_child(head)
+	torch = SpotLight3D.new()
+	torch.position = Vector3(0.2, -0.2, -0.05) # Held low on the right, so its shadows show.
+	torch.rotation_degrees = Vector3(1.2, 1.4, 0) # Aimed back to the middle of the view.
+	torch.light_color = Color(1.0, 0.95, 0.84)
+	torch.light_energy = TORCH_LIGHT
+	torch.spot_range = 14.0
+	torch.spot_angle = 27.0
+	torch.spot_angle_attenuation = 1.4
+	torch.spot_attenuation = 0.8
+	torch.shadow_enabled = true
+	torch.shadow_bias = 0.03
+	torch.visible = false
+	head.add_child(torch)
+	clicker = AudioStreamPlayer.new()
+	clicker.volume_db = -6.0
+	add_child(clicker)
+	add_child(player)
+	go_to_post()
+	head.make_current()
+
+
+## Only while walking at night: it is in your hand, not on the cameras or the map.
+func _show_torch() -> void:
+	if torch:
+		torch.visible = torch_on and night and lit and view == "walk"
+
+
+## Back to the guard's chair, facing the slab door.
+func go_to_post() -> void:
+	player.position = at(START, 0.02)
+	player.velocity = Vector3.ZERO
+	player.rotation = Vector3.ZERO
+	head.rotation = Vector3.ZERO
+	yaw = 0.0
+	pitch = 0.0
+
+
+func look_by(dx: float, dy: float) -> void:
+	yaw = clampf(yaw - dx, deg_to_rad(LOOK_YAW.x), deg_to_rad(LOOK_YAW.y))
+	pitch = clampf(pitch - dy, deg_to_rad(LOOK_PITCH.x), deg_to_rad(LOOK_PITCH.y))
+	player.rotation.y = yaw
+	head.rotation.x = pitch
+
+
+## What the crosshair is directly on: "slab", "shutter", "hatch" or "".
+func aim() -> String:
+	var from := head.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, from - head.global_transform.basis.z * CLICK_RANGE)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return ""
+	var node: Node = hit.collider
+	while node and node != self:
+		if CLICKABLE.has(String(node.name)):
+			return CLICKABLE[String(node.name)]
+		node = node.get_parent()
+	return ""
+
+
+func _build_cameras() -> void:
+	for n: String in CAMS:
+		var d: Array = CAMS[n]
+		var c := Camera3D.new()
+		c.keep_aspect = Camera3D.KEEP_WIDTH
+		c.fov = rad_to_deg(2.0 * atan(18.0 / d[4]))
+		c.near = 0.05
+		add_child(c)
+		c.look_at_from_position(at(d[0], d[2]), at(d[1], d[3]))
+		cams[n] = c
+
+
+func _build_figures() -> void:
+	add_child(figures)
+	var heights := {"B": 1.56, "S": 1.10, "R": 1.07, "H": 0.93}
+	var homes := {"STAGE": [["B", Vector2(1313, 330)], ["S", Vector2(1313, 292)]], "PERCH": [["R", Vector2(491, 174)]], "KENNEL": [["H", Vector2(1219, 524)]], "DOOR": [["B", Vector2(584, 390.4)]]}
+	for spot: String in SPOTS:
+		var floor_y: float = SPOTS[spot][1]
+		for entry: Array in homes.get(spot, [[spot[0], SPOTS[spot][0]]]):
+			var who: String = entry[0]
+			var base := at(entry[1], floor_y)
+			var group := Node3D.new()
+			figures.add_child(group)
+			var body := AlleyCast.figure(who)
+			group.add_child(body)
+			_pose(body, who, spot, base)
+			var tag := Label3D.new()
+			tag.text = spot if spot.length() == 2 else {"B": "Barnaby", "S": "Sally", "R": "Ricky", "H": "Hank"}[who]
+			tag.pixel_size = 0.004
+			tag.font_size = 48
+			tag.outline_size = 12
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			var tall: float = 1.0 if spot == "B3" else heights[who] * AlleyCast.SIZE[who] + 0.2 # At B3 he is right under the camera.
+			tag.position = Vector3(body.position.x, base.y + tall, body.position.z)
+			group.add_child(tag)
+			fig_groups.append([group, who, spot, body, tag])
+	_show_eyes()
+
+
+## Puts a figure in its spot's pose (AlleyPoses), resting on whatever is under it and staring into its camera
+## (outside the door, where there is no camera, at the guard).
+func _pose(body: Node3D, who: String, spot: String, base: Vector3) -> void:
+	var d: Array = AlleyPoses.SPOTS.get(who + "/" + spot, AlleyPoses.SPOTS[spot])
+	base += Vector3(d[1].x, 0, d[1].y)
+	if d[2] != null:
+		base.y = d[2]
+	var yaw_to := 0.0
+	if d[3] != "":
+		var to: Vector3 = cams[d[3]].global_position - base
+		yaw_to = atan2(to.x, to.z)
+	AlleyPoses.apply(body, who, d[0])
+	body.position = base
+	body.rotation.y = yaw_to + deg_to_rad(d[4])
+	body.position.y += base.y - AlleyPoses.lowest(body)
+	var seen: Vector3 = cams[BarnConfig.SPOT_CAM[spot]].global_position if BarnConfig.SPOT_CAM.has(spot) else at(START, EYE)
+	AlleyPoses.stare(body, who, d[0], seen)
+
+
+## Eye pinpoints only in the dark: at night, and not while your flashlight is on that character.
+## The name tags are the other way about, as they would glow.
+func _show_eyes() -> void:
+	var dark := night and lit and view != "map"
+	for entry: Array in fig_groups:
+		var body: Node3D = entry[3]
+		entry[4].visible = not (night and lit)
+		AlleyCast.set_dark(body, dark and not _torch_on_figure(body))
+
+
+## Whether your flashlight, or the beam of the camera you are watching, is on that character.
+func _torch_on_figure(body: Node3D) -> bool:
+	if not body.is_visible_in_tree():
+		return false
+	var eyes: Node3D = body.get_meta("eyes")
+	var face: Vector3 = eyes.get_child(0).global_position
+	for light: SpotLight3D in [torch, cam_light]:
+		if not light.visible:
+			continue
+		for point: Vector3 in [face, body.global_position.lerp(face, 0.6)]:
+			var to := point - light.global_position
+			if to.length() > light.spot_range or (-light.global_transform.basis.z).angle_to(to) > deg_to_rad(light.spot_angle * 0.9):
+				continue
+			var eye := head.global_position if light == torch else light.global_position
+			var ray := PhysicsRayQueryParameters3D.create(eye, point)
+			ray.exclude = [player.get_rid()]
+			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				return true
+	return false
+
+
+func set_view(v: String) -> void:
+	view = v
+	for tiles: MeshInstance3D in ceiling:
+		tiles.visible = v != "map"
+	match v:
+		"walk": head.make_current()
+		"cams": cams[cam].make_current()
+	_show_torch()
+	_show_cam_light()
+
+
+func show_cam(id: String) -> void:
+	if cams.has(id):
+		cam = id
+		set_view("cams")
+
+
+## The drop door, shutter and hatch lid as far shut as given (0 to 1). rattle shakes the lid.
+func place_doors(slab_to: float, shutter_to: float, lid_to: float, rattle := 0.0) -> void:
+	if not slab.has_meta("up"):
+		slab.set_meta("up", slab.position.y)
+	slab.position.y = float(slab.get_meta("up")) - 2.15 * slab_to
+	shutter.position.y = -1.5 * shutter_to
+	lid.transform.basis = Basis((lid_open * Vector3(0, 0, -1)).normalized(), rattle) * lid_open.slerp(lid_shut, lid_to)

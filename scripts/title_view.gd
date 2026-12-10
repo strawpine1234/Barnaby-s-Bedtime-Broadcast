@@ -2,9 +2,11 @@ class_name TitleView
 extends Control
 ## The title screen: sitting on the studio floor in front of an old television.
 ## The set stands on a video recorder: it shows no signal until a tape from the
-## rack on the right is put in. The books on the left are buttons.
+## rack on the right is put in. The books on the left are buttons. With Tape 1 in,
+## the pages are drawn as BarnMenu has them.
 
 signal night_chosen(night: int)
+signal barn_night_chosen(night: int) ## A night of Tape 1.
 signal objective_chosen(number: int)
 signal fullscreen_pressed
 signal quit_pressed
@@ -15,6 +17,8 @@ const TUBE := Vector2(640, 480) ## The picture on the television, before it is b
 const BULGE := 0.14 ## Same as in crt.gdshader.
 const WARM_UP := 1.6
 const START := Rect2(184, 358, 272, 96)
+const BARN_START := Rect2(80, 358, 232, 96) ## Tape 1 has two: play on, or pick a night.
+const BARN_NIGHTS := Rect2(328, 358, 232, 96)
 const INK := Color(0.04, 0.05, 0.11)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
@@ -22,7 +26,7 @@ const BOOKS := ["settings", "fullscreen", "art", "credits"]
 const POWER_AT := Vector2(940, 464) ## The power button on the television's side panel.
 const POWER_R := 19.0
 ## The tapes the player has, by rack slot.
-const TAPES := {2: "TAPE 2: TRISTFUL"}
+const TAPES := {2: "TAPE 2: TRISTFUL", 1: "TAPE 1: INCEPTION"}
 const LOAD_SEC := 1.6 ## A tape's trip from the rack into the recorder, and back out.
 ## The parts of that trip, as shares of it: drawn out of its slot, carried to the
 ## mouth, drawn back into the machine, and the flap dropping shut behind it.
@@ -149,11 +153,13 @@ func open(to: String) -> void:
 		"credits":
 			_add("back", Rect2(220, 396, 200, 58), "Back")
 		"title":
-			buttons = [{"id": "start", "rect": START, "text": ""}]
+			buttons = [{"id": "start", "rect": BARN_START if inserted == 1 else START, "text": ""}]
+			if inserted == 1:
+				buttons.append({"id": "nights", "rect": BARN_NIGHTS, "text": ""})
 		"nights":
-			if _save["pending"] > 0:
+			if _save["pending"] > 0 and inserted != 1:
 				_add("objective", Rect2(60, 92, 520, 62), "Continue")
-			for night in range(1, int(_save["unlocked"]) + 1):
+			for night in range(1, int(_save["barn_unlocked" if inserted == 1 else "unlocked"]) + 1):
 				var i := night - 1
 				_add("night %d" % night, Rect2(60 + i % 2 * 270, 170 + i / 2 * 72, 250, 60), "Night %d" % night)
 			_add("back", Rect2(220, 396, 200, 58), "Back")
@@ -220,10 +226,14 @@ func press(id: String) -> void:
 		return
 	match id:
 		"start":
-			if _save["unlocked"] == 1 and _save["pending"] == 0:
+			if inserted == 1: # On with the latest night reached.
+				barn_night_chosen.emit(int(_save["barn_unlocked"]))
+			elif _save["unlocked"] == 1 and _save["pending"] == 0:
 				night_chosen.emit(1)
 			else:
 				_retune("nights")
+		"nights":
+			_retune("nights")
 		"settings", "art", "credits":
 			_retune(_home() if page == id else id)
 		"eject":
@@ -252,7 +262,8 @@ func press(id: String) -> void:
 		"next":
 			turn(1)
 		_:
-			night_chosen.emit(int(id.trim_prefix("night ")))
+			var chosen := barn_night_chosen if inserted == 1 else night_chosen
+			chosen.emit(int(id.trim_prefix("night ")))
 
 
 ## Leaf through the concept art book; it goes round from the last page to the first.
@@ -367,7 +378,7 @@ func _process(delta: float) -> void:
 			loading = 0
 		elif not _ejecting and _load_t >= LOAD_SEC:
 			_insert()
-	if page == "nosignal":
+	if page == "nosignal" or inserted == 1: # The snow, or the chasing bulbs.
 		_page_layer.queue_redraw()
 	var over := _dragging if _dragging != "" else spot_at(get_local_mouse_position())
 	if over != _hover:
@@ -523,8 +534,15 @@ func _draw_page() -> void:
 	if page == "nosignal":
 		_draw_no_signal()
 		return
-	paper.draw_rect(Rect2(Vector2.ZERO, TUBE), Color(0.05, 0.075, 0.15))
+	var barn := inserted == 1
+	if barn:
+		BarnMenu.backdrop(paper, TUBE, clock)
+	else:
+		paper.draw_rect(Rect2(Vector2.ZERO, TUBE), Color(0.05, 0.075, 0.15))
 	if page == "title":
+		if barn:
+			BarnMenu.title(paper, TUBE, BARN_START, BARN_NIGHTS, _hover)
+			return
 		paper.draw_texture_rect(_art["title"], Rect2(48, 22, 544, 321), false)
 		var grow := 8.0 if _hover == "start" else 0.0
 		paper.draw_texture_rect(_art["start"], START.grow(grow), false,
@@ -532,17 +550,26 @@ func _draw_page() -> void:
 		return
 	var heading: String = {"nights": "Tonight's episode", "settings": "Settings", "art": "Concept art",
 			"credits": "Credits"}[page]
-	_write(heading, Rect2(0, 22, TUBE.x, 60), 44, GOLD)
+	if barn:
+		BarnMenu.heading(paper, TUBE, heading)
+	else:
+		_write(heading, Rect2(0, 22, TUBE.x, 60), 44, GOLD)
 	if page == "art":
 		_draw_art()
 	elif page == "credits":
 		var lines := ["Barnaby's Bedtime Broadcast", "An original fan-made horror game", "Built with Godot and Blender",
 				"Made with help from Claude Code"]
+		if barn: # The lettering's licence asks to be named.
+			lines.append("Rye font by Sorkin Type (SIL OFL)")
 		for i in lines.size():
 			_write(lines[i], Rect2(0, 120 + i * 56, TUBE.x, 50), 28, CREAM)
 	for button: Dictionary in buttons:
 		var lit: bool = button["id"] == _hover
 		var rect: Rect2 = button["rect"]
+		if barn:
+			BarnMenu.plank(paper, rect, lit, float(button.get("fill", -1.0)))
+			_write(button["text"], rect, button["size"] - 4, CREAM)
+			continue
 		var radius := mini(26, int(rect.size.y / 2))
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(0.82, 0.41, 0.29) if lit else Color(0.5, 0.21, 0.16)
@@ -577,6 +604,9 @@ func _draw_art() -> void:
 
 
 func _write(text: String, rect: Rect2, font_size: int, color: Color) -> void:
+	if inserted == 1:
+		BarnMenu.letters(_page_layer, text, rect.get_center(), font_size, color)
+		return
 	var at := Vector2(rect.position.x, rect.get_center().y + (_font.get_ascent(font_size) - _font.get_descent(font_size)) / 2.0)
 	_page_layer.draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 14, INK)
 	_page_layer.draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 4, color)
