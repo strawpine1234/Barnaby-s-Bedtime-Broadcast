@@ -89,6 +89,7 @@ func _run() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	DirAccess.remove_absolute(SAVE)
 	root.size = Vector2i(1280, 720)
+	await process_frame # Until the tree is running, a new view is not set up, so nothing could be held still.
 
 	# --- Every room ---------------------------------------------------------
 	var view := fresh(2)
@@ -107,14 +108,16 @@ func _run() -> void:
 			if view._door_to(id, to).is_empty():
 				linked.append("%s>%s" % [id, to])
 	results["every link of the map is a door: %s" % [linked]] = linked.is_empty()
-	results["every room has floor for the hunters"] = view.rooms.values().all(
-			func(r: Dictionary) -> bool: return r["spots"].size() >= 10)
+	results["every room has floor for the hunters"] = view.rooms.keys().all( # They never go in the Staff Room.
+			func(id: String) -> bool: return id == Objective3D.STAFF or view.rooms[id]["spots"].size() >= 10)
 	view.toggle_light()
 	await _snap("j3d_booth")
 	# Walk out of each doorway of each room and straight back: nothing wedges you.
 	var wedged := []
 	for id: String in view.rooms:
 		for door: Dictionary in view.rooms[id]["doors"]:
+			if id == Objective3D.STAFF or door["to"] == Objective3D.STAFF:
+				continue # Locked until the notes are found; checked further down.
 			view._enter(id, door)
 			view._cut = 0.0
 			view._body.rotation.y = atan2(door["normal"].x, door["normal"].z) + 0.3 # Back towards it, at a slant.
@@ -135,7 +138,7 @@ func _run() -> void:
 	var shut := []
 	for id: String in view.rooms:
 		for door: Dictionary in view.rooms[id]["doors"]:
-			if door["to"] == "":
+			if door["to"] == "" or id == Objective3D.STAFF or door["to"] == Objective3D.STAFF:
 				continue
 			view._enter(id, door)
 			view._body.rotation.y = atan2(door["normal"].x, door["normal"].z) # Facing the doorway.
@@ -395,39 +398,75 @@ func _run() -> void:
 	view._enter("1B", view._door_to("1B", "4A"))
 	view._cut = 0.0
 	view.light_on = true
+	var barnaby: Dictionary = view.hunters["barnaby"]
+	view._place("barnaby", "6", view._any_spot("6"))
+	results["he has legs to walk on"] = ["leg_l", "leg_r", "shin_l", "shin_r"].all(
+			func(j: String) -> bool: return not barnaby["joints"][j].find_children("*", "MeshInstance3D", true, false).is_empty())
+	view._place("wallace", "", Vector3.ZERO) # Nobody in his way.
+	barnaby["next"] = 0.0
+	var seen := {"6": true}
+	var rings := 0
+	var entries := 0
+	var stepped := 0.0
+	var was: String = barnaby["room"]
+	view.caption = ""
+	var post: String = view.room
+	var was_at: Transform3D = view._body.global_transform # Showing another room moves you there.
+	view._show_room("B") # Out of his way too.
+	view._settle = 9999.0
+	for i in 1800: # A minute and a half of him alone.
+		view._tick_barnaby(0.05)
+		view._animate("barnaby", 0.05)
+		stepped = maxf(stepped, absf(barnaby["joints"]["leg_l"].rotation.x))
+		if "bell rings" in view.caption:
+			rings += 1
+			view.caption = ""
+		if barnaby["room"] != was:
+			entries += 1
+			was = barnaby["room"]
+			seen[was] = true
+	results["Barnaby walks from room to room %s" % [seen.keys()]] = seen.size() > 2 and stepped > 0.2
+	results["and never into the booth"] = not seen.has("B")
+	results["his bell rings once for each room he enters (%d of %d)" % [rings, entries]] = rings == entries and entries > 2
+	view._show_room(post)
+	view._body.global_transform = was_at
 	in_front(view, "barnaby", 5.0)
-	var away: Vector3 = view._local_player() - view.hunters["barnaby"]["at"]
-	view.hunters["barnaby"]["node"].rotation.y = atan2(away.x, away.z) + 0.6 # Facing a little away.
-	await process_frame
-	var at: Vector3 = view.hunters["barnaby"]["at"]
-	var joints: Dictionary = view.hunters["barnaby"]["joints"]
-	var arm: Basis = joints["arm_l"].basis
-	var head: Basis = joints["head"].basis
+	barnaby["state"] = ""
+	view.light_on = true
+	var gap: float = Objective3D._flat(view._local_player() - barnaby["at"])
+	view.caption = ""
+	ticks(view, Objective3D.BARNABY_ALERT_SEC * 0.5)
+	results["in your room, he warns you first, even in your light"] = barnaby["state"] == "rush" and not view.over
+	ticks(view, 0.7)
+	results["then he rushes you"] = Objective3D._flat(view._local_player() - barnaby["at"]) < gap - 0.8
+	results["running, with no bell"] = barnaby["run"] > 0.9 and not "bell" in view.caption
 	ticks(view, 4.0)
-	results["in your light, Barnaby never moves"] = view.hunters["barnaby"]["at"] == at and not view.over
-	results["lit, his arms hold still"] = joints["arm_l"].basis.is_equal_approx(arm)
-	results["but his head turns to follow you"] = not joints["head"].basis.is_equal_approx(head) 			and signf(view.hunters["barnaby"]["look"].y) == -signf(0.6)
-	view.light_on = false
-	ticks(view, Objective3D.BARNABY_STEP_SEC + 0.1)
-	var nearer: float = Objective3D._flat(view._local_player() - view.hunters["barnaby"]["at"])
-	results["out of it, a step nearer"] = nearer < 4.6 and not view.over
-	ticks(view, Objective3D.BARNABY_STEP_SEC * 4)
-	results["and in the end he has you"] = view.over and not view._survived
+	results["and he kills you"] = view.over and not view._survived
 	view.queue_free()
 	view = fresh(5)
 	await process_frame
 	view._place("wallace", "", Vector3.ZERO)
 	view._enter("1B", view._door_to("1B", "4A"))
 	view._cut = 0.0
+	barnaby = view.hunters["barnaby"]
 	in_front(view, "barnaby", 4.0)
+	view.tick(0.05)
 	view.go_through(view._door_to("1B", "6"))
-	results["leave him unlit and he follows, right behind you"] = view.room == "6" and view.hunters["barnaby"]["room"] == "6"
-	view._cut = 0.0
-	view.light_on = true
-	view._place("barnaby", "6", view._local_player() + (-view._body.global_transform.basis.z) * 3.0, view._local_player())
+	ticks(view, 2.0)
+	results["get out of the room and you live"] = not view.over and barnaby["room"] == "1B" and barnaby["state"] == ""
+	view.queue_free()
+	view = fresh(5)
 	await process_frame
-	view.go_through(view._door_to("6", "1B"))
-	results["leave with your light on him and he stays"] = view.room == "1B" and view.hunters["barnaby"]["room"] == "6"
+	view._place("wallace", "", Vector3.ZERO)
+	view._show_room("6")
+	barnaby = view.hunters["barnaby"]
+	hide(view, "6")
+	view._place("barnaby", "6", view._any_spot("6"))
+	var went := false # He may well wander back in later.
+	for i in int(Objective3D.SEARCH_SEC + 25.0):
+		ticks(view, 1.0)
+		went = went or barnaby["room"] != "6"
+	results["hidden, he looks about and wanders on"] = not view.over and went
 	view.queue_free()
 
 	# --- Job 6: all of them, two at a time ----------------------------------
@@ -502,7 +541,7 @@ func _run() -> void:
 			view._place(each, "", Vector3.ZERO)
 		view._enter("1B", view._door_to("1B", "4A"))
 		view._cut = 0.0
-		view.light_on = false # Barnaby holds still in the light; in the dark he does not.
+		view.light_on = false
 		in_front(view, who, 2.6)
 		var h: Dictionary = view.hunters[who]
 		var d: Vector3 = view._local_player() - h["at"]

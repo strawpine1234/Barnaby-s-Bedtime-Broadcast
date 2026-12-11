@@ -665,6 +665,46 @@ def talons():
     save("talons_loop", crunch(room(faint_echo(x, True), .7, .22, 40, 2500, True), 2.0, 24, 2), 0.378, True)
 
 
+def heavy_step():
+    """Barnaby's foot: all his weight at once, the boards giving, and the metal in his leg."""
+    global rng
+    rng = np.random.default_rng(1957)
+    x = np.zeros(int(.6 * SR))
+    put(x, modes(.55, [(46, .13, 1.0), (71, .09, .85), (118, .06, .6), (190, .035, .4)]), 0, 1.0)
+    put(x, noise(.12, 60, 900, -3) * env(.12, .001, .022), 0, .75)
+    put(x, modes(.2, [(310, .03, 1), (487, .022, .6), (830, .012, .35)]), .012, .16) # Metal.
+    put(x, noise(.2, 90, 600, -3) * env(.2, .02, .05), .05, .22) # The floor settling.
+    save("heavy_step", crunch(room(x, .7, .2, 40, 2200), 2.2, 28, 2), .8)
+
+
+def dishes():
+    """Washing up on night 1's shift: one wet rub of the sponge, and a splash from the tap."""
+    global rng
+    rng = np.random.default_rng(1958)
+    s = .24
+    x = noise(s, 700, 5200, -2) * env(s, .05, .07) * wobble(s, .35, 1, 38)
+    x += np.sin(glide([760, 1180, 900], s)) * env(s, .06, .05) * .08 # The squeak of a clean bit.
+    save("scrub", x, .5)
+    s = .45
+    x = noise(s, 400, 8000, -1) * env(s, .04, .2) * wobble(s, .6, 1, 24)
+    for at, f in ((.03, 900), (.11, 1300), (.2, 780), (.29, 1500)):
+        put(x, drip(f), at, .12)
+    save("water", x, .5)
+
+
+def sally():
+    """Her giggle as she reaches the hall outside the guard post: Pippin's, higher, three notes, a long echo."""
+    global rng
+    rng = np.random.default_rng(1958)
+    x = np.zeros(int(1.6 * SR))
+    for k in range(3):
+        f = 820 * .95 ** k * rng.uniform(.97, 1.03)
+        s = .13
+        ha = vowel([f, f * 1.12, f * .86], s, ((700, 1), (1500, .6), (3100, .3)), .04)             * np.sin(np.pi * np.linspace(0, 1, int(s * SR))) ** .8
+        put(x, ha, .02 + k * .165 + .008 * k * k, .92 ** k)
+    save("barn_giggle", room(drive(x, 1.5), 2, 1.3, 300, 3500), .14)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     loops()
@@ -673,5 +713,8 @@ if __name__ == "__main__":
     scares()
     extras()
     talons()
+    heavy_step()
     numbers()
+    dishes()
+    sally()
     print(len(os.listdir(OUT)), "files;", len(LOOPS), "loops:", LOOPS)

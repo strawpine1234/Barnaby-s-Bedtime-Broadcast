@@ -684,7 +684,10 @@ JOINTS = ("head", "arm_l", "fore_l", "arm_r", "fore_r") # Forearms hang from the
 LEGS = {"wallace": {"leg_l": (-0.25, 0.0, 0.5), "leg_r": (0.25, 0.0, 0.5)},
         # Odette runs: hips, and knees under them.
         "odette": {"leg_l": (-0.12, 0.0, 0.94), "leg_r": (0.12, 0.0, 0.94),
-                   "shin_l": (-0.145, 0.07, 0.5), "shin_r": (0.145, 0.07, 0.5)}}
+                   "shin_l": (-0.145, 0.07, 0.5), "shin_r": (0.145, 0.07, 0.5)},
+        # Barnaby walks and runs: hips and knees, the loose parts showing under his gown.
+        "barnaby": {"leg_l": (-0.18, 0.0, 1.0), "leg_r": (0.18, 0.0, 1.0),
+                    "shin_l": (-0.19, 0.0, 0.55), "shin_r": (0.19, 0.0, 0.55)}}
 PART_TEX = {"body": 2048, "head": 1024}
 # Share of the triangles kept, on top of the cap per hunter: faces show loss first.
 PART_KEEP = {"head": 0.65}
@@ -723,6 +726,11 @@ def _leg_of(ob, name, home):
     corners = [home @ ob.matrix_world @ Vector(c) for c in ob.bound_box]
     top = max(c.z for c in corners)
     middle = sum(c.x for c in corners) / 8
+    if name == "barnaby":
+        if top > 1.07 or not 0.08 < abs(middle) < 0.3 or ob.name.startswith(("gown", "badger_chest")):
+            return None
+        low = min(c.z for c in corners)
+        return ("shin_" if (low + top) / 2 <= 0.57 else "leg_") + ("l" if middle < 0 else "r")
     if name == "odette":
         if top > 1.03 or abs(middle) < 0.045 or ob.name.startswith(("owl_body", "owl_tail")):
             return None

@@ -25,7 +25,7 @@ const SPOTS := {
 	"STAGE": [Vector2(1313, 330), 0.6], "PERCH": [Vector2(491, 174), 0.4], "KENNEL": [Vector2(1219, 524), 0.05],
 	"DOOR": [Vector2(584, 390.4), 0.0], # Right outside the drop door.
 	"B1": [Vector2(1297, 146), 0.0], "B2": [Vector2(1135, 253), 0.12], "B3": [Vector2(677, 272), 0.0],
-	"B4": [Vector2(702, 236), 0.0], "B5": [Vector2(560, 352), 0.0],
+	"B4": [Vector2(702, 236), 0.0], "B5": [Vector2(477, 240), 0.0],
 	"S1": [Vector2(1230, 128), 0.0], "S2": [Vector2(189, 212), 0.0], "S3": [Vector2(298, 428), 0.0],
 	"S4": [Vector2(510, 350), 0.0], "S5": [Vector2(399, 259), 0.0], "S6": [Vector2(606, 350), 0.0],
 	"R1": [Vector2(241, 126), 0.0], "R2": [Vector2(162, 441), 0.0], "R3": [Vector2(467, 466), 0.0],
@@ -110,6 +110,68 @@ func _box(parent: Node, centre: Vector3, size: Vector3, color: Color, unshaded :
 	return mi
 
 
+## The window's dirt, on one flat sheet filling the opening. Unlit, so it can't glare.
+func _build_grime(box: AABB) -> void:
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(box.size.z, box.size.y)
+	var m := _paint(Color.WHITE, true)
+	m.albedo_texture = ImageTexture.create_from_image(_grime_picture())
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sheet.material = m
+	var mi := MeshInstance3D.new()
+	mi.name = "Grime"
+	mi.mesh = sheet
+	mi.position = box.get_center()
+	mi.rotation.y = PI / 2.0 # Facing into the guard post.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## Old glass: dirt gathered along the sill and into the corners, wiped smears, runs and specks.
+static func _grime_picture() -> Image:
+	var w := 512
+	var h := 286
+	var cloud := FastNoiseLite.new()
+	cloud.seed = 1983
+	cloud.frequency = 0.012
+	cloud.fractal_octaves = 4
+	var fine := FastNoiseLite.new()
+	fine.seed = 58
+	fine.frequency = 0.14
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1983
+	var smears := [] # Centre, half size, tilt, strength.
+	for i in 6:
+		smears.append([Vector2(rng.randf_range(40, w - 40), rng.randf_range(90, h - 30)),
+				Vector2(rng.randf_range(24, 62), rng.randf_range(7, 18)), rng.randf_range(-0.7, 0.7), rng.randf_range(0.06, 0.12)])
+	var runs := [] # Across, start, length, strength.
+	for i in 11:
+		runs.append([rng.randf_range(8, w - 8), rng.randf_range(0, 70), rng.randf_range(50, 190), rng.randf_range(0.04, 0.11)])
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var n := cloud.get_noise_2d(x, y) * 0.5 + 0.5
+			var edge := minf(minf(x, w - 1 - x) / 90.0, minf(y * 1.6, h - 1 - y) / 70.0)
+			var a := 0.02 + 0.05 * smoothstep(0.45, 0.8, n) + 0.22 * pow(clampf(1.0 - edge, 0.0, 1.0), 2.0) * (0.4 + n)
+			for s: Array in smears:
+				var d: Vector2 = (Vector2(x, y) - s[0]).rotated(-s[2]) / s[1]
+				if d.length_squared() < 1.0:
+					a += s[3] * (1.0 - d.length_squared()) * (0.6 + 0.8 * absf(fine.get_noise_2d(d.x * 6.0, d.y * 60.0)))
+			for r: Array in runs:
+				var off := absf(x - r[0] - 3.0 * fine.get_noise_2d(r[0], y * 0.3))
+				var t: float = (y - r[1]) / r[2]
+				if off < 2.5 and t > 0.0 and t < 1.0:
+					a += r[3] * (1.0 - off / 2.5) * (0.4 + t)
+			a *= 0.85 + 0.3 * fine.get_noise_2d(x, y)
+			img.set_pixel(x, y, Color(0.15, 0.135, 0.095, clampf(a, 0.0, 0.4)))
+	for i in 420:
+		var at := Vector2i(rng.randi_range(1, w - 3), rng.randi_range(1, h - 3))
+		img.fill_rect(Rect2i(at, Vector2i.ONE * (2 if i % 9 == 0 else 1)), Color(0.2, 0.18, 0.13, rng.randf_range(0.2, 0.55)))
+	img.generate_mipmaps()
+	return img
+
+
 func _build_world() -> void:
 	var alley: Node3D = load("res://assets/alley/alley.glb").instantiate()
 	add_child(alley)
@@ -119,6 +181,10 @@ func _build_world() -> void:
 			ceiling.append(mi) # Hidden on the map; nothing to bump into.
 		elif not mi.name.begins_with("al_floorcov") and not mi.name.begins_with("al_doorcurtain") and not mi.name.begins_with("al_lamp_"): # Floor coverings, cloth you brush past, light fittings.
 			mi.create_convex_collision()
+	# The office window is nearly clear, and unlit: your flashlight would otherwise turn the pane into a wall of glare.
+	var pane: MeshInstance3D = alley.find_child("al_oneway_glass", true, false)
+	pane.visible = false # Its box has no useful UVs, so a flat grimy sheet stands in for it.
+	_build_grime(pane.global_transform * pane.get_aabb())
 	slab = alley.find_child("al_drop_door", true, false)
 	shutter = alley.find_child("al_shutter", true, false) # Both slide straight down: the door 2.15 m, the shutter 1.5 m.
 	# The lid turns about the hinge pin, which is its node's origin; Blender's +Y is -Z here.

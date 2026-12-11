@@ -40,11 +40,11 @@ const PATHS := {
 	"hank": [KENNEL, "H1", "H2", "H3", TUNNEL],
 }
 ## Where each one goes back to when you stop them.
-const RETREAT := {"ricky": PERCH, "sally": "S4", "hank": KENNEL, "barnaby": "B4"}
+const RETREAT := {"ricky": PERCH, "sally": STAGE, "hank": KENNEL, "barnaby": "B4"}
 ## The camera that shows each spot. DOOR and INSIDE are on none.
 const SPOT_CAM := {
 	STAGE: "4", PERCH: "2", KENNEL: "11",
-	"B1": "3", "B2": "4", "B3": "8", "B4": "5", "B5": "7",
+	"B1": "3", "B2": "4", "B3": "8", "B4": "5", "B5": "12",
 	"S1": "3", "S2": "1", "S3": "9", "S4": "6", "S5": "12", "S6": "7",
 	"R1": "1", "R2": "9", "R3": "9",
 	"H1": "10", "H2": "11", "H3": "13", "H4": "14",
@@ -63,8 +63,13 @@ const CRACKS_FROM_PECK := 7
 const RICKY_RETREAT_SEC := 2.0 ## Shutter held this long and he gives up.
 const KNOCKS := 3
 const KNOCK_GAP_SEC := 2.8 ## Long enough to drop the door between the second knock and the third.
-const SALLY_PATIENCE_SEC := 12.0 ## A door shut too early only buys this long.
-const SALLY_LEAVE_SEC := 3.0
+## Sally's mood is never shown. It runs from 1 to 0 while she is off your cameras, and once it is gone she
+## moves on one camera (and is content again until ignored there too). How long that takes, shortest and longest, on the first night and on the last:
+const SALLY_MOOD_FIRST := Vector2(20.0, 30.0)
+const SALLY_MOOD_LAST := Vector2(5.0, 8.0)
+const SALLY_CHEER_SEC := 3.0 ## Watching her lifts it from empty to full in this long.
+const SALLY_HALL := ["S6", DOOR] ## The hall outside your door: shutting it while she is here sends her home.
+const SALLY_MOOD_SENT_HOME := 0.75
 const HANK_CHEW_SEC := 30.0 ## Chewing time before the out hatch rattles, at level 0.
 const LID_WINDOW_SEC := 2.5 ## Time to shut the out hatch lid.
 const BARNABY_INSIDE_SEC := 20.0
@@ -93,6 +98,11 @@ static func level_for(who: String, night: int, hour: int) -> int:
 
 
 ## Seconds between pecks: slower early, faster late.
+## The shortest and longest an ignored Sally stays content on a night.
+static func sally_mood_secs(night: int) -> Vector2:
+	return SALLY_MOOD_FIRST.lerp(SALLY_MOOD_LAST, clampf((night - 1) / float(NIGHT_COUNT - 1), 0.0, 1.0))
+
+
 static func peck_gap(level: int) -> float:
 	return maxf(2.6 - 0.1 * level, 1.0)
 

@@ -18,6 +18,7 @@ func quiet(night := 3) -> BarnSim:
 	sim.rng.seed = 7
 	for who: String in sim._roll_timer:
 		sim._roll_timer[who] = -100000.0
+	sim._mood_sec = 1e9 # And Sally stays content.
 	return sim
 
 
@@ -98,25 +99,59 @@ func test_sally() -> void:
 	run(sim, BarnConfig.KNOCK_GAP_SEC * 3.0 + 0.5)
 	check(dead == ["sally"], "the third knock on an open door is the end")
 
-	sim = quiet(3)
-	dead = killer_of(sim)
-	sim.pos["sally"] = BarnConfig.DOOR
-	sim._knock_timer = BarnConfig.KNOCK_GAP_SEC
-	run(sim, BarnConfig.KNOCK_GAP_SEC * 2.0 + 0.4) # two knocks have landed
-	check(sim.knocks == 2, "two knocks so far")
-	sim.hold("door")
-	run(sim, BarnConfig.KNOCK_GAP_SEC)
-	check(dead.is_empty() and sim.knocks == 3, "held before the third knock, she is answered")
-	run(sim, 5.0)
-	check(sim.pos["sally"] == "S4", "and she goes back to the kitchen")
+	for at: String in [BarnConfig.DOOR, "S6"]:
+		sim = quiet(3)
+		dead = killer_of(sim)
+		sim.pos["sally"] = at
+		sim.sally_mood = 0.0
+		sim.hold("door")
+		run(sim, 3.0)
+		check(dead.is_empty() and sim.pos["sally"] == BarnConfig.STAGE, "the door shut on her at %s sends her to the stage" % at)
+		check(absf(sim.sally_mood - 0.75) < 0.1, "three quarters content (%.2f)" % sim.sally_mood)
 
 	sim = quiet(3)
-	dead = killer_of(sim)
-	sim.pos["sally"] = BarnConfig.DOOR
-	sim._knock_timer = BarnConfig.KNOCK_GAP_SEC
+	sim.pos["sally"] = "S3"
+	sim.sally_mood = 0.4
 	sim.hold("door")
-	run(sim, BarnConfig.KNOCK_GAP_SEC * 3.0 + 0.5)
-	check(dead.is_empty() and sim.knocks == 0, "holding too early makes her wait and start over")
+	run(sim, 3.0)
+	check(sim.pos["sally"] == "S3", "the door does nothing to her anywhere else")
+
+	# Ignored, she stays put until her mood is gone, then walks to the door.
+	for night: int in [1, 6]:
+		var secs := BarnConfig.sally_mood_secs(night)
+		for trial in 5:
+			sim = quiet(night)
+			sim.rng.seed = trial
+			sim._mood_sec = 0.0
+			var took := 0.0
+			while sim.pos["sally"] == BarnConfig.STAGE and took < 60.0:
+				sim.tick(0.05)
+				took += 0.05
+			check(took >= secs.x - 0.2 and took <= secs.y + 0.2, "night %d: she stays content %.1f s" % [night, took])
+			var jumps := 0
+			while sim.pos["sally"] != BarnConfig.DOOR and jumps < 10:
+				var from: String = sim.pos["sally"]
+				run(sim, secs.x - 0.5)
+				check(sim.pos["sally"] == from, "night %d: she waits at %s until ignored there too" % [night, from])
+				var waited := 0.0
+				while sim.pos["sally"] == from and waited < 60.0:
+					run(sim, 0.1)
+					waited += 0.1
+				jumps += 1
+			check(sim.pos["sally"] == BarnConfig.DOOR, "night %d: then comes to the door (%s)" % [night, sim.pos["sally"]])
+	check(BarnConfig.sally_mood_secs(1) == Vector2(20, 30) and BarnConfig.sally_mood_secs(6) == Vector2(5, 8), "20-30 s down to 5-8 s")
+
+	# Looking in on her keeps her where she is and cheers her up.
+	sim = quiet(6)
+	sim.pos["sally"] = "S2"
+	sim.sally_mood = 0.05
+	sim.toggle_monitor()
+	sim.select_cam(BarnConfig.SPOT_CAM["S2"])
+	run(sim, 40.0)
+	check(sim.pos["sally"] == "S2" and sim.sally_mood == 1.0, "watched, she stays and is content")
+	sim.select_cam("2")
+	run(sim, 2.0)
+	check(sim.sally_mood < 0.8, "and it runs down again off her camera")
 
 	# Nights one and two never put a peck and a knock together.
 	sim = quiet(1)
@@ -143,6 +178,16 @@ func test_paths() -> void:
 			if spot != BarnConfig.DOOR:
 				check(BarnConfig.ROOMS.has(BarnConfig.SPOT_CAM.get(spot, "")), "%s's spot %s has a camera" % [who, spot])
 		check(BarnConfig.RETREAT[who] in BarnConfig.PATHS[who], "%s retreats along the path" % who)
+	var heard := []
+	var shy := quiet(3)
+	shy.cue.connect(func(sound: String) -> void: heard.append(sound))
+	for i in 5:
+		shy.opportunity("sally")
+	check(not heard.has("giggle"), "no giggle before she reaches the hall")
+	shy.opportunity("sally")
+	check(shy.pos["sally"] == "S6" and heard.count("giggle") == 1, "she giggles as she reaches the hall")
+	shy.opportunity("sally")
+	check(heard.count("giggle") == 1, "once, not again at the door")
 	# Sally walks every stop in order to the door.
 	var sim := quiet(3)
 	var walked := [sim.pos["sally"]]
@@ -156,7 +201,7 @@ func test_paths() -> void:
 	sim.pos["sally"] = "S6"
 	sim.pos["barnaby"] = "B4"
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "B5" and sim.pos["sally"] == "S6", "both can be in the staff hall")
+	check(sim.pos["barnaby"] == "B5" and sim.pos["sally"] == "S6", "both can wait at their last stops")
 	sim.opportunity("sally")
 	sim.opportunity("barnaby")
 	check(sim.pos["sally"] == BarnConfig.DOOR and sim.pos["barnaby"] == "B5", "one at a time at the door")
@@ -201,14 +246,13 @@ func test_barnaby() -> void:
 	sim.cue.connect(func(s: String) -> void: sounds.append(s))
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.STAGE and sounds.is_empty(), "he is the last to leave the stage")
-	sim.pos["ricky"] = "R1"
-	sim.pos["sally"] = "S1"
+	sim.pos["ricky"] = "R1" # Sally still on the stage doesn't hold him there.
 	for i in BarnConfig.PATHS["barnaby"].size() - 2:
 		sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "B5", "he walks to the staff hall")
+	check(sim.pos["barnaby"] == "B5", "he walks to the maintenance room")
 	check(sounds.count("barnaby_whistle") == 5, "whistling at every move")
 	sim.toggle_monitor()
-	sim.select_cam("7")
+	sim.select_cam("12")
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == "B5" and sounds.count("barnaby_whistle") == 5, "he freezes on camera, silent")
 	sim.toggle_monitor()

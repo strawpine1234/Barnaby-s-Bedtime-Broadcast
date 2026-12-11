@@ -42,7 +42,7 @@ const SPOTS := {
 	"PERCH": ["crow", Vector2(0.0, -0.15), null, "2", 0.0], "KENNEL": ["lie", Vector2(0.0, -0.05), 0.13, "11", 0.0],
 	"B1": ["lean_on", Vector2(0.15, 0.33), null, "3", 0.0], "B2": ["stalk", Vector2.ZERO, null, "4", 0.0],
 	"B3": ["loom", Vector2(-0.905, 3.955), null, "8", 0.0], "B4": ["over", Vector2(-0.45, -1.0), null, "", -78.0],
-	"B5": ["peek_l", Vector2(0.3, 0.0), null, "7", 0.0],
+	"B5": ["stalk", Vector2.ZERO, null, "12", 0.0],
 	"S1": ["crouch", Vector2.ZERO, null, "3", 0.0], "S2": ["peek_r", Vector2(0.55, -0.1), null, "1", 0.0],
 	"S3": ["crouch", Vector2(0.85, -0.55), null, "9", 0.0], "S4": ["grip", Vector2(-1.85, -0.65), null, "", 0.0],
 	"S5": ["reach", Vector2.ZERO, null, "12", 0.0], "S6": ["peek_l", Vector2(0.0, -3.5), null, "", 0.0],

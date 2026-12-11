@@ -15,12 +15,8 @@ const GOLD := Color(0.98, 0.8, 0.42)
 const GREEN := Color(0.85, 0.87, 0.9) ## The monitor's lettering and map.
 
 ## The floor plan on the monitor: where it sits and how many screen pixels one sketch pixel is.
-const MAP_AT := Vector2(822, 524)
-const MAP_SCALE := 0.36
-const MAP_FROM := Vector2(128, 64) ## The sketch's top left corner.
-const CAM_KEY := Vector2(24, 18)
-## The tunnel camera is under the floor beside two others; its button sits a little way off.
-const MAP_MOVED := {"14": Vector2(521, 478)}
+const CAM_KEYS_AT := Vector2(950, 626) ## The camera buttons: two plain rows, no floor plan.
+const CAM_KEY := Vector2(36, 28)
 const WHISTLE := Rect2(40, 626, 230, 56)
 const STATIC_SEC := 0.35
 const BULGE := 0.1 ## The lens bend of the camera filter.
@@ -44,16 +40,15 @@ void fragment() {
 """
 const DAWN_SEC := 5.0
 
-const HINT_SEC := 24.0
-const HINTS := {
-	1: ["Click and hold the door, the window shutter or the hatch lid to shut it. One at a time.",
-			"Space: cameras (the mouse aims their light).   T: flashlight.   Esc: pause.",
-			"Knocking at the door: shut it before the third knock.   Pecking at the glass: pull the shutter."],
-	2: ["Barnaby is up tonight. He only moves while you are not watching him.",
-			"Listen for his spurs. Shut the door on him when he is outside it."],
-	3: ["Hank is loose. When he chews under the floor, blow the dog whistle on camera 13,",
-			"or shut the hatch lid when it rattles."],
-}
+## The sheet in the pause menu.
+const SHEET: Array[String] = ["Night shift",
+		"Mouse: look around",
+		"Click and hold: shut the door, the window shutter or the hatch lid",
+		"Space or right click: cameras",
+		"1-9, 0, A and D, or click a number: change camera",
+		"E: dog whistle (camera 13)",
+		"T: flashlight",
+		"Esc: pause"]
 
 var sim := BarnSim.new()
 var world := AlleyWorld.new()
@@ -219,6 +214,7 @@ func pause() -> void:
 	if not playing():
 		return
 	_freeze(true)
+	pause_menu.sheet = SHEET
 	pause_menu.show_menu()
 
 
@@ -453,8 +449,8 @@ func picture_at(at: Vector2) -> Vector2:
 
 
 static func cam_key(id: String) -> Rect2:
-	var p: Vector2 = MAP_MOVED.get(id, AlleyWorld.CAMS[id][0])
-	return Rect2(MAP_AT + (p - MAP_FROM) * MAP_SCALE - CAM_KEY / 2.0, CAM_KEY)
+	var i := int(id) - 1
+	return Rect2(CAM_KEYS_AT + Vector2((i % 7) * 42.0, (i / 7) * 36.0), CAM_KEY)
 
 
 func _click(at: Vector2) -> void:
@@ -591,6 +587,7 @@ func _on_cue(sound: String) -> void:
 		"peck_crack": Sfx.play("barn_peck_crack", -0.8)
 		"glass": Sfx.play("barn_glass", -0.5)
 		"knock": Sfx.play("barn_knock")
+		"giggle": Sfx.play("barn_giggle")
 		"gnaw": Sfx.play("barn_gnaw", 0.3, -3.0)
 		"hatch_rattle": Sfx.play("barn_rattle", 0.8)
 		"lid_shut": Sfx.stop("barn_rattle")
@@ -727,18 +724,8 @@ func _draw_hud() -> void:
 		if _scare_red > 0.0:
 			_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.7, 0.02, 0.0, 0.3 * _scare_red))
 		return
-	var hour := sim.hour()
-	_write(Vector2(1060, 52), "%d AM" % (12 if hour == 0 else hour), 38, CREAM, HORIZONTAL_ALIGNMENT_RIGHT, 180)
-	_write(Vector2(1060, 80), "Night %d" % sim.night, 20, CREAM, HORIZONTAL_ALIGNMENT_RIGHT, 180)
 	if sim.monitor_up:
 		_draw_monitor()
-	else:
-		_hud.draw_circle(VIEW / 2.0, 2.5, Color(1, 1, 1, 0.55))
-	if _run_time < HINT_SEC and HINTS.has(sim.night):
-		var lines: Array = HINTS[sim.night]
-		var fade := clampf(HINT_SEC - _run_time, 0.0, 1.0)
-		for i in lines.size():
-			_write(Vector2(0, 96 + i * 26), lines[i], 18, Color(CREAM, fade), HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
 
 
 func _draw_monitor() -> void:
@@ -747,26 +734,14 @@ func _draw_monitor() -> void:
 		for i in 900:
 			var v := randf()
 			_hud.draw_rect(Rect2(randf() * VIEW.x, randf() * VIEW.y, randf_range(4, 40), 3), Color(v, v, v, cover * randf()))
-	_write(Vector2(40, 52), "CAM %s" % sim.cam, 38, GREEN)
-	_write(Vector2(40, 80), BarnConfig.ROOMS[sim.cam], 20, GREEN)
-	if fmod(_run_time, 1.0) < 0.6:
-		_hud.draw_circle(Vector2(190, 40), 8.0, Color(0.9, 0.15, 0.1))
-
-	var plan := Rect2(MAP_AT - Vector2(12, 12), Vector2(1212, 486) * MAP_SCALE + Vector2(24, 36))
-	_hud.draw_rect(plan, Color(0, 0, 0, 0.6))
-	for area: Array in AlleyWorld.AREAS:
-		var r: Rect2 = area[1]
-		_hud.draw_rect(Rect2(MAP_AT + (r.position - MAP_FROM) * MAP_SCALE, r.size * MAP_SCALE), Color(GREEN, 0.35), false, 1.0)
-	var you := MAP_AT + (AlleyWorld.START - MAP_FROM) * MAP_SCALE
-	_hud.draw_circle(you, 5.0, GOLD)
 	for id: String in BarnConfig.ROOMS:
 		var key := cam_key(id)
 		var on: bool = id == sim.cam
 		_hud.draw_rect(key, Color(0.45, 0.48, 0.55, 0.95) if on else Color(0.06, 0.07, 0.09, 0.95))
 		_hud.draw_rect(key, GREEN, false, 1.5)
-		_hud.draw_string(_font, key.position + Vector2(0, 14), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14, Color.WHITE)
+		_hud.draw_string(_font, key.position + Vector2(0, 20), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 16, Color.WHITE)
 
 	if sim.cam == BarnConfig.WHISTLE_CAM:
 		_hud.draw_rect(WHISTLE, Color(0.5, 0.21, 0.16, 0.95))
 		_hud.draw_rect(WHISTLE, GOLD, false, 3.0)
-		_write(WHISTLE.position + Vector2(0, 36), "DOG WHISTLE  [E]", 20, CREAM, HORIZONTAL_ALIGNMENT_CENTER, WHISTLE.size.x)
+		_write(WHISTLE.position + Vector2(0, 36), "DOG WHISTLE", 20, CREAM, HORIZONTAL_ALIGNMENT_CENTER, WHISTLE.size.x)

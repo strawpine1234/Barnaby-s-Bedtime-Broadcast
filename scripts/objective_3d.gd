@@ -109,11 +109,11 @@ const FLASH_COST := 10.0 ## Percent of the battery.
 const FLASH_WAIT := 4.0
 const FLASH_RANGE := 14.0
 const FLASH_ANGLE := 35.0
-const BARNABY_STEP_SEC := 3.0## Left in the dark, he creeps again this often.
-const BARNABY_PATIENCE_SEC := 3.0 ## Out of your light this long at a stretch and he has you.
-const BARNABY_CREEP := 0.8 ## How far each creep brings him...
-const BARNABY_CLOSE := 1.2 ## ...and how near it can: he never gets closer than this by creeping.
-const BARNABY_MOVE_SEC := 6.0
+const BARNABY_PAUSE_SEC := Vector2(2.0, 5.0) ## How long he stands about before walking on.
+const BARNABY_WALK_SPEED := 1.0 ## Metres a second, wandering.
+const BARNABY_ALERT_SEC := 0.8 ## He sees you, raises his arms, and then comes.
+const BARNABY_RUSH_SPEED := 4.2 ## Metres a second: faster than you can run.
+const BARNABY_REACH := 1.1 ## This near, and he has you.
 const COUNT_SEC := 10.0 ## His first count; each one after is shorter.
 const PIPPIN_COUNTS := [10, 8, 6, 5]
 const PEEK_EVERY := Vector2(18.0, 32.0) ## Seconds between one peek round a doorway and the next.
@@ -163,7 +163,7 @@ const HINTS := {
 	2: "Odette rests on the Bedroom Stage, but not for long. Right click to flash her when she runs at you.",
 	3: "Each toy starts Pippin counting. Be hidden in time. Right click to flash him off the doorways.",
 	4: "Count the costume forms against the room's tag. One too many? Touch nothing and leave.",
-	5: "Barnaby creeps closer each time your light leaves him. Never leave him dark for long. Wallace follows.",
+	5: "Barnaby wanders, ringing his bell in each new room. Never share a room with him. Wallace follows.",
 	6: "They are all awake, two at a time. Everything you learned still works.",
 }
 
@@ -340,7 +340,23 @@ func _ready() -> void:
 func pause() -> void:
 	paused = true
 	Settings.free_mouse()
+	pause_menu.sheet = sheet()
 	pause_menu.show_menu()
+
+
+## Controls, the job, and what you have learned of it, for the paper in the pause menu.
+func sheet() -> Array[String]:
+	var out: Array[String] = [job["title"], "Mouse: look around", "WASD: walk, Shift: run, Ctrl or C: creep",
+			"F: flashlight, right click: flash", "E or click: use, hide", "Hold left click while hiding: hold breath",
+			"Q or wheel: change what's in your hand", "Esc: pause", job["brief"]]
+	if number == 2 and sim.knows_order:
+		out.append("Wall chart: %s, %s, %s" % sim.fuse_order)
+	if uses_forms():
+		var tags := PackedStringArray()
+		for id: String in ObjectiveData.FORMS:
+			tags.append("%s %d" % [ObjectiveData.NAMES[id], ObjectiveData.FORMS[id]])
+		out.append("Costume forms per room: " + ", ".join(tags))
+	return out
 
 
 func _exit_tree() -> void:
@@ -813,7 +829,7 @@ func _build_hunter(who: String) -> void:
 	_world.add_child(node)
 	var still := {"l": Vector3.ZERO, "r": Vector3.ZERO, "head": Vector3.ZERO, "lean": 0.0}
 	var h := {"room": "", "at": Vector3.ZERO, "pose": "rest", "lit": 0.0, "reach": 0.0, "next": 5.0, "since": 0.0,
-			"hold": RETREAT_MIN, "here": 0.0, "dazzle": 0.0, "unseen": 0.0, "flinch": 0.0,
+			"hold": RETREAT_MIN, "here": 0.0, "dazzle": 0.0, "flinch": 0.0,
 			"state": "", "node": node, "pivot": pivot, "joints": joints, "loop": null,
 			"goal": still.duplicate(), "now": still.duplicate(), "look": Vector2.ZERO,
 			"clock": rng.randf_range(0.0, 60.0), "gesture": rng.randf_range(GESTURE_MIN, GESTURE_MAX)}
@@ -827,6 +843,11 @@ func _build_hunter(who: String) -> void:
 		_world.add_child(loop)
 		h["loop"] = loop
 	hunters[who] = h
+	if who == "barnaby":
+		# Where he is walking to ("" while he stands), the way there, how far through his steps
+		# he is, and how much he is walking and running (0 to 1).
+		h.merge({"to": "", "target": Vector2.ZERO, "way": PackedVector2Array(), "way_in": 0.0,
+				"step_at": 0.0, "go": 0.0, "run": 0.0})
 	if who == "wallace":
 		wallace = h
 		_wallace = node
@@ -1428,14 +1449,13 @@ func go_through(door: Dictionary) -> void:
 		_locked(door)
 		return
 	var from := room
-	var follows := _will_follow()
 	var node := _room_node(door["to"])
 	var inside: Dictionary = _door_to(door["to"], from)
 	_body.global_position = node.global_position + inside["at"] + inside["normal"] * 1.05
 	_body.velocity = Vector3.ZERO
 	_body.rotation.y = atan2(-inside["normal"].x, -inside["normal"].z)
 	_show_room(door["to"])
-	_crossed(from, follows)
+	_crossed()
 
 
 func _locked(door: Dictionary) -> void:
@@ -1445,33 +1465,19 @@ func _locked(door: Dictionary) -> void:
 	say("Not until the job is done." if number == 1 and door["to"] in ["4B", "B", "3", "5", "7A", "1A"] else "Locked.")
 
 
-## Barnaby follows you out of a room unless your light is on him as you go.
-func _will_follow() -> bool:
-	return "barnaby" in awake and hunters["barnaby"]["room"] == room and not is_lit("barnaby")
-
-
-## Into another room, on foot: whoever was following comes too, out of sight behind you.
-func _crossed(from: String, follows: bool) -> void:
+## Into another room, on foot.
+func _crossed() -> void:
 	_settle = SETTLE_SEC
 	if sim.shutting_down and room != "G":
 		_stop_shutdown()
-	if follows and room != "B" and _occupant(room, "barnaby") == "":
-		var me := _local_player()
-		var behind := me + _body.global_transform.basis.z * 1.8
-		var origin := _room_node(room).global_position + Vector3(0, 1.3, 0)
-		_place("barnaby", room, behind if _clear_line(origin + me, origin + behind) else _entry_spot(), me)
-		hunters["barnaby"]["next"] = BARNABY_MOVE_SEC
-		say("[a bell, right behind you]")
 
 
 ## Whenever the player walks from one room into the next.
 func _track_room() -> void:
 	var now := room_at(_body.global_position)
 	if now != "" and now != room:
-		var from := room
-		var follows := _will_follow()
 		_show_room(now)
-		_crossed(from, follows)
+		_crossed()
 
 
 func _local_player() -> Vector3:
@@ -1531,13 +1537,18 @@ func _place(who: String, id: String, at: Vector3, facing := Vector3.ZERO) -> voi
 	h["lit"] = 0.0
 	h["here"] = 0.0
 	h["dazzle"] = 0.0
-	h["unseen"] = 0.0
 	h["flinch"] = 0.0
 	h["hold"] = rng.randf_range(RETREAT_MIN, RETREAT_MAX)
 	if h.has("path"):
 		h["path"] = PackedVector2Array()
 		h["path_in"] = 0.0
 		_end_throw()
+	if h.has("step_at"):
+		h["way"] = PackedVector2Array()
+		h["way_in"] = 0.0
+		h["to"] = ""
+		h["go"] = 0.0
+		h["run"] = 0.0
 	var node: Node3D = h["node"]
 	# Through a doorway you can see into the next room: nobody is ever seen to move.
 	var seen_going: bool = _ai_moving and node.visible and in_view(who)
@@ -1713,7 +1724,7 @@ func _come_in(who := "wallace") -> void:
 	match who:
 		"wallace": say("[heavy breathing, close by]")
 		"odette": say("[pages rustle, close]")
-		"barnaby": say("[a bedside bell rings once]")
+		"barnaby": _ring()
 
 
 ## The flashlight dies for a moment whenever a hunter moves, then comes back by itself.
@@ -1786,9 +1797,8 @@ func _tick_hunters(delta: float) -> void:
 	_place_loops()
 
 
-## Hunters are never still and never walk while you can see them: they breathe and sway,
-## ease from one pose to the next, and turn their heads to follow you. Barnaby, caught in
-## the light, holds where he is; only his head keeps turning. Odette flinches when dazzled.
+## Hunters are never still: they breathe and sway, ease from one pose to the next, and
+## turn their heads to follow you. Odette flinches when dazzled.
 func _animate(who: String, delta: float) -> void:
 	if who == "odette":
 		_animate_odette(delta)
@@ -1803,19 +1813,17 @@ func _animate(who: String, delta: float) -> void:
 	var joints: Dictionary = h["joints"]
 	if joints.is_empty():
 		return
-	var held: bool = who == "barnaby" and h["room"] == room and room != "" and is_lit(who)
-	if not held:
-		h["clock"] += delta
-		h["gesture"] -= delta
-		if h["gesture"] <= 0.0 and h["state"] != "count":
-			var choices: Array = POSES[who].filter(func(p: String) -> bool: return p != "count" and p != h["pose"])
-			_pose(who, choices[rng.randi_range(0, choices.size() - 1)])
-		var step := 1.0 - exp(-GESTURE_RATE * delta)
-		var now: Dictionary = h["now"]
-		var goal: Dictionary = h["goal"]
-		for key: String in ["l", "r", "head"]:
-			now[key] = (now[key] as Vector3).lerp(goal[key], step)
-		now["lean"] = lerpf(now["lean"], goal["lean"], step)
+	h["clock"] += delta
+	h["gesture"] -= delta
+	if h["gesture"] <= 0.0 and h["state"] not in ["count", "rush"]:
+		var choices: Array = POSES[who].filter(func(p: String) -> bool: return p != "count" and p != h["pose"])
+		_pose(who, choices[rng.randi_range(0, choices.size() - 1)])
+	var step := 1.0 - exp(-GESTURE_RATE * delta)
+	var now: Dictionary = h["now"]
+	var goal: Dictionary = h["goal"]
+	for key: String in ["l", "r", "head"]:
+		now[key] = (now[key] as Vector3).lerp(goal[key], step)
+	now["lean"] = lerpf(now["lean"], goal["lean"], step)
 	# The head follows you, slowly, as far as a neck turns.
 	var want := Vector2.ZERO
 	var node: Node3D = h["node"]
@@ -1874,13 +1882,40 @@ func _set_joints(h: Dictionary) -> void:
 		head += Vector3(sq * 0.45, 0, m * 0.16 * sin(hitch * 0.5))
 		head += (h.get("jerk", Vector3.ZERO) as Vector3) * pow(h.get("jerk_t", 0.0), 2.0)
 		(joints["head"] as Node3D).basis = Basis(Vector3.UP, head.y) * Basis(Vector3.BACK, -head.z) * Basis(Vector3.RIGHT, head.x)
+	if h.has("step_at"):
+		_set_legs(h)
+
+
+## Barnaby's walk, and his run: legs striding, arms swinging against them, leaning into it.
+func _set_legs(h: Dictionary) -> void:
+	var joints: Dictionary = h["joints"]
+	var g: float = h["step_at"]
+	var m: float = h["go"]
+	var r: float = h["run"]
+	var body: Node3D = joints["body"]
+	var lean: float = m * (0.05 + 0.23 * r)
+	body.rotation += Vector3(lean, 0.04 * m * sin(g), 0.05 * m * sin(g))
+	body.position.y = m * lerpf(0.025, 0.09, r) * absf(sin(g))
+	for side: String in ["l", "r"]:
+		var phase := g + (0.0 if side == "l" else PI)
+		var thigh := -m * lerpf(0.55, 0.8, r) * sin(phase)
+		var knee := m * lerpf(0.75, 1.4, r) * maxf(cos(phase), 0.0)
+		(joints["leg_" + side] as Node3D).basis = Basis(Vector3.RIGHT, thigh - lean)
+		(joints["shin_" + side] as Node3D).basis = Basis(Vector3.RIGHT, knee)
+		var arm: Node3D = joints["arm_" + side]
+		arm.basis = Basis(Vector3.RIGHT, m * 0.3 * sin(phase)) * arm.basis
+		# Running, they pump: elbows bent, each swinging against its leg.
+		var pump := Basis(Vector3.RIGHT, -(0.05 - 0.55 * sin(phase)))
+		arm.basis = arm.basis.slerp(pump, r)
+		var fore: Node3D = joints["fore_" + side]
+		fore.basis = fore.basis.slerp(Basis(Vector3.RIGHT, -0.85), r)
 
 
 ## The shared hide-and-hold-your-breath rule. True once the searcher gives up.
 func _search(who: String, delta: float, seconds: float, repeats: int, lethal := true) -> bool:
 	var h: Dictionary = hunters[who]
 	h["here"] += delta
-	if not lethal: # Barnaby only waits; hiding from him is safe.
+	if not lethal: # Barnaby only looks about; hiding from him is safe.
 		return h["here"] >= seconds
 	if not holding:
 		_exposed += delta
@@ -2482,99 +2517,147 @@ func _random_way(id: String) -> String:
 	return ways[rng.randi_range(0, ways.size() - 1)] if not ways.is_empty() else ""
 
 
-## Barnaby moves only out of the light: a step nearer each time, and a bell.
-## One step nearer, straight at you or a little to one side, onto clear floor. Never
-## while he could be seen to move: false means try again.
-func _creep() -> bool:
-	var h: Dictionary = hunters["barnaby"]
-	var me := _local_player()
-	var away: Vector3 = h["at"] - me
-	away.y = 0.0
-	var dist := away.length()
-	if dist <= BARNABY_CLOSE + 0.05:
-		return true
-	var want := maxf(dist - BARNABY_CREEP, BARNABY_CLOSE)
-	var lamp_on := light_on and _blink <= 0.0
-	if lamp_on and in_view("barnaby"):
-		return false
-	var origin := _room_node(room).global_position
-	var shape := SphereShape3D.new()
-	shape.radius = 0.38
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.collision_mask = 1
-	query.exclude = [_body.get_rid()]
-	# Straight on if he can; else the room's own open floor, nearest that distance.
-	var places: Array[Vector3] = []
-	for turn: float in [0.0, 0.45, -0.45, 0.9, -0.9]:
-		var straight: Vector3 = me + away.normalized().rotated(Vector3.UP, turn) * want
-		straight.y = h["at"].y
-		places.append(straight)
-	var open: Array = rooms[room]["spots"].filter(func(s: Vector3) -> bool:
-			return _flat(s - me) >= BARNABY_CLOSE and _flat(s - me) < dist - 0.4)
-	open.sort_custom(func(x: Vector3, y: Vector3) -> bool:
-			return absf(_flat(x - me) - want) < absf(_flat(y - me) - want))
-	places.append_array(open)
-	for spot: Vector3 in places:
-		query.transform = Transform3D(Basis(), origin + spot + Vector3(0, 0.9, 0))
-		if not _world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty() 				or not _clear_line(origin + me + Vector3(0, 1.0, 0), origin + spot + Vector3(0, 1.0, 0)) 				or (lamp_on and _seen_at(spot)):
-			continue
-		var unseen: float = h["unseen"]
-		var here: float = h["here"]
-		_place("barnaby", room, spot, me)
-		h["unseen"] = unseen # Moving him up does not start his patience afresh.
-		h["here"] = here
-		_sound_at("bell_near", spot + Vector3(0, 1.6, 0), -9.0)
-		return true
-	return false
-
-
+## Barnaby only wanders: he stands a while, walks to another room, and rings his bell as he
+## enters it. Share a room with him, unhidden, and he charges; get out, or he has you.
 func _tick_barnaby(delta: float) -> void:
 	var h: Dictionary = hunters["barnaby"]
-	if h["room"] == room:
-		if hiding:
-			h["unseen"] = 0.0
-			if _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS, false):
-				_leave("barnaby")
-			return
-		if is_lit("barnaby"):
-			h["unseen"] = 0.0
-			h["creep_t"] = 0.0
-			h["watched"] = true
-			h["owed"] = false
-			return
-		if h.get("watched", false): # Every look away is worth a step to him.
-			h["watched"] = false
-			h["owed"] = true
-		var before: float = h["unseen"]
-		h["unseen"] += delta
-		if h["unseen"] >= BARNABY_PATIENCE_SEC:
-			_die("barnaby")
-			return
-		if before < BARNABY_PATIENCE_SEC * 0.65 and h["unseen"] >= BARNABY_PATIENCE_SEC * 0.65:
-			_sound_at("bell_near", h["at"] + Vector3(0, 1.6, 0), 2.0)
-			say("[a bell, much closer]")
-		h["creep_t"] = h.get("creep_t", 0.0) + delta
-		if h["creep_t"] >= BARNABY_STEP_SEC:
-			h["creep_t"] = 0.0
-			h["owed"] = true
-		if h.get("owed", false) and _creep():
-			h["owed"] = false
+	if h["room"] == "":
 		return
-	h["watched"] = false
-	h["owed"] = false
-	h["creep_t"] = 0.0
-	h["next"] -= delta
-	if h["next"] > 0.0:
+	if h["state"] == "rush" and h["room"] != room: # You got out.
+		h["state"] = ""
+		_stand(h)
+	elif h["state"] != "rush" and h["room"] == room and not hiding:
+		h["state"] = "rush"
+		h["alert"] = BARNABY_ALERT_SEC
+		h["way_in"] = 0.0
+		_pose("barnaby", "reach")
+	var moved := 0.0
+	if h["state"] == "rush":
+		moved = _rush(delta)
+	else:
+		# Hidden, he looks about for a little, then goes elsewhere.
+		if h["room"] == room and _search("barnaby", delta, SEARCH_SEC, SEARCH_REPEATS, false) \
+				and h["to"] in ["", room]:
+			_head_off()
+		moved = _stroll(delta)
+	if over:
 		return
-	h["next"] = BARNABY_MOVE_SEC
-	var next := _step_toward(h["room"], room)
-	if next == room:
-		if _settle <= 0.0 and room != "B" and _occupant(room, "barnaby") == "":
-			_come_in("barnaby")
-	elif next != h["room"] and _occupant(next, "barnaby") == "":
-		_move_to("barnaby", next)
-		_warn("barnaby")
+	var running: bool = h["state"] == "rush"
+	h["go"] = move_toward(h["go"], 1.0 if moved > 0.0 else 0.0, delta * 4.0)
+	h["run"] = move_toward(h["run"], 1.0 if running else 0.0, delta * 5.0)
+	var before := floori(h["step_at"] / PI)
+	h["step_at"] += moved / (0.95 if running else 0.55) * PI
+	var node: Node3D = h["node"]
+	if floori(h["step_at"] / PI) != before and _flat(node.global_position - _body.global_position) < 14.0:
+		_sound_at("heavy_step", node.global_position - _room_node(room).global_position,
+				6.0 if running else 2.0, rng.randf_range(0.92, 1.05))
+
+
+## Stop where he is for a moment.
+func _stand(h: Dictionary) -> void:
+	h["to"] = ""
+	h["next"] = rng.randf_range(BARNABY_PAUSE_SEC.x, BARNABY_PAUSE_SEC.y)
+
+
+## Choose a room next door to walk to: any but the one he has just left, unless that is the
+## only way.
+func _head_off() -> void:
+	var h: Dictionary = hunters["barnaby"]
+	var ways := _ways(h["room"]).filter(func(id: String) -> bool: return _occupant(id, "barnaby") == "" \
+			and (id != room or _settle <= 0.0))
+	var onward := ways.filter(func(id: String) -> bool: return id != h.get("came", ""))
+	if not onward.is_empty():
+		ways = onward
+	var node: Node3D = h["node"]
+	var at := Vector2(node.global_position.x, node.global_position.z)
+	while not ways.is_empty():
+		var to: String = ways.pop_at(rng.randi_range(0, ways.size() - 1))
+		for attempt in 8: # Some of the floor has no way to it.
+			var spot: Vector3 = _room_node(to).global_position + _any_spot(to)
+			if _floor.path(at, Vector2(spot.x, spot.z)).is_empty():
+				continue
+			h["came"] = h["room"]
+			h["to"] = to
+			h["target"] = Vector2(spot.x, spot.z)
+			h["way_in"] = 0.0
+			_pose("barnaby", "rest")
+			return
+	# Boxed in where he stands: while nobody is looking, he starts again from a doorway.
+	var doors: Array = rooms[h["room"]]["doors"].filter(func(d: Dictionary) -> bool: return not d["locked"])
+	if not doors.is_empty() and not (h["room"] == room and in_view("barnaby")):
+		var door: Dictionary = doors[rng.randi_range(0, doors.size() - 1)]
+		h["at"] = door["at"] + door["normal"] * 0.7
+		node.global_position = _room_node(h["room"]).global_position + h["at"]
+	_stand(h)
+
+
+## Wandering: standing, or on his way. Returns how far he walked.
+func _stroll(delta: float) -> float:
+	var h: Dictionary = hunters["barnaby"]
+	if h["to"] == "":
+		h["next"] -= delta
+		if h["next"] <= 0.0:
+			_head_off()
+		return 0.0
+	var moved := _walk_to(h, h["target"], BARNABY_WALK_SPEED, delta)
+	var node: Node3D = h["node"]
+	var now := room_at(node.global_position)
+	if now != "" and now != h["room"]:
+		h["room"] = now
+		h["here"] = 0.0
+		_ring()
+	h["at"] = node.global_position - _room_node(h["room"]).global_position
+	var at := Vector2(node.global_position.x, node.global_position.z)
+	if moved <= 0.0 or at.distance_to(h["target"]) < 0.3:
+		_stand(h)
+	return moved
+
+
+## A step along the way to `goal` (world x and z), turning to face it. Returns how far.
+func _walk_to(h: Dictionary, goal: Vector2, speed: float, delta: float) -> float:
+	var node: Node3D = h["node"]
+	var at := Vector2(node.global_position.x, node.global_position.z)
+	h["way_in"] -= delta
+	if h["way_in"] <= 0.0:
+		h["way"] = _floor.path(at, goal)
+		h["way_in"] = 0.25
+	var way: PackedVector2Array = h["way"]
+	while not way.is_empty() and at.distance_to(way[0]) < 0.2:
+		way.remove_at(0)
+	h["way"] = way
+	if way.is_empty():
+		if h["state"] != "rush":
+			return 0.0
+		way = PackedVector2Array([goal]) # Nowhere the floor plan knows: straight at you.
+	var next := at.move_toward(way[0], speed * delta)
+	node.rotation.y = lerp_angle(node.rotation.y, atan2(way[0].x - at.x, way[0].y - at.y), 1.0 - exp(-10.0 * delta))
+	node.global_position = Vector3(next.x, _floor_height(next, node.global_position.y, delta), next.y)
+	return at.distance_to(next)
+
+
+## His bell, as he walks into a room: faint from across the studio.
+func _ring() -> void:
+	var h: Dictionary = hunters["barnaby"]
+	var from: Vector3 = _room_node(h["room"]).global_position + h["at"] - _room_node(room).global_position
+	_sound_at("bell", from + Vector3(0, 1.4, 0), 2.0)
+	say("[a bedside bell rings %s]" % ("close by" if h["room"] == room or h["room"] in _neighbours(room) else "far off"))
+
+
+## Straight at you, round whatever is in the way. Returns how far he ran.
+func _rush(delta: float) -> float:
+	var h: Dictionary = hunters["barnaby"]
+	var node: Node3D = h["node"]
+	var me := Vector2(_body.global_position.x, _body.global_position.z)
+	var at := Vector2(node.global_position.x, node.global_position.z)
+	h["alert"] -= delta
+	if h["alert"] > 0.0: # Turning on you.
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(me.x - at.x, me.y - at.y), 1.0 - exp(-10.0 * delta))
+		return 0.0
+	var moved := _walk_to(h, me, BARNABY_RUSH_SPEED, delta)
+	h["at"] = node.global_position - _room_node(room).global_position
+	if _flat(h["at"] - _local_player()) < BARNABY_REACH:
+		_die("barnaby")
+	return moved
 
 
 func _start_count() -> void:
@@ -3506,28 +3589,7 @@ func _draw_hud() -> void:
 		return
 	if hiding:
 		_draw_hiding()
-	_text(Vector2(64, 64), job["title"], 26, GOLD)
-	var left := time_left()
-	if left >= 0.0:
-		var secs := ceili(left)
-		_text(Vector2(330, 64), "Lights on in %d:%02d" % [secs / 60, secs % 60], 22, RED if secs <= 60 else PALE)
-	_text(Vector2(64, 92), _progress(), 18, PALE)
-	_text(Vector2(966, 64), ObjectiveData.NAMES.get(room, room), 24, PALE)
-	var y := 120.0
-	if uses_forms() and ObjectiveData.FORMS.has(room):
-		var count: int = ObjectiveData.FORMS[room]
-		_text(Vector2(966, 92), "Room tag: %d costume form%s" % [count, "" if count == 1 else "s"], 16, GOLD)
-	if number == 2 and sim.knows_order:
-		_text(Vector2(64, y - 6), "Wall chart: %s, %s, %s" % sim.fuse_order, 16, GOLD)
-		y += 18
-	_bar(Vector2(64, y - 10), "Battery", battery / 100.0, Color(0.75, 0.65, 0.3))
-	_bar(Vector2(64, y + 10), "Stamina", stamina, Color(0.3, 0.28, 0.24) if slowed > 0.0 else (Color(0.7, 0.25, 0.12) if winded else Color(0.4, 0.66, 0.36)))
-	if hiding or breath < BREATH_SEC:
-		_bar(Vector2(64, y + 30), "Breath", breath / BREATH_SEC, Color(0.35, 0.55, 0.65))
-	if sim.shutting_down:
-		_bar(Vector2(64, y + 50), "Shutdown", shutdown / SHUTDOWN_SEC, Color(0.8, 0.2, 0.1))
 	if slowed > 0.0:
-		_bar(Vector2(64, y + 70), "Slowed", slowed / SLOW_SEC, Color(0.42, 0.33, 0.14))
 		# The rot over your eyes, wiped away as the slow wears off.
 		var fade := clampf(slowed / SLOW_SEC, 0.0, 1.0)
 		for blot: Array in _blots:
@@ -3535,30 +3597,14 @@ func _draw_hud() -> void:
 			hud.draw_circle(blot[0] + Vector2(blot[1] * 0.5, blot[1] * 0.3), blot[1] * 0.45, Color(0.18, 0.17, 0.07, 0.6 * fade))
 			for drop: Array in blot[2]:
 				hud.draw_circle(blot[0] + drop[0] * blot[1], blot[1] * drop[1], Color(0.13, 0.09, 0.04, 0.7 * fade))
-	if held != "":
-		var more := sim.bag.filter(func(id: String) -> bool: return _carried.has(id)).size() > 1
-		_text(Vector2(820, 680), "In hand: " + item_label(held) + ("   (wheel or Q: next)" if more else ""), 16, PALE)
-	if pippin_count >= 0.0:
-		_centered(150, "Pippin is counting...  %d of %d" % [maxi(_said, 1), count_length], 22, RED)
-	if not hiding:
-		hud.draw_circle(VIEW * 0.5, 2.5, Color(PALE, 0.6))
-	if searched():
-		_centered(420, BREATH_HINT, 20, RED)
-	if _prompt != "":
-		_centered(470, _prompt, 20, PALE)
-	if time < BRIEF_SEC:
-		_centered(190, job["brief"], 22, PALE)
-		_centered(222, HINTS[number], 18, GOLD)
-		_centered(252, "WASD move    Mouse look    Shift run    Ctrl creep    F flashlight    E or click: use, hide    Hold left mouse while hiding: hold breath    Esc pause", 15, PALE)
-	if _caption_time > 0.0 and Settings.shows(caption):
-		_centered(574, caption, 22, Color(0.92, 0.9, 0.78))
+	HudBars.torch(hud, battery / 100.0)
+	HudBars.stamina(hud, stamina)
 	if memo_text != "": # The sheet itself, drawn by tools/make_notes.ps1.
 		_sheet = load("res://assets/notes/note_%d.png" % (ObjectiveData.MEMOS.find(memo_text) + 1))
 		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.65))
 		var tall := VIEW.y - 50.0
 		var wide := tall * _sheet.get_width() / _sheet.get_height()
 		hud.draw_texture_rect(_sheet, Rect2((VIEW.x - wide) / 2.0, 8, wide, tall), false)
-		_centered(VIEW.y - 14, "Click to put it away", 16, PALE)
 
 
 ## Peering out from the hiding place: a narrow gap, the rest in the dark.
@@ -3572,7 +3618,6 @@ func _draw_hiding() -> void:
 	else:
 		hud.draw_rect(Rect2(0, 0, VIEW.x, 250), Color(0.01, 0.008, 0.006, 0.92))
 		hud.draw_rect(Rect2(0, 470, VIEW.x, 250), Color(0.01, 0.008, 0.006, 0.92))
-	_centered(640, "Hidden %s" % ObjectiveData.HIDES.get(room, ""), 18, PALE)
 
 
 func _text(at: Vector2, text: String, font_size: int, color: Color) -> void:

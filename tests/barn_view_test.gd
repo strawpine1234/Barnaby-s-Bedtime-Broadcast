@@ -200,7 +200,10 @@ func _test_menu() -> void:
 	title._save["barn_unlocked"] = 1
 	title.press("start")
 	await frames(3)
-	check(chosen == [1] and main._screen is BarnView and main._screen.sim.night == 1, "Start begins night 1 of Tape 1")
+	check(chosen == [1] and main._screen is BarnDay and main._screen.night == 1, "Start begins the shift before night 1")
+	main._screen.finished.emit()
+	await frames(3)
+	check(main._screen is BarnView and main._screen.sim.night == 1, "and its end begins night 1 of Tape 1")
 	main._screen.pause()
 	main._screen.pause_menu.press("quit")
 	await frames(2)

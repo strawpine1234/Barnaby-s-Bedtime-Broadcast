@@ -37,7 +37,7 @@ func advance(delta: float) -> void:
 	recorded += delta
 	# With the filter off the picture is shown as it is: no tape, no shake.
 	_tape.visible = Settings.vhs
-	_marks.visible = Settings.vhs
+	_marks.visible = false # No REC counter: the HUD is only the two bars.
 	if not Settings.vhs:
 		_sway = Vector2.ZERO
 		return

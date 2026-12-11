@@ -21,10 +21,12 @@ const SWITCHES := {"subtitles": "Call subtitles", "cctv": "CCTV filter", "vhs": 
 
 var save_path := SaveData.DEFAULT_PATH ## The tests give it one of their own.
 var page := "main" ## "main" or "settings".
+var sheet: Array[String] = [] ## What is written on the paper beside the menu: its heading, then lines.
 var buttons := {} ## id -> the Button (or HSlider) for it, on the page shown.
 
 var _font := SystemFont.new()
 var _box := VBoxContainer.new()
+var _paper := Control.new() ## Holds the sheet, so it can lie a little askew.
 
 
 func _ready() -> void:
@@ -50,7 +52,14 @@ func _ready() -> void:
 	back.set_corner_radius_all(18)
 	back.set_content_margin_all(34)
 	panel.add_theme_stylebox_override("panel", back)
-	center.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 46)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	center.add_child(row)
+	row.add_child(panel)
+	_paper.mouse_filter = MOUSE_FILTER_IGNORE
+	_paper.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(_paper)
 	_box.add_theme_constant_override("separation", 14)
 	_box.custom_minimum_size = Vector2(440, 0)
 	panel.add_child(_box)
@@ -58,12 +67,79 @@ func _ready() -> void:
 
 
 func show_menu() -> void:
+	_write_sheet()
 	_open("main")
 	show()
 
 
+## The controls, in someone's handwriting on a sheet of lined paper.
+func _write_sheet() -> void:
+	for child in _paper.get_children():
+		_paper.remove_child(child)
+		child.queue_free()
+	if sheet.is_empty():
+		return
+	var hand := SystemFont.new()
+	hand.font_names = ["Segoe Print", "Ink Free", "Comic Sans MS"]
+	var wide := 420.0
+	var row := hand.get_height(17) # One written line, and the gap between the ruled ones.
+	var tall := 76.0
+	var ink := Color(0.12, 0.14, 0.3)
+	var words: Array[Label] = []
+	for i in sheet.size():
+		var line := Label.new()
+		line.text = sheet[i]
+		line.add_theme_font_override("font", hand)
+		line.add_theme_font_size_override("font_size", 28 if i == 0 else 17)
+		line.add_theme_color_override("font_color", ink)
+		line.add_theme_constant_override("line_spacing", 0)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.custom_minimum_size = Vector2(wide - 66.0, 0)
+		line.position = Vector2(48, 24 if i == 0 else tall)
+		line.size = Vector2(wide - 66.0, 0)
+		words.append(line)
+		if i > 0:
+			var high := hand.get_multiline_string_size(sheet[i], HORIZONTAL_ALIGNMENT_LEFT, wide - 66.0, 17).y
+			tall += row * maxi(roundi(high / row), 1)
+	tall += 30.0
+	var paper := Panel.new()
+	var look := StyleBoxFlat.new()
+	look.bg_color = Color(0.95, 0.92, 0.82)
+	look.shadow_color = Color(0, 0, 0, 0.5)
+	look.shadow_size = 14
+	look.shadow_offset = Vector2(5, 8)
+	paper.add_theme_stylebox_override("panel", look)
+	paper.size = Vector2(wide, tall)
+	paper.pivot_offset = paper.size / 2.0
+	paper.rotation = deg_to_rad(1.8)
+	paper.mouse_filter = MOUSE_FILTER_IGNORE
+	var y := 76.0 + row
+	while y < tall - 10.0: # Ruled lines.
+		var rule := ColorRect.new()
+		rule.color = Color(0.45, 0.62, 0.85, 0.45)
+		rule.position = Vector2(0, y - 3.0)
+		rule.size = Vector2(wide, 1)
+		paper.add_child(rule)
+		y += row
+	var margin := ColorRect.new()
+	margin.color = Color(0.85, 0.3, 0.3, 0.6)
+	margin.position = Vector2(36, 0)
+	margin.size = Vector2(2, tall)
+	paper.add_child(margin)
+	var tape := ColorRect.new()
+	tape.color = Color(0.82, 0.74, 0.5, 0.7)
+	tape.position = Vector2(wide / 2.0 - 48.0, -12)
+	tape.size = Vector2(96, 26)
+	paper.add_child(tape)
+	for line in words:
+		paper.add_child(line)
+	_paper.custom_minimum_size = paper.size
+	_paper.add_child(paper)
+
+
 func _open(to: String) -> void:
 	page = to
+	_paper.visible = to == "main" and not sheet.is_empty()
 	buttons = {}
 	for child in _box.get_children():
 		_box.remove_child(child)

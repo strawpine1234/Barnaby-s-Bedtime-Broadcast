@@ -286,14 +286,15 @@ def roll_lane(name, rect, seed):
     # lit header
     c.block(0.0, 0.11, 0.0, W, 1.62, 1.9, tone("stripe_roll", 36, 52, 108))
     c.picture([(0.113, 0.04, 1.645), (0.113, W - 0.04, 1.645), (0.113, W - 0.04, 1.875), (0.113, 0.04, 1.875)], 768, 592, 256, 80)
-    # balls waiting beside the lane, one or two left lying about
+    # the balls, all stored in the holder beside the lane: they roll down it and queue against the end stop
     def ramp(d): return 0.74 + (0.8 - 0.74) * (L - 0.03 - d) / (L - 0.03 - 1.0)
-    c.prism([(L - 0.04, ramp(L - 0.04)), (1.6, ramp(1.6)), (1.6, ramp(1.6) + 0.035), (L - 0.04, ramp(L - 0.04) + 0.035)],
-            W - 0.2, W - 0.18, chrome)
-    spots = [(L - 0.12 - i * 0.104, W - 0.12) for i in range(rnd.randint(3, 5))]
-    spots.append((rnd.uniform(1.15, 1.9), rnd.uniform(0.18, 0.4)))                 # one stopped halfway
-    for d, a in spots: c.knob(d, a, ramp(d) + 0.05, 0.05, wood, 2)
-    c.knob(0.5, rnd.uniform(0.2, W - 0.2), 1.04, 0.05, wood, 2)                    # one stuck on the rings
+    def bar(d0, d1, a0, a1, h):                                                     # lying along the ramp
+        c.prism([(d1, ramp(d1)), (d0, ramp(d0)), (d0, ramp(d0) + h), (d1, ramp(d1) + h)], a0, a1, chrome)
+    bar(1.6, L - 0.04, W - 0.2, W - 0.18, 0.055)                                    # rail
+    bar(L - 0.07, L - 0.04, W - 0.18, W - 0.06, 0.055)                              # end stop
+    for i in range(rnd.randint(6, 7)):
+        d = L - 0.12 - i * 0.101
+        c.knob(d, W - 0.12 + rnd.uniform(-0.006, 0.006), ramp(d) + 0.05, 0.05, wood, 2)
     # coin box, start button and a tongue of tickets
     c.block(L - 0.02, L - 0.006, 0.12, 0.4, 0.3, 0.6, tone("coindoor", 70, 72, 80))
     c.block(L - 0.006, L, 0.17, 0.21, 0.44, 0.53, tone("coinlit", 232, 78, 40))

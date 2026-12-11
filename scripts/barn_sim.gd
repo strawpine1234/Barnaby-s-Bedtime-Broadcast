@@ -25,6 +25,7 @@ var shutter_pos := 0.0
 var pos := {"ricky": BarnConfig.PERCH, "sally": BarnConfig.STAGE, "hank": BarnConfig.KENNEL, "barnaby": BarnConfig.STAGE}
 var pecks := 0
 var knocks := 0
+var sally_mood := 1.0 ## 1 content, 0 coming to find you. Never shown.
 var hank_state := "idle" ## idle, chewing, hatch
 var chew_time := 0.0
 
@@ -32,8 +33,7 @@ var _roll_timer := {"ricky": 0.0, "sally": 0.0, "hank": 0.0, "barnaby": 0.0}
 var _peck_timer := 0.0
 var _shut_time := 0.0
 var _knock_timer := 0.0
-var _sally_wait := 0.0
-var _sally_leave := 0.0
+var _mood_sec := 0.0 ## How long this spell of being ignored takes to use a full mood up.
 var _hank_cooldown := 0.0
 var _lid_timer := 0.0
 var _inside_time := 0.0
@@ -154,6 +154,8 @@ func tick(delta: float) -> void:
 	for who: String in _roll_timer:
 		if over:
 			return
+		if who == "sally": # Her mood moves her, not chance.
+			continue
 		_roll_timer[who] += delta
 		if _roll_timer[who] >= BarnConfig.OPPORTUNITY_SEC[who]:
 			_roll_timer[who] -= BarnConfig.OPPORTUNITY_SEC[who]
@@ -197,6 +199,8 @@ func _go(who: String, spot: String) -> bool:
 		_door_time = 0.0
 	pos[who] = spot
 	moved.emit(who, from, spot)
+	if who == "sally" and spot == BarnConfig.SALLY_HALL[0]:
+		cue.emit("giggle") # She has reached your hallway.
 	return true
 
 
@@ -236,47 +240,48 @@ func _tick_ricky(delta: float) -> void:
 		_die("ricky")
 
 
-# --- Sally: three knocks ----------------------------------------------------
+# --- Sally: her mood, then three knocks --------------------------------------
 
 func _move_sally() -> void:
 	var to := next_spot("sally")
 	if to != "" and _go("sally", to) and to == BarnConfig.DOOR:
 		knocks = 0
 		_knock_timer = BarnConfig.KNOCK_GAP_SEC
-		_sally_wait = 0.0
-		_sally_leave = 0.0
 
 
 func _tick_sally(delta: float) -> void:
-	if pos["sally"] != BarnConfig.DOOR:
+	var at: String = pos["sally"]
+	if at in BarnConfig.SALLY_HALL and door_shut():
+		knocks = 0
+		sally_mood = BarnConfig.SALLY_MOOD_SENT_HOME
+		_mood_sec = 0.0
+		_go("sally", BarnConfig.RETREAT["sally"])
 		return
-	if _sally_leave > 0.0:
-		_sally_leave -= delta
-		if _sally_leave <= 0.0:
-			_go("sally", BarnConfig.RETREAT["sally"])
+	if at == BarnConfig.DOOR:
+		_knock_timer -= delta
+		if _knock_timer <= 0.0:
+			_knock_timer = BarnConfig.KNOCK_GAP_SEC
+			knocks += 1
+			cue.emit("knock")
+			if knocks >= BarnConfig.KNOCKS:
+				_die("sally")
 		return
-	_knock_timer -= delta
-	if _knock_timer > 0.0:
+	if level("sally") <= 0:
 		return
-	_knock_timer = BarnConfig.KNOCK_GAP_SEC
-	if knocks < BarnConfig.KNOCKS - 1:
-		if door_shut():
-			# Shut too early: she waits, then starts over.
-			knocks = 0
-			_sally_wait += BarnConfig.KNOCK_GAP_SEC
-			if _sally_wait >= BarnConfig.SALLY_PATIENCE_SEC:
-				_go("sally", BarnConfig.RETREAT["sally"])
-			return
-		knocks += 1
-		cue.emit("knock")
+	if watching(BarnConfig.SPOT_CAM[at]):
+		sally_mood = minf(sally_mood + delta / BarnConfig.SALLY_CHEER_SEC, 1.0)
+		_mood_sec = 0.0
 		return
-	# The third knock.
-	if door_shut():
-		knocks += 1
-		cue.emit("knock")
-		_sally_leave = BarnConfig.SALLY_LEAVE_SEC
-	else:
-		_die("sally")
+	if _mood_sec <= 0.0: # A fresh spell of being ignored.
+		var secs := BarnConfig.sally_mood_secs(night)
+		_mood_sec = rng.randf_range(secs.x, secs.y)
+	sally_mood = maxf(sally_mood - delta / _mood_sec, 0.0)
+	if sally_mood > 0.0:
+		return
+	_move_sally()
+	if pos["sally"] != at: # One camera on, and content again until she is ignored there too.
+		sally_mood = 1.0
+		_mood_sec = 0.0
 
 
 # --- Hank: the wires --------------------------------------------------------
@@ -322,7 +327,7 @@ func _move_barnaby() -> void:
 	if at == BarnConfig.INSIDE or watching(BarnConfig.SPOT_CAM.get(at, "")):
 		return
 	# Always the last to leave the stage.
-	if at == BarnConfig.STAGE and (pos["sally"] == BarnConfig.STAGE or pos["ricky"] == BarnConfig.PERCH):
+	if at == BarnConfig.STAGE and pos["ricky"] == BarnConfig.PERCH:
 		return
 	var to := next_spot("barnaby")
 	if at == BarnConfig.DOOR:

@@ -97,8 +97,6 @@ wall((494, 520), (494, 550))
 wall((494, 412), (494, 428)); wall((494, 505), (494, 520))
 wall((494, 428), (494, 505), h=0.9); wall((494, 428), (494, 505), h=H - 2.4, z0=2.4)
 slab("oneway_glass", 493, 428, 495, 505, 0.9, 2.4, GLASS)
-slab("ball_return", 640, 430, 662, 486, 0, 0.75, PROP)
-for i in range(3): cyl(f"desk_ball{i}", P(651, 440 + i * 18, 0.87), 0.13, 0.22, STAND, 0.08)
 
 # ---------------- pin and ball storage ----------------
 wall((668, 464), (875, 464))
@@ -119,6 +117,7 @@ exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_lounge.py").re
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_curtains.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_gates.py").read())   # the drop door, its pull bar and the window shutter
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_desk.py").read())    # the guard's desk and its 1982 computer
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_bench.py").read())   # ball and pin restoration, on your right
 slab("stage", 1288, 252, 1338, 405, 0.0, 0.6, WOOD)
 slab("stage_curtain", 1332, 252, 1338, 405, 0.6, H, METAL)
 slab("stage_header", 1288, 252, 1296, 405, H - 0.35, H, WOOD)

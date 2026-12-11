@@ -20,7 +20,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# The nights and objectives choose their own ambience.
-	if not (_screen is NightView or _screen is BarnView or _screen is ObjectiveView or _screen is Objective3D):
+	if not (_screen is NightView or _screen is BarnView or _screen is BarnDay or _screen is ObjectiveView
+			or _screen is Objective3D):
 		Sfx.ambience(_menu_loops)
 
 
@@ -66,7 +67,8 @@ func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void
 ## F1 on a menu: jump to any night or objective, for testing.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1 \
-			and not (_screen is NightView or _screen is BarnView or _screen is ObjectiveView or _screen is Objective3D):
+			and not (_screen is NightView or _screen is BarnView or _screen is BarnDay or _screen is ObjectiveView
+				or _screen is Objective3D):
 		_test_menu()
 
 
@@ -78,6 +80,8 @@ func _test_menu() -> void:
 				start_objective.bind(number)])
 	for number in range(1, BarnConfig.NIGHT_COUNT + 1):
 		buttons.append(["Tape 1, night %d" % number, start_barn_night.bind(number)])
+		if BarnDay.JOBS.has(number):
+			buttons.append(["Tape 1, before night %d" % number, start_barn_shift.bind(number)])
 	buttons.append(["Hall papers: %s" % ("always" if NightView.always_poster else "rare"),
 			func() -> void:
 				NightView.always_poster = not NightView.always_poster
@@ -89,7 +93,7 @@ func _test_menu() -> void:
 func show_title() -> void:
 	var view := TitleView.new()
 	view.night_chosen.connect(start_night)
-	view.barn_night_chosen.connect(start_barn_night)
+	view.barn_night_chosen.connect(start_barn_shift)
 	view.objective_chosen.connect(start_objective)
 	view.fullscreen_pressed.connect(func() -> void: _set_fullscreen(not SaveData.load_all()["fullscreen"]))
 	view.quit_pressed.connect(get_tree().quit)
@@ -117,7 +121,7 @@ func _set_window(full: bool) -> void:
 ## Fullscreen keeps the cursor on the game's screen while the game has focus. The
 ## The 3D jobs capture the mouse themselves.
 func _free_mouse() -> void:
-	if not (_screen is Objective3D or _screen is BarnView):
+	if not (_screen is Objective3D or _screen is BarnView or _screen is BarnDay):
 		Settings.free_mouse()
 
 
@@ -150,6 +154,18 @@ func _on_night_finished(survived: bool, night: int) -> void:
 	start_objective(night)
 
 
+## The way into a Tape 1 night: its job first, where there is one. A retry goes straight back to the night.
+func start_barn_shift(night: int) -> void:
+	if not BarnDay.JOBS.has(night):
+		start_barn_night(night)
+		return
+	var view := BarnDay.new()
+	view.start(night)
+	view.finished.connect(start_barn_night.bind(night))
+	view.pause_menu.quit_pressed.connect(show_title)
+	_swap(view)
+
+
 func start_barn_night(night: int) -> void:
 	var view := BarnView.new()
 	view.start(night)
@@ -166,7 +182,7 @@ func _on_barn_night_finished(survived: bool, night: int) -> void:
 	SaveData.complete_barn_night(night)
 	if night < BarnConfig.NIGHT_COUNT:
 		_menu("Night %d complete" % night, [
-				["Night %d" % (night + 1), start_barn_night.bind(night + 1)], ["Title", show_title]])
+				["Night %d" % (night + 1), start_barn_shift.bind(night + 1)], ["Title", show_title]])
 	else:
 		_menu("Inception", [["Title", show_title]],
 				"Six nights, and the Bowling Barn is quiet.
