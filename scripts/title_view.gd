@@ -22,7 +22,7 @@ const BARN_NIGHTS := Rect2(328, 358, 232, 96)
 const INK := Color(0.04, 0.05, 0.11)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
-const BOOKS := ["settings", "fullscreen", "art", "credits"]
+const BOOKS := ["settings", "fullscreen", "art", "credits", "erase"]
 const POWER_AT := Vector2(940, 464) ## The power button on the television's side panel.
 const POWER_R := 19.0
 ## The tapes the player has, by rack slot.
@@ -103,6 +103,8 @@ func _ready() -> void:
 		for p: Array in read[spot]:
 			points.append(Vector2(p[0], p[1]))
 		_spots[spot] = points
+	_spots["erase"] = _spots["slot3"] # The erase-save book stands on the right shelf, in the third row.
+	_spots["erase_book"] = _spots["slot3"]
 	_tube.size = Vector2i(TUBE)
 	_tube.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_tube.disable_3d = true
@@ -152,6 +154,9 @@ func open(to: String) -> void:
 			_add("next", Rect2(420, 396, 160, 58), "Next", 30)
 		"credits":
 			_add("back", Rect2(220, 396, 200, 58), "Back")
+		"erase":
+			_add("erase_yes", Rect2(60, 330, 240, 62), "Erase it", 30)
+			_add("back", Rect2(340, 330, 240, 62), "Keep it", 30)
 		"title":
 			buttons = [{"id": "start", "rect": BARN_START if inserted == 1 else START, "text": ""}]
 			if inserted == 1:
@@ -234,8 +239,13 @@ func press(id: String) -> void:
 				_retune("nights")
 		"nights":
 			_retune("nights")
-		"settings", "art", "credits":
+		"settings", "art", "credits", "erase":
 			_retune(_home() if page == id else id)
+		"erase_yes":
+			SaveData.erase_progress()
+			_save = SaveData.load_all()
+			Sfx.play("cam_switch", 0.0, -4.0)
+			_retune(_home())
 		"eject":
 			# The same trip, run backwards.
 			loading = inserted
@@ -411,6 +421,7 @@ func _draw() -> void:
 	draw_texture_rect(_art["dark"], Rect2(Vector2.ZERO, VIEW), false)
 	draw_texture_rect(_art["host" if _visitor else "lit"], Rect2(Vector2.ZERO, VIEW), false, Color(1, 1, 1, _glow))
 	_draw_tapes()
+	_draw_erase_book()
 	_draw_power()
 	if _hover.begins_with("tape ") or _hover == "eject":
 		var box: PackedVector2Array = _spots["vcr" if _hover == "eject" else "slot" + _hover.trim_prefix("tape ")].duplicate()
@@ -430,6 +441,23 @@ func _draw() -> void:
 		draw_colored_polygon(soft, Color(GOLD, 0.16))
 		soft.append(soft[0])
 		draw_polyline(soft, Color(GOLD, 0.95), 4.0, true)
+
+
+## The erase-save book: a black-red spine with a cream label, in the empty third row of the right shelf.
+func _draw_erase_book() -> void:
+	var r := _spot_rect("erase").grow_individual(-4, -2, -4, -2)
+	var lit := 0.55 + 0.45 * _glow
+	var tint := Color(lit, lit, lit)
+	draw_rect(r, Color(0.36, 0.07, 0.07) * tint)
+	draw_rect(Rect2(r.position + Vector2(10, 0), Vector2(5, r.size.y)), Color(0.9, 0.7, 0.3) * tint)
+	draw_rect(Rect2(r.end + Vector2(-15, -r.size.y), Vector2(5, r.size.y)), Color(0.9, 0.7, 0.3) * tint)
+	var label := Rect2(r.position + Vector2(24, 8), r.size - Vector2(48, 16))
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.93, 0.88, 0.76) * tint
+	box.set_corner_radius_all(10)
+	draw_style_box(box, label)
+	var at := Vector2(label.position.x, label.get_center().y + (_font.get_ascent(17) - _font.get_descent(17)) / 2.0)
+	draw_string(_font, at, "ERASE SAVE", HORIZONTAL_ALIGNMENT_CENTER, label.size.x, 17, Color(0.75, 0.1, 0.08) * tint)
 
 
 ## A round power button under the vents: it glows red while the set is on, and
@@ -549,13 +577,17 @@ func _draw_page() -> void:
 				Color(1.25, 1.2, 1.1) if _hover == "start" else Color.WHITE)
 		return
 	var heading: String = {"nights": "Tonight's episode", "settings": "Settings", "art": "Concept art",
-			"credits": "Credits"}[page]
+			"credits": "Credits", "erase": "Erase save"}[page]
 	if barn:
 		BarnMenu.heading(paper, TUBE, heading)
 	else:
 		_write(heading, Rect2(0, 22, TUBE.x, 60), 44, GOLD)
 	if page == "art":
 		_draw_art()
+	elif page == "erase":
+		var warn := ["Erase all saved progress?", "Every night goes back to the first.", "Your settings are kept."]
+		for i in warn.size():
+			_write(warn[i], Rect2(0, 120 + i * 56, TUBE.x, 50), 28, CREAM)
 	elif page == "credits":
 		var lines := ["Barnaby's Bedtime Broadcast", "An original fan-made horror game", "Built with Godot and Blender",
 				"Made with help from Claude Code"]

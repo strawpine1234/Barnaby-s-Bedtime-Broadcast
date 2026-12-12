@@ -44,6 +44,15 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 	return save
 
 
+## The erase-save book: progress goes back to the start (nights, objective, memos, notice); the options stay as they are.
+static func erase_progress(path := DEFAULT_PATH) -> void:
+	var save := load_all(path)
+	var fresh := load_all("user://no_such_save_file.json")
+	for key: String in ["unlocked", "pending", "memos", "notice", "barn_unlocked"]:
+		save[key] = fresh[key]
+	_store(save, path)
+
+
 static func _store(save: Dictionary, path: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
