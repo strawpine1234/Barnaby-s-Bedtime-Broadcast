@@ -184,9 +184,16 @@ func _test() -> void:
 			view.dishes.left.emit()
 			check(not view.dishes.visible and view.carried == t and not t["washed"], "stepping away leaves it dirty")
 			view.use()
-		var took := wash(view.dishes)
-		check(view.dishes.phase == "shine" and t["washed"], "plate %d comes clean (%.1f s, %s)" % [number + 1, took,
-				view.dishes.rating])
+		if number == 9: # Run out of the time: the last plate smashes, and goes in the rack in pieces.
+			view.dishes.step(BarnDishes.SECONDS + 1.0, view.dishes.CENTRE + Vector2(2000, 0), false)
+			check(view.dishes.phase == "broke" and view.dishes.rating == "SMASH!", "the plate breaks when the time runs out")
+			check(t["washed"] and view.carried.get("broken", false) and view.carried["label"] == "a broken plate", "it is a broken plate now")
+			check(t["node"].find_children("shard*", "MeshInstance3D", false, false).size() == 4, "in four shards")
+			check(t["node"].find_children("shard*", "MeshInstance3D", false, false).all(func(m: Node) -> bool: return m.visible), "the shards show")
+		else:
+			var took := wash(view.dishes)
+			check(view.dishes.phase == "shine" and t["washed"], "plate %d comes clean (%.1f s, %s)" % [number + 1, took,
+					view.dishes.rating])
 		check((view.watcher != null) == (number >= 4), "Sally is behind the rack from the fifth plate on (%d)" % (number + 1))
 		view.dishes.step(BarnDishes.SHINE_SEC, view.dishes.CENTRE, false)
 		check(not view.dishes.visible, "and the washing closes")

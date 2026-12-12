@@ -142,6 +142,7 @@ func _ready() -> void:
 	add_child(arcade)
 	dishes.visible = false
 	dishes.washed.connect(_on_washed)
+	dishes.broke.connect(_on_broke)
 	dishes.left.connect(_close_dishes)
 	add_child(dishes)
 	add_child(pause_menu) # Last, so it is on top of everything.
@@ -636,6 +637,71 @@ func _on_washed() -> void:
 			mi.visible = false
 	if watcher == null and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
 		_show_sally()
+
+
+## Out of time: the plate smashes. It is still the plate to stand in the rack, but now in pieces.
+func _on_broke() -> void:
+	carried["washed"] = true
+	carried["broken"] = true
+	carried["label"] = "a broken plate"
+	_break_plate(carried["node"])
+	if watcher == null and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
+		_show_sally()
+
+
+## Swaps the whole plate for four shards with gaps between them (one lying skewed), underside at the node's origin.
+func _break_plate(node: Node3D) -> void:
+	for mi: Node in node.get_children():
+		mi.visible = false
+	var cuts := [0.3, 1.75, 3.2, 4.45]
+	for i in cuts.size():
+		var a0: float = cuts[i]
+		var a1: float = cuts[(i + 1) % cuts.size()]
+		if a1 <= a0:
+			a1 += TAU
+		var mid := (a0 + a1) / 2.0
+		var shard := MeshInstance3D.new()
+		shard.name = "shard%d" % i
+		shard.mesh = _shard_mesh(a0, a1)
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color(0.86, 0.85, 0.8)
+		paint.roughness = 0.4
+		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shard.material_override = paint
+		shard.position = Vector3(cos(mid), 0, -sin(mid)) * 0.022
+		if i == 1: # One piece has slumped over against its neighbour.
+			shard.rotation_degrees = Vector3(0, 0, 0)
+			shard.rotate(Vector3(cos(mid + PI / 2.0), 0, -sin(mid + PI / 2.0)), deg_to_rad(16.0))
+			shard.position += Vector3(0, 0.004, 0)
+		if i == 3: # And another has tipped the other way.
+			shard.rotate(Vector3(cos(mid + PI / 2.0), 0, -sin(mid + PI / 2.0)), deg_to_rad(-10.0))
+			shard.position += Vector3(0, 0.003, 0)
+		node.add_child(shard)
+
+
+## A wedge of the plate between two angles (about its up axis): the top and underside discs, the rim and both cut faces.
+func _shard_mesh(a0: float, a1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 8
+	var top := Vector3(0, 0.018, 0)
+	var low := Vector3.ZERO
+	for k in steps:
+		var b0 := a0 + (a1 - a0) * k / steps
+		var b1 := a0 + (a1 - a0) * (k + 1) / steps
+		var t0 := Vector3(cos(b0) * 0.12, 0.018, -sin(b0) * 0.12)
+		var t1 := Vector3(cos(b1) * 0.12, 0.018, -sin(b1) * 0.12)
+		var l0 := Vector3(cos(b0) * 0.08, 0, -sin(b0) * 0.08)
+		var l1 := Vector3(cos(b1) * 0.08, 0, -sin(b1) * 0.08)
+		for v: Vector3 in [top, t1, t0, low, l0, l1, t0, t1, l1, t0, l1, l0]:
+			st.add_vertex(v)
+	for edge: float in [a0, a1]:
+		var t := Vector3(cos(edge) * 0.12, 0.018, -sin(edge) * 0.12)
+		var l := Vector3(cos(edge) * 0.08, 0, -sin(edge) * 0.08)
+		for v: Vector3 in [top, low, l, top, l, t]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 
 func _close_dishes() -> void:

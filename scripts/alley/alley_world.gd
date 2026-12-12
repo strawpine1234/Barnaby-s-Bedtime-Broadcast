@@ -28,7 +28,7 @@ const SPOTS := {
 	"B4": [Vector2(702, 236), 0.0], "B5": [Vector2(477, 240), 0.0],
 	"S1": [Vector2(1230, 128), 0.0], "S2": [Vector2(189, 212), 0.0], "S3": [Vector2(298, 428), 0.0],
 	"S4": [Vector2(510, 350), 0.0], "S5": [Vector2(399, 259), 0.0], "S6": [Vector2(606, 350), 0.0],
-	"R1": [Vector2(241, 126), 0.0], "R2": [Vector2(162, 441), 0.0], "R3": [Vector2(467, 466), 0.0],
+	"R1": [Vector2(241, 126), 0.0], "R2": [Vector2(162, 441), 0.0], "R3": [Vector2(488.6, 464.5), 0.0],
 	"H1": [Vector2(848, 532), 0.0], "H2": [Vector2(886, 447), 0.0], "H3": [Vector2(771, 404), 0.0], "H4": [Vector2(521, 465), -1.4],
 }
 ## Office mode: the things you shut by clicking and holding on them, by the name of the model the crosshair is on.
@@ -108,6 +108,130 @@ func _box(parent: Node, centre: Vector3, size: Vector3, color: Color, unshaded :
 	mi.position = centre
 	parent.add_child(mi)
 	return mi
+
+
+## Ricky at the window, pecking the glass. `timer` is the seconds until his next peck (the sim's countdown): he draws his
+## head back and opens his beak as it runs out, strikes the moment it reaches 0 (start_peck() is called then), and
+## recoils; in between he bobs and cocks his head. Joints are turned on top of the pose he was given at his spot.
+const WIND_UP := 0.3 ## Seconds before a peck that the head starts to go back.
+const STRIKE_SEC := 0.07
+const RECOIL_SEC := 0.3
+var _since_peck := 9.0
+var _bird: Dictionary = {}
+var _bird_clock := 0.0
+
+## A joint's rest transform turned by `turn` about the joint's own origin (a joint sits at its pivot in its parent's space).
+func _about(rest: Transform3D, turn: Basis) -> Transform3D:
+	return Transform3D(turn, rest.origin - turn * rest.origin) * rest
+
+
+func start_peck() -> void:
+	_since_peck = 0.0
+
+
+func tick_window_ricky(delta: float, timer: float) -> void:
+	if _bird.is_empty():
+		for entry: Array in fig_groups:
+			if entry[1] == "R" and entry[2] == "R3":
+				var body: Node3D = entry[3]
+				_bird = {"group": entry[0]}
+				for part: String in ["neck", "jaw", "arm_l", "arm_r", "root"]:
+					var joint: Node3D = body.find_child("j_" + part, true, false)
+					_bird[part] = joint
+					_bird[part + "_rest"] = joint.transform
+		if _bird.is_empty():
+			return
+	if not (_bird["group"] as Node3D).visible:
+		return
+	_bird_clock += delta
+	_since_peck += delta
+	var back := 0.0 # How far the wind-up has got, 0 to 1.
+	var hit := 0.0 # 0 resting, 1 beak on the glass.
+	if _since_peck < STRIKE_SEC:
+		hit = _since_peck / STRIKE_SEC
+		back = 1.0 - hit
+	elif _since_peck < STRIKE_SEC + RECOIL_SEC:
+		var r := (_since_peck - STRIKE_SEC) / RECOIL_SEC
+		hit = 1.0 - r * r * (3.0 - 2.0 * r)
+	else:
+		back = smoothstep(WIND_UP, 0.0, timer)
+	var bob := sin(_bird_clock * 7.0) * 0.07 * (1.0 - back) * (1.0 - hit)
+	var cock := sin(_bird_clock * 2.3) * 0.18 * (1.0 - back) * (1.0 - hit)
+	var pitch := -0.55 * back + 0.4 * hit + bob
+	var neck: Node3D = _bird["neck"]
+	neck.transform = _about(_bird["neck_rest"], Basis(Vector3.BACK, cock) * Basis(Vector3.RIGHT, pitch))
+	var jaw: Node3D = _bird["jaw"]
+	jaw.transform = _about(_bird["jaw_rest"], Basis(Vector3.RIGHT, 0.5 * back * back))
+	var flare := 0.35 * back + 0.25 * hit
+	for side: float in [-1.0, 1.0]:
+		var arm: Node3D = _bird["arm_l" if side < 0.0 else "arm_r"]
+		arm.transform = _about(_bird["arm_%s_rest" % ("l" if side < 0.0 else "r")], Basis(Vector3.BACK, side * flare))
+	var root: Node3D = _bird["root"]
+	var lean := Basis(Vector3.RIGHT, 0.14 * hit - 0.08 * back)
+	var hip := Vector3(0, 0.5, 0)
+	root.transform = Transform3D(lean, hip - lean * hip) * (_bird["root_rest"] as Transform3D)
+
+
+## A small digital clock on the guard's desk, at its left end, left of the keyboard and turned to face the chair: its green
+## digits show the time of the night (12:00 AM to 6:00 AM). set_clock() updates it; until then it stays hidden.
+const CLOCK_AT := Vector2(554.2, 469.5)
+var desk_clock: Node3D
+var _clock_text: Label3D
+
+func _build_desk_clock() -> void:
+	desk_clock = Node3D.new()
+	desk_clock.name = "al_deskclock"
+	desk_clock.position = at(CLOCK_AT, 0.76)
+	desk_clock.rotation.y = deg_to_rad(28.0)
+	desk_clock.scale = Vector3.ONE * 1.35
+	desk_clock.visible = false
+	add_child(desk_clock)
+	var case := StandardMaterial3D.new()
+	case.albedo_color = Color(0.1, 0.1, 0.11)
+	case.roughness = 0.5
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.15, 0.055, 0.07)
+	box.material = case
+	body.mesh = box
+	body.position.y = 0.0275
+	desk_clock.add_child(body)
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.02, 0.05, 0.03)
+	var window := MeshInstance3D.new()
+	var pane := BoxMesh.new()
+	pane.size = Vector3(0.125, 0.032, 0.004)
+	pane.material = glass
+	window.mesh = pane
+	window.position = Vector3(0, 0.0285, 0.0355)
+	desk_clock.add_child(window)
+	for x: float in [-0.055, 0.055]: # Two little feet.
+		var foot := MeshInstance3D.new()
+		var peg := BoxMesh.new()
+		peg.size = Vector3(0.02, 0.006, 0.05)
+		peg.material = case
+		foot.mesh = peg
+		foot.position = Vector3(x, -0.002, 0.0)
+		desk_clock.add_child(foot)
+	_clock_text = Label3D.new()
+	_clock_text.pixel_size = 0.00042
+	_clock_text.font_size = 64
+	_clock_text.outline_size = 0
+	_clock_text.modulate = Color(0.45, 1.0, 0.55)
+	_clock_text.shaded = false
+	_clock_text.position = Vector3(0, 0.0285, 0.0382)
+	desk_clock.add_child(_clock_text)
+
+
+## Show the clock at this many seconds into the night (an hour is BarnConfig.HOUR_LENGTH_SEC long).
+func set_clock(seconds: float) -> void:
+	if desk_clock == null:
+		return
+	desk_clock.visible = true
+	var hours := minf(seconds / BarnConfig.HOUR_LENGTH_SEC, 6.0)
+	var h := int(hours)
+	var m := int((hours - h) * 60.0)
+	_clock_text.text = "%d:%02d AM" % [12 if h == 0 else h, m]
 
 
 ## A wooden cover strip over the join where the arcade's planks meet the carpet of the corridor north of the
@@ -230,6 +354,7 @@ func _build_world() -> void:
 	lid_shut = Basis((lid_open * Vector3(0, 0, -1)).normalized(), deg_to_rad(HATCH_OPEN_DEG)) * lid_open
 
 	_build_threshold()
+	_build_desk_clock()
 	AlleyLights.quality(get_viewport())
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -431,7 +556,7 @@ func _pose(body: Node3D, who: String, spot: String, base: Vector3) -> void:
 	body.position = base
 	body.rotation.y = yaw_to + deg_to_rad(d[4])
 	body.position.y += base.y - AlleyPoses.lowest(body)
-	var seen: Vector3 = cams[BarnConfig.SPOT_CAM[spot]].global_position if BarnConfig.SPOT_CAM.has(spot) else at(START, EYE)
+	var seen: Vector3 = cams[BarnConfig.SPOT_CAM[spot]].global_position if BarnConfig.SPOT_CAM.has(spot) and spot != "R3" else at(START, EYE) # At the window he looks in at the guard.
 	AlleyPoses.stare(body, who, d[0], seen)
 
 

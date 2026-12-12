@@ -14,9 +14,30 @@ const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
 const GREEN := Color(0.85, 0.87, 0.9) ## The monitor's lettering and map.
 
-## The floor plan on the monitor: where it sits and how many screen pixels one sketch pixel is.
-const CAM_KEYS_AT := Vector2(950, 626) ## The camera buttons: two plain rows, no floor plan.
-const CAM_KEY := Vector2(36, 28)
+## The minimap on the monitor: a floor plan of the building in the bottom right corner, a button on it where each
+## camera hangs. MAP_ORIGIN is the sketch pixel at its top left, MAP_SCALE how many screen pixels one sketch pixel is.
+const MAP_AT := Vector2(770, 504)
+const MAP_ORIGIN := Vector2(112, 46)
+const MAP_SCALE := 0.4
+const MAP_SIZE := Vector2(496, 200)
+const CAM_KEY := Vector2(30, 22)
+## Cameras whose button sits somewhere other than the camera itself, so buttons never overlap (14 is under the floor).
+const MAP_NUDGE := {"6": Vector2(462, 405), "14": Vector2(545, 478)}
+## The rooms of the plan, in sketch pixels: [name, rectangle, colour]. The carpet of the main hall is the ground.
+const MAP_LABEL_TOP := ["KITCHEN", "LANES", "PRIZE COUNTER"] ## The rest are written along their bottom edge, clear of the buttons.
+const MAP_ROOMS := [
+	["ARCADE", Rect2(112, 46, 209, 400), Color(0.34, 0.24, 0.14)],
+	["PRIZE COUNTER", Rect2(112, 446, 209, 100), Color(0.3, 0.21, 0.13)],
+	["MAINTENANCE", Rect2(321, 144, 210, 117), Color(0.24, 0.24, 0.27)],
+	["BREAK ROOM", Rect2(531, 144, 220, 102), Color(0.27, 0.27, 0.3)],
+	["KITCHEN", Rect2(321, 262, 210, 141), Color(0.4, 0.2, 0.15)],
+	["STAFF HALL", Rect2(533, 246, 86, 155), Color(0.26, 0.26, 0.29)],
+	["SHOE RENTAL", Rect2(620, 246, 132, 159), Color(0.27, 0.27, 0.3)],
+	["TUNNEL", Rect2(487, 405, 176, 137), Color(0.2, 0.22, 0.25)],
+	["PIN STORAGE", Rect2(663, 454, 214, 88), Color(0.26, 0.26, 0.29)],
+	["LANES", Rect2(984, 120, 312, 278), Color(0.42, 0.3, 0.16)],
+	["STAGE", Rect2(1300, 240, 51, 160), Color(0.3, 0.22, 0.15)],
+]
 const WHISTLE := Rect2(40, 626, 230, 56)
 const STATIC_SEC := 0.35
 const BULGE := 0.1 ## The lens bend of the camera filter.
@@ -96,6 +117,7 @@ func _ready() -> void:
 	_font.font_weight = 700
 	add_child(world)
 	world.set_night(true)
+	world.set_clock(0.0)
 	world.look_by(0.0, deg_to_rad(30.0)) # Eyes on the desk, so nothing is held until you look up at it.
 	var ears := AudioListener3D.new() # You hear from the chair, whichever camera you are looking through.
 	world.head.add_child(ears)
@@ -448,9 +470,15 @@ func picture_at(at: Vector2) -> Vector2:
 	return Vector2(0.5, 0.5) + c * (1.0 + BULGE * c.dot(c)) / (1.0 + BULGE * 0.5)
 
 
+## Where a camera's button is: on the minimap, over the camera's place in the building.
 static func cam_key(id: String) -> Rect2:
-	var i := int(id) - 1
-	return Rect2(CAM_KEYS_AT + Vector2((i % 7) * 42.0, (i / 7) * 36.0), CAM_KEY)
+	var sketch: Vector2 = MAP_NUDGE.get(id, AlleyWorld.CAMS[id][0])
+	var at := MAP_AT + (sketch - MAP_ORIGIN) * MAP_SCALE - CAM_KEY / 2.0
+	return Rect2(at.clamp(MAP_AT, MAP_AT + MAP_SIZE - CAM_KEY), CAM_KEY)
+
+
+static func _map_point(sketch: Vector2) -> Vector2:
+	return MAP_AT + (sketch - MAP_ORIGIN) * MAP_SCALE
 
 
 func _click(at: Vector2) -> void:
@@ -475,6 +503,8 @@ func _process(delta: float) -> void:
 	else:
 		_run_time += delta
 		sim.tick(delta)
+		world.set_clock(sim.time)
+		world.tick_window_ricky(delta, sim.peck_countdown())
 		if not sim.over:
 			_tick_post(delta)
 	if _whistle_in >= 0.0:
@@ -583,8 +613,12 @@ func _on_cue(sound: String) -> void:
 		"barnaby_spurs": _spurs.play()
 		"barnaby_whistle": _whistle_in = 0.9
 		"wings": Sfx.play("wings", -0.8, -4.0)
-		"peck": Sfx.play("barn_peck", -0.8)
-		"peck_crack": Sfx.play("barn_peck_crack", -0.8)
+		"peck":
+			Sfx.play("barn_peck", -0.8)
+			world.start_peck()
+		"peck_crack":
+			Sfx.play("barn_peck_crack", -0.8)
+			world.start_peck()
 		"glass": Sfx.play("barn_glass", -0.5)
 		"knock": Sfx.play("barn_knock")
 		"giggle": Sfx.play("barn_giggle")
@@ -728,19 +762,39 @@ func _draw_hud() -> void:
 		_draw_monitor()
 
 
+## The floor plan: rooms as tinted blocks, then a button for each camera, the chosen one lit with the way it looks.
+func _draw_map() -> void:
+	var frame := Rect2(MAP_AT, MAP_SIZE)
+	_hud.draw_rect(frame.grow(6), Color(0.02, 0.03, 0.04, 0.92))
+	_hud.draw_rect(frame, Color(0.15, 0.1, 0.12)) # The carpeted main hall.
+	for room: Array in MAP_ROOMS:
+		var r: Rect2 = room[1]
+		var box := Rect2(_map_point(r.position), r.size * MAP_SCALE)
+		_hud.draw_rect(box, room[2])
+		_hud.draw_rect(box, Color(GREEN, 0.5), false, 1.0)
+		var label := _font.get_string_size(room[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		if label.x < box.size.x - 4.0:
+			_hud.draw_string(_font, box.position + Vector2(0, 11.0 if room[0] in MAP_LABEL_TOP else box.size.y - 4.0), room[0], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 10, Color(1, 1, 1, 0.55))
+	_hud.draw_rect(frame, GREEN, false, 1.5)
+	var cam: Array = AlleyWorld.CAMS[sim.cam]
+	var from := _map_point(MAP_NUDGE.get(sim.cam, cam[0]))
+	var look := (_map_point(cam[1]) - _map_point(cam[0])).normalized() * 30.0
+	_hud.draw_colored_polygon([from, from + look.rotated(0.45) * 1.2, from + look.rotated(-0.45) * 1.2], Color(1.0, 0.9, 0.4, 0.35))
+	for id: String in BarnConfig.ROOMS:
+		var key := cam_key(id)
+		var on: bool = id == sim.cam
+		_hud.draw_rect(key, Color(0.9, 0.78, 0.3, 0.97) if on else Color(0.06, 0.07, 0.09, 0.92))
+		_hud.draw_rect(key, GREEN, false, 1.5)
+		_hud.draw_string(_font, key.position + Vector2(0, 16), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14, Color.BLACK if on else Color.WHITE)
+
+
 func _draw_monitor() -> void:
 	if _static_time > 0.0:
 		var cover := _static_time / (STATIC_SEC * 2.0) + 0.25
 		for i in 900:
 			var v := randf()
 			_hud.draw_rect(Rect2(randf() * VIEW.x, randf() * VIEW.y, randf_range(4, 40), 3), Color(v, v, v, cover * randf()))
-	for id: String in BarnConfig.ROOMS:
-		var key := cam_key(id)
-		var on: bool = id == sim.cam
-		_hud.draw_rect(key, Color(0.45, 0.48, 0.55, 0.95) if on else Color(0.06, 0.07, 0.09, 0.95))
-		_hud.draw_rect(key, GREEN, false, 1.5)
-		_hud.draw_string(_font, key.position + Vector2(0, 20), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 16, Color.WHITE)
-
+	_draw_map()
 	if sim.cam == BarnConfig.WHISTLE_CAM:
 		_hud.draw_rect(WHISTLE, Color(0.5, 0.21, 0.16, 0.95))
 		_hud.draw_rect(WHISTLE, GOLD, false, 3.0)

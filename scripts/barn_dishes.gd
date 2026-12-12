@@ -4,6 +4,7 @@ extends Control
 ## cooking game, two screens one above the other. step() runs it from the mouse, so the tests can play it.
 
 signal washed ## The plate is clean.
+signal broke ## The time ran out: the plate slips and smashes.
 signal left ## Step away: after the sparkle, or Esc part way.
 
 const TOP := Rect2(400, 6, 480, 348)
@@ -18,7 +19,8 @@ const SECONDS := 20.0
 const SHINE_SEC := 1.6
 const INK := Color(0.22, 0.12, 0.1)
 
-var phase := "scrub" ## scrub, rinse, shine.
+var phase := "scrub" ## scrub, rinse, shine (it is clean), or broke (the time ran out).
+var broke_while := "" ## Which of scrub or rinse the plate broke in.
 var number := 1
 var time_left := SECONDS
 var stains: Array[Dictionary] = [] ## "at" on screen, "r", "dirt" 1 to 0.
@@ -48,6 +50,7 @@ func start(which: int) -> void:
 	phase = "scrub"
 	time_left = SECONDS
 	rating = ""
+	broke_while = ""
 	_shine = 0.0
 	_rubbed = 0.0
 	_held = false
@@ -88,14 +91,28 @@ func step(delta: float, mouse: Vector2, held: bool) -> void:
 		"scrub":
 			time_left = maxf(time_left - delta, 0.0)
 			_scrub(moved)
+			_check_time()
 		"rinse":
 			time_left = maxf(time_left - delta, 0.0)
 			if held:
 				_rinse()
-		"shine":
+			_check_time()
+		"shine", "broke":
 			_shine += delta
 			if _shine >= SHINE_SEC and _shine - delta < SHINE_SEC:
 				left.emit()
+
+
+## Out of time: the plate slips out of your hands and smashes (unless that last bit of rinsing just finished it).
+func _check_time() -> void:
+	if time_left > 0.0 or phase not in ["scrub", "rinse"]:
+		return
+	broke_while = phase
+	phase = "broke"
+	_shine = 0.0
+	rating = "SMASH!"
+	Sfx.play("barn_glass", 0.0, -5.0)
+	broke.emit()
 
 
 func _on_plate(at: Vector2, more := 0.0) -> bool:
@@ -193,7 +210,7 @@ func _draw_top() -> void:
 	for i in 9:
 		draw_rect(Rect2(TOP.position.x, TOP.position.y + i * 40.0, TOP.size.x, minf(20.0, TOP.size.y - i * 40.0)),
 				Color(0.96, 0.45, 0.58, 0.22))
-	var title: String = {"scrub": "Wash the plate!", "rinse": "Rinse it off!", "shine": "All clean!"}[phase]
+	var title: String = {"scrub": "Wash the plate!", "rinse": "Rinse it off!", "shine": "All clean!", "broke": "Oh no!"}[phase]
 	var pill := Rect2(TOP.position + Vector2(40, 18), Vector2(400, 62))
 	_panel(pill, Color.WHITE, 31, Color(0.93, 0.4, 0.55), 5)
 	_text(pill.position + Vector2(0, 43), title, 32, INK, pill.size.x)
@@ -215,9 +232,9 @@ func _draw_top() -> void:
 	_panel(count, Color(1.0, 0.55, 0.12), 12, Color.WHITE, 4)
 	_text(count.position + Vector2(0, 39), "%d" % ceili(time_left), 34, Color.WHITE, count.size.x, Color(0.6, 0.25, 0.0))
 	_draw_sally(TOP.position + Vector2(342, 214))
-	if phase == "shine":
+	if phase == "shine" or phase == "broke":
 		var pop := 1.0 + 0.25 * maxf(0.0, 1.0 - _shine * 4.0)
-		_text(TOP.position + Vector2(0, 132), rating, int(48 * pop), Color(1.0, 0.8, 0.1), TOP.size.x, INK)
+		_text(TOP.position + Vector2(0, 132), rating, int(48 * pop), Color(1.0, 0.8, 0.1) if phase == "shine" else Color(1.0, 0.35, 0.3), TOP.size.x, INK)
 
 
 ## Sally the pig, cheering you on from the corner.
@@ -241,7 +258,11 @@ func _draw_sally(at: Vector2) -> void:
 	_oval(head, 74.0, 68.0, skin)
 	for s: float in [-1.0, 1.0]:
 		_oval(head + Vector2(s * 48, 20), 14.0, 9.0, Color(0.95, 0.45, 0.52, 0.55))
-		draw_arc(head + Vector2(s * 28, -10), 13.0, PI * 1.12, PI * 1.88, 16, INK, 4.5, true) # Happy eyes.
+		if phase == "broke":
+			draw_circle(head + Vector2(s * 28, -8), 6.0, INK, true, -1.0, true) # Wide, shocked eyes.
+			draw_circle(head + Vector2(s * 26, -10), 2.0, Color.WHITE, true, -1.0, true)
+		else:
+			draw_arc(head + Vector2(s * 28, -10), 13.0, PI * 1.12, PI * 1.88, 16, INK, 4.5, true) # Happy eyes.
 	_oval(head + Vector2(0, 16), 28.0, 20.0, deep)
 	_oval(head + Vector2(0, 14), 24.0, 17.0, Color(0.95, 0.56, 0.6))
 	for s: float in [-1.0, 1.0]:
@@ -249,6 +270,8 @@ func _draw_sally(at: Vector2) -> void:
 	if phase == "shine":
 		_oval(head + Vector2(0, 49), 15.0, 11.0, Color(0.55, 0.12, 0.18))
 		_oval(head + Vector2(0, 54), 9.0, 5.0, Color(0.95, 0.45, 0.5))
+	elif phase == "broke":
+		draw_arc(head + Vector2(0, 52), 15.0, PI * 1.2, PI * 1.8, 16, INK, 4.0, true) # A worried frown.
 	else:
 		draw_arc(head + Vector2(0, 38), 17.0, PI * 0.2, PI * 0.8, 16, INK, 4.0, true)
 	# A yellow bow by one ear.
@@ -269,6 +292,9 @@ func _draw_bottom() -> void:
 	for i in range(1, 6):
 		draw_line(Vector2(counter.position.x + 6, counter.position.y + i * 56.0), Vector2(counter.end.x - 6,
 				counter.position.y + i * 56.0), Color(0.72, 0.78, 0.82), 2.0)
+	if phase == "broke":
+		_draw_shards()
+		return
 	# The plate.
 	_oval(CENTRE + Vector2(6, 12), PLATE, PLATE * SQUASH, Color(0, 0, 0, 0.2))
 	_oval(CENTRE, PLATE, PLATE * SQUASH, Color(0.68, 0.72, 0.76))
@@ -300,6 +326,34 @@ func _draw_bottom() -> void:
 		_draw_tap()
 	else:
 		_draw_sponge()
+
+
+## The plate in four pieces, flung apart a little more for the first third of a second.
+func _draw_shards() -> void:
+	var spread := minf(_shine / 0.35, 1.0)
+	spread = 1.0 - (1.0 - spread) * (1.0 - spread)
+	var cuts := [0.3, 1.75, 3.2, 4.45]
+	for i in cuts.size():
+		var a0: float = cuts[i]
+		var a1: float = cuts[(i + 1) % cuts.size()]
+		if a1 <= a0:
+			a1 += TAU
+		var mid := (a0 + a1) / 2.0
+		var away := Vector2.from_angle(mid) * (10.0 + 36.0 * spread)
+		away.y *= SQUASH
+		var rim := PackedVector2Array([CENTRE + away])
+		var inner := PackedVector2Array([CENTRE + away + Vector2(0, 2)])
+		for k in 13:
+			var d := Vector2.from_angle(a0 + (a1 - a0) * k / 12.0)
+			rim.append(CENTRE + away + Vector2(d.x * PLATE, d.y * PLATE * SQUASH))
+			inner.append(CENTRE + away + Vector2(d.x * (PLATE - 34.0), d.y * (PLATE - 34.0) * SQUASH + 1.0))
+		draw_colored_polygon(rim, Color(0.99, 0.99, 0.97))
+		draw_colored_polygon(inner, Color(0.9, 0.91, 0.9))
+		var edge := rim.duplicate()
+		edge.append(edge[0])
+		draw_polyline(edge, Color(0.55, 0.6, 0.66), 3.0, true)
+	for i in 6: # Crumbs.
+		draw_circle(CENTRE + Vector2.from_angle(i * 1.9 + 0.4) * (150.0 + 24.0 * (i % 3)) * Vector2(1.0, SQUASH), 4.0, Color(0.95, 0.95, 0.92))
 
 
 func _draw_sponge() -> void:

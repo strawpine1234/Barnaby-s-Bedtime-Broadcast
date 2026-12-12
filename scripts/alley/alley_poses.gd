@@ -19,6 +19,7 @@ const BIPED := {
 	"lean_on": {"root": Vector3(8, 0, 13), "neck": Vector3(-6, 0, -26), "arm_l": Vector3(-15, 0, -48), "fore_l": Vector3(-35, 0, 0), "arm_r": Vector3(-5, 0, 6), "thigh_r": Vector3(-12, 0, 0), "shin_r": Vector3(24, 0, 0)},
 	"stalk": {"root": Vector3(18, 0, 0), "neck": Vector3(-12, 0, 24), "arm_l": Vector3(-40, 0, -16), "fore_l": Vector3(-35, 0, 0), "arm_r": Vector3(14, 0, 14), "fore_r": Vector3(-45, 0, 0), "thigh_l": Vector3(-36, 0, 0), "shin_l": Vector3(26, 0, 0), "thigh_r": Vector3(22, 0, 0), "shin_r": Vector3(24, 0, 0)},
 	"crouch": {"root": Vector3(26, 0, 0), "neck": Vector3(-26, 0, 18), "arm_l": Vector3(-42, 0, -12), "fore_l": Vector3(-68, 0, 0), "arm_r": Vector3(-42, 0, 12), "fore_r": Vector3(-68, 0, 0), "thigh_l": Vector3(-82, 0, -8), "shin_l": Vector3(128, 0, 0), "foot_l": Vector3(-46, 0, 0), "thigh_r": Vector3(-82, 0, 8), "shin_r": Vector3(128, 0, 0), "foot_r": Vector3(-46, 0, 0)},
+	"peck": {"root": Vector3(6, 0, 0), "neck": Vector3(-8, 0, 0), "arm_l": Vector3(12, 0, -22), "fore_l": Vector3(-22, 0, 0), "arm_r": Vector3(12, 0, 22), "fore_r": Vector3(-22, 0, 0), "thigh_l": Vector3(-18, 0, -4), "shin_l": Vector3(34, 0, 0), "foot_l": Vector3(-16, 0, 0), "thigh_r": Vector3(-18, 0, 4), "shin_r": Vector3(34, 0, 0), "foot_r": Vector3(-16, 0, 0)},
 	"perch": {"root": Vector3(34, 0, 0), "neck": Vector3(-36, 0, -24), "arm_l": Vector3(32, 0, -28), "fore_l": Vector3(-20, 0, 0), "arm_r": Vector3(32, 0, 28), "fore_r": Vector3(-20, 0, 0), "thigh_l": Vector3(-96, 0, -16), "shin_l": Vector3(138, 0, 0), "foot_l": Vector3(-42, 0, 0), "thigh_r": Vector3(-96, 0, 16), "shin_r": Vector3(138, 0, 0), "foot_r": Vector3(-42, 0, 0)},
 	"reach": {"root": Vector3(14, -8, 0), "neck": Vector3(-6, 8, -18), "jaw": Vector3(14, 0, 0), "arm_r": Vector3(-86, 0, 6), "fore_r": Vector3(-8, 0, 0), "hand_r": Vector3(-20, 0, 0), "arm_l": Vector3(16, 0, -8)},
 }
@@ -47,7 +48,7 @@ const SPOTS := {
 	"S3": ["crouch", Vector2(0.85, -0.55), null, "9", 0.0], "S4": ["grip", Vector2(-1.85, -0.65), null, "", 0.0],
 	"S5": ["reach", Vector2.ZERO, null, "12", 0.0], "S6": ["peek_l", Vector2(0.0, -3.5), null, "", 0.0],
 	"R1": ["peek_l", Vector2(1.3, 0.81), null, "1", 0.0], "R2": ["peep", Vector2(-0.03, 0.0), null, "", 90.0],
-	"R3": ["stalk", Vector2(0.3, 0.0), null, "9", 0.0],
+	"R3": ["peck", Vector2.ZERO, null, "", 90.0],
 	"H1": ["peek", Vector2(1.4, 0.0), null, "10", 0.0], "H2": ["sit", Vector2.ZERO, null, "11", 0.0],
 	"H3": ["paws_up", Vector2(-0.34, -0.55), null, "", -60.0], "H4": ["crawl", Vector2.ZERO, null, "14", 0.0],
 }

@@ -206,6 +206,11 @@ func _go(who: String, spot: String) -> bool:
 
 # --- Ricky: the window ------------------------------------------------------
 
+## Seconds until Ricky's next peck at the window (the view winds his head back as it runs out).
+func peck_countdown() -> float:
+	return _peck_timer
+
+
 func _move_ricky() -> void:
 	var to := next_spot("ricky")
 	if to != "" and _go("ricky", to) and to == BarnConfig.WINDOW:
