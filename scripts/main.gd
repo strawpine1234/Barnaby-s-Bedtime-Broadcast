@@ -72,22 +72,55 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_test_menu()
 
 
-func _test_menu() -> void:
-	var buttons := []
-	for number in range(1, NightConfig.NIGHT_COUNT + 1):
-		buttons.append(["Night %d" % number, start_night.bind(number)])
-		buttons.append(["Objective %d: %s" % [number, ObjectiveData.job(number)["title"]],
-				start_objective.bind(number)])
+## The test menu has a tab for each tape; `tab` is the one showing (the hall-papers switch rebuilds it).
+func _test_menu(tab := 0) -> void:
+	_menu_loops = MUSIC
+	var barn := []
 	for number in range(1, BarnConfig.NIGHT_COUNT + 1):
-		buttons.append(["Tape 1, night %d" % number, start_barn_night.bind(number)])
+		barn.append(["Night %d" % number, start_barn_night.bind(number)])
 		if BarnDay.JOBS.has(number):
-			buttons.append(["Tape 1, before night %d" % number, start_barn_shift.bind(number)])
-	buttons.append(["Hall papers: %s" % ("always" if NightView.always_poster else "rare"),
+			barn.append(["Day shift before night %d" % number, start_barn_shift.bind(number)])
+	var tristful := []
+	for number in range(1, NightConfig.NIGHT_COUNT + 1):
+		tristful.append(["Night %d" % number, start_night.bind(number)])
+		tristful.append(["Objective %d: %s" % [number, ObjectiveData.job(number)["title"]], start_objective.bind(number)])
+	tristful.append(["Hall papers: %s" % ("always" if NightView.always_poster else "rare"),
 			func() -> void:
 				NightView.always_poster = not NightView.always_poster
-				_test_menu()])
-	buttons.append(["Back", show_title])
-	_menu("Test menu", buttons)
+				_test_menu(1)])
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	center.add_child(box)
+	var label := Label.new()
+	label.text = "Test menu"
+	label.add_theme_font_size_override("font_size", 44)
+	label.add_theme_color_override("font_color", Color(0.75, 0.66, 0.38))
+	box.add_child(label)
+	var tabs := TabContainer.new()
+	tabs.name = "Tapes"
+	tabs.custom_minimum_size = Vector2(620, 0)
+	box.add_child(tabs)
+	for page: Array in [["Tape 1: Bowling Barn", barn], ["Tape 2: Tristful", tristful]]:
+		var list := VBoxContainer.new()
+		list.name = "Tape%d" % (tabs.get_tab_count() + 1)
+		list.add_theme_constant_override("separation", 8)
+		for entry: Array in page[1]:
+			var button := Button.new()
+			button.text = entry[0]
+			button.pressed.connect(entry[1])
+			button.pressed.connect(Sfx.play.bind("click"))
+			list.add_child(button)
+		tabs.add_child(list)
+		tabs.set_tab_title(tabs.get_tab_count() - 1, page[0])
+	tabs.current_tab = tab
+	var back := Button.new()
+	back.text = "Back"
+	back.pressed.connect(show_title)
+	back.pressed.connect(Sfx.play.bind("click"))
+	box.add_child(back)
+	_swap(center)
 
 
 func show_title() -> void:

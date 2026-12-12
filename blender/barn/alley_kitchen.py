@@ -16,6 +16,7 @@ BUN = ktone("bun", 192, 138, 70); CORN = ktone("popcorn", 232, 210, 140); BIN = 
 MOPHEAD = ktone("mophead", 128, 122, 108); HANDLE = ktone("handle", 142, 104, 62); WATER = ktone("water", 60, 66, 62)
 GLASS = ktone("glass", 190, 214, 222); GLASS.diffuse_color = (*GLASS.diffuse_color[:3], 0.14)
 krng = random.Random(1982)
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_kitchen_props.py").read())
 
 def pot(u, x, y, z, r, h, m, lid=False, yaw=None, long=False):
     """An open pot or pan standing on z; yaw (degrees) turns its handle, long gives a skillet's single handle."""
@@ -100,8 +101,9 @@ u.box((WX - 0.2, y0, 1.24), (WX, y1, 1.27), STEEL)                              
 pot(u, *burners[4], 0.954, 0.145, 0.27, STEEL, lid=True, yaw=95)
 pot(u, *burners[0], 0.954, 0.13, 0.05, IRON, yaw=214, long=True)
 pot(u, *burners[2], 0.954, 0.11, 0.13, STEEL, yaw=156, long=True)
-for y, m, s in ((-1.18, KRED, 1.0), (-1.07, WHITE, 0.85), (-0.5, TIN, 1.1), (-0.36, KYEL, 0.9)):
-    u.turned((WX - 0.1, y, 1.27), [(0.038 * s, 0), (0.04 * s, 0.12 * s), (0.02 * s, 0.14 * s), (0.024 * s, 0.17 * s)], m, 8)
+squeeze(u, WX - 0.1, -1.18, 1.27, 0.04, 0.21, KRED); squeeze(u, WX - 0.1, -1.07, 1.27, 0.04, 0.2, KYEL)
+cruet(u, WX - 0.1, -0.5, 1.27, 0.042, 0.28, OILG)
+shaker(u, WX - 0.12, -0.38, 1.27, 0.03, 0.11); shaker(u, WX - 0.08, -0.3, 1.27, 0.03, 0.11, INKB)
 u.finish("k_range")
 
 # ---------------- flat-top griddle on a steel stand ----------------
@@ -218,8 +220,11 @@ pot(u, x0 + 0.6, 0.87, 1.705, 0.11, 0.14, STEEL_D, yaw=250, long=True)
 z = 1.705
 for r in (0.16, 0.14, 0.13):
     u.turned((x0 + 1.04 + krng.uniform(-0.02, 0.02), 0.87, z), [(r * 0.5, 0), (r, 0.07), (r * 1.05, 0.078), (r * 0.9, 0.07), (r * 0.45, 0.015)], CHROME, 14); z += 0.035
-since = u.mark(); pot(u, x1 - 0.28, 0.86, 1.705, 0.12, 0.1, STEEL, yaw=200, long=True)
-u.settle(since, (x1 - 0.28, 0.86, 1.755), 1.705, roll=180)                         # one put away upside down
+since = u.mark(); pot(u, x1 - 0.14, 0.86, 1.705, 0.12, 0.1, STEEL, yaw=200, long=True)
+u.settle(since, (x1 - 0.14, 0.86, 1.755), 1.705, roll=180)
+mug(u, x0 + 1.33, 0.79, 1.705, 0.042, 0.09, CHINA, 200); mug(u, x0 + 1.44, 0.82, 1.705, 0.042, 0.09, MUGBLUE, 30)
+since = u.mark(); mug(u, x0 + 1.37, 0.95, 1.705, 0.042, 0.09, CHINA, 90)
+u.settle(since, (x0 + 1.37, 0.95, 1.75), 1.705, roll=78, yaw=40)                    # one knocked on its side                         # one put away upside down
 u.finish("k_shelf")
 
 # ---------------- two-door reach-in fridge ----------------
@@ -351,41 +356,42 @@ for z in decks:
     for k in range(15):
         x = x0 + (x1 - x0) * k / 14
         u.rod((x, y0, z + 0.006), (x, y1, z + 0.006), 0.006, CHROME, 4)
-def can(x, y, z, r, h, label, tip=False):
+def can(x, y, z, r, h, label, stripe=CREAM, tip=False):
     since = u.mark()
-    u.turned((x, y, z), [(r, 0), (r, h * 0.12)], TIN, 12)
-    u.turned((x, y, z + h * 0.12), [(r * 1.02, 0), (r * 1.02, h * 0.74)], label, 12)
-    u.turned((x, y, z + h * 0.86), [(r, 0), (r, h * 0.14)], TIN, 12)
+    tin(u, x, y, z, r, h, label, stripe)
     if tip: u.settle(since, (x, y, z + h / 2), z, pitch=90, yaw=krng.uniform(-60, 60), xs=(x0 + 0.03, x1 - 0.03), ys=(y0 + 0.02, y1 - 0.02))
-def case(x, z, w, h, yaw):
+def case(x, z, w, h, yaw, stripe=KRED, flaps=(0, 0), seal=True, d=0.3):
     since = u.mark()
-    u.box((x, -3.5, z), (x + w, -3.18, z + h), CARD)
-    u.box((x + w * 0.2, -3.181, z + h * 0.35), (x + w * 0.8, -3.178, z + h * 0.7), WHITE)
-    u.settle(since, (x + w / 2, -3.34, z), z, yaw=yaw)
-def sack(x, y, z, sx, sy, sz, yaw, roll=0):
+    carton(u, x, -3.5, z, w, d, h, stripe, flaps, seal)
+    u.settle(since, (x + w / 2, -3.35, z), z, yaw=yaw)
+def sag(x, y, z, sx, sy, sz, yaw, body, tag, roll=0):
     since = u.mark()
-    u.ball((x, y, z + sz), sx, sy, sz, SACK, 2)
-    u.box((x - sx * 0.45, y + sy * 0.9, z + sz * 0.6), (x + sx * 0.45, y + sy * 1.0, z + sz * 1.4), LBL_B)
+    sack(u, x, y, z, sx, sy, sz * 2, SACK, tag, body)
     u.settle(since, (x, y, z + sz), z, yaw=yaw, roll=roll)
-top = [z + 0.012 for z in decks]
-sack(-7.95, -3.34, top[0], 0.3, 0.19, 0.17, 7); sack(-7.35, -3.36, top[0], 0.26, 0.18, 0.15, -19)
-sack(-7.62, -3.33, top[0] + 0.27, 0.24, 0.17, 0.11, 31, 9)
-case(-7.0, top[0], 0.3, 0.3, -8)
-for i, (x, y, lab, tip) in enumerate(((-8.2, -3.42, LBL_G, False), (-8.05, -3.3, LBL_G, False), (-7.9, -3.43, KRED, False),
-                                     (-7.72, -3.28, KRED, False), (-7.52, -3.38, KRED, True), (-7.28, -3.3, LBL_B, True))):
-    can(x, y, top[1], 0.07, 0.19, lab, tip)
-can(-8.19, -3.42, top[1] + 0.19, 0.07, 0.19, LBL_G)
-case(-7.12, top[1], 0.4, 0.24, 11)
-case(-8.26, top[2], 0.38, 0.28, -5); case(-7.84, top[2], 0.3, 0.2, 16); case(-7.8, top[2] + 0.2, 0.24, 0.14, -22)
-for i, x in enumerate((-7.4, -7.23, -7.08, -6.82)):
-    can(x, -3.34 + krng.uniform(-0.1, 0.1), top[2], 0.055, 0.2 + 0.03 * (i % 2), (KYEL, LBL_B, KYEL, LBL_G)[i], i == 3)
-for x, r, h in ((-8.12, 0.09, 0.14), (-7.85, 0.09, 0.14), (-7.0, 0.075, 0.18)):    # paper cups and napkins up top
-    u.turned((x, -3.34, top[3]), [(r * 0.75, 0), (r, h)], WHITE, 12)
-    u.turned((x, -3.34, top[3] + h), [(r * 0.8, 0), (r * 1.05, h * 0.5)], KRED, 12)
-for k in range(4):
+def tinjar(x, y, z, r, h, content, lid, yaw=0.0):
     since = u.mark()
-    u.box((-7.62, -3.46, top[3] + k * 0.045), (-7.34, -3.22, top[3] + k * 0.045 + 0.043), WHITE if k % 2 else CREAM)
-    u.settle(since, (-7.48, -3.34, top[3]), top[3] + k * 0.045, yaw=krng.uniform(-15, 15))
+    jar(u, x, y, z, r, h, content, lid)
+    u.settle(since, (x, y, z + h / 2), z, yaw=yaw)
+top = [z + 0.012 for z in decks]
+u.box((x0 + 0.02, y0 + 0.02, decks[3] + 0.006), (x1 - 0.02, y1 - 0.02, decks[3] + 0.012), WHITE)   # a liner on the top deck for the small things
+sag(-8.0, -3.34, top[0], 0.29, 0.17, 0.22, 7, WHITE, LBL_B); sag(-7.45, -3.36, top[0], 0.25, 0.16, 0.21, -19, CREAM, KRED)
+sag(-6.98, -3.34, top[0], 0.2, 0.15, 0.17, 31, WHITE, LBL_G, roll=7)
+for i, (x, y, lab, stripe, tip) in enumerate(((-8.2, -3.42, LBL_G, CREAM, False), (-8.05, -3.3, LBL_G, CREAM, False), (-7.9, -3.43, KRED, KYEL, False),
+                                             (-7.72, -3.28, KRED, KYEL, False), (-7.52, -3.38, KRED, KYEL, True), (-7.28, -3.3, LBL_B, CREAM, True))):
+    can(x, y, top[1], 0.07, 0.19, lab, stripe, tip)
+can(-8.19, -3.42, top[1] + 0.19, 0.07, 0.19, LBL_G)
+tinjar(-7.07, -3.4, top[1], 0.07, 0.2, PICKLE, LID_GOLD, 12); tinjar(-6.92, -3.3, top[1], 0.07, 0.2, JAM, KRED_D, -20)
+tinjar(-6.8, -3.42, top[1], 0.062, 0.17, HONEY, LID_GOLD, 40)
+case(-8.26, top[2], 0.38, 0.28, -5, LBL_G, (0, 0), True); case(-7.84, top[2], 0.3, 0.2, 16, KYEL, (0, 0), False)
+case(-7.8, top[2] + 0.2, 0.24, 0.14, -22, KRED, (40, 60), False, 0.22)
+for i, x in enumerate((-7.4, -7.23, -7.08, -6.82)):
+    can(x, -3.34 + krng.uniform(-0.1, 0.1), top[2], 0.055, 0.2 + 0.03 * (i % 2), (KYEL, LBL_B, KYEL, LBL_G)[i], (CREAM, KYEL, KRED, CREAM)[i], i == 3)
+for x, n in ((-8.14, 8), (-7.9, 6), (-6.95, 9)):                                   # paper cups up top
+    cups(u, x, -3.34 + krng.uniform(-0.03, 0.03), top[3], 0.045 + 0.005 * (n % 2), n, WHITE, KRED)
+napkins(u, -7.74, -3.46, top[3], 0.2, 0.22, 26, KRED)
+since = u.mark(); napkins(u, -7.74, -3.44, top[3] + 0.195, 0.2, 0.2, 9, KRED)
+u.settle(since, (-7.64, -3.34, top[3] + 0.195), top[3] + 0.195, yaw=14)
+cruet(u, -7.4, -3.4, top[3], 0.04, 0.28, OILG); squeeze(u, -7.3, -3.28, top[3], 0.04, 0.2, KRED); squeeze(u, -7.2, -3.4, top[3], 0.04, 0.2, KYEL)
 u.finish("k_rack")
 
 # ---------------- soda crates, trash can and the mop, east of the staff door ----------------

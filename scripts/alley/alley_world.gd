@@ -110,6 +110,43 @@ func _box(parent: Node, centre: Vector3, size: Vector3, color: Color, unshaded :
 	return mi
 
 
+## A wooden cover strip over the join where the arcade's planks meet the carpet of the corridor north of the
+## maintenance room (sketch x = 332, y 64 to 159), with a rounded edge each side so nothing catches the eye.
+func _build_threshold() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_texture = load("res://assets/alley/alley_floor_counter_wood.png")
+	wood.albedo_color = Color(1.0, 0.9, 0.8)
+	wood.roughness = 0.65
+	var from := at(Vector2(332, 64), 0.0)
+	var to := at(Vector2(332, 159), 0.0)
+	var length := absf(to.z - from.z)
+	var mid := (from + to) / 2.0
+	var holder := Node3D.new()
+	holder.name = "al_threshold"
+	holder.position = mid
+	add_child(holder)
+	for part: Array in [[0.17, 0.014, 0.0], [0.12, 0.012, 0.014]]: # width, height, bottom
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(part[0], part[1], length)
+		mesh.material = wood
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position.y = part[2] + part[1] / 2.0
+		holder.add_child(mi)
+	for k in [-1, 1]: # A rounded nosing down each long edge.
+		var round_ := CylinderMesh.new()
+		round_.top_radius = 0.013
+		round_.bottom_radius = 0.013
+		round_.height = length
+		round_.radial_segments = 8
+		round_.material = wood
+		var rod := MeshInstance3D.new()
+		rod.mesh = round_
+		rod.rotation_degrees = Vector3(90, 0, 0)
+		rod.position = Vector3(0.06 * k, 0.026, 0.0)
+		holder.add_child(rod)
+
+
 ## The window's dirt, on one flat sheet filling the opening. Unlit, so it can't glare.
 func _build_grime(box: AABB) -> void:
 	var sheet := QuadMesh.new()
@@ -192,6 +229,7 @@ func _build_world() -> void:
 	lid_open = lid.transform.basis
 	lid_shut = Basis((lid_open * Vector3(0, 0, -1)).normalized(), deg_to_rad(HATCH_OPEN_DEG)) * lid_open
 
+	_build_threshold()
 	AlleyLights.quality(get_viewport())
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR

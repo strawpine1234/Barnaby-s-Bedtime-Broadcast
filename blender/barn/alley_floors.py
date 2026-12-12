@@ -134,12 +134,15 @@ def floor_mat(name, pixels):
     m.node_tree.links.new(tex.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
     return m
 
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_western.py").read())   # the western painters used below
+
 # name: (painter, metres covered by one tile, rectangles in sketch pixels that do not overlap)
+# the names stay (walls, ceilings and the checks key on them); the painters are the western set
 FLOORS = {
-    "cosmic":  (cosmic,  2.4, [(128, 64, 332, 550), (332, 412, 494, 550)]),               # entrance up to the arcade
-    "weave":   (weave,   1.2, [(332, 64, 751, 159), (751, 64, 1340, 464), (666, 412, 751, 464), (875, 464, 1340, 550)]),
-    "checker": (checker, 0.6, [(332, 276, 538, 412)]),                                    # the kitchen
-    "lino":    (lino,    1.2, [(332, 159, 538, 276), (538, 159, 751, 258), (538, 258, 623, 412),
+    "cosmic":  (saloon_planks, 2.4, [(128, 64, 332, 550), (332, 412, 494, 550)]),               # entrance up to the arcade
+    "weave":   (rug,     1.2, [(332, 64, 751, 159), (751, 64, 1340, 464), (666, 412, 751, 464), (875, 464, 1340, 550)]),
+    "checker": (saltillo, 0.6, [(332, 276, 538, 412)]),                                    # the kitchen
+    "lino":    (flagstone, 1.2, [(332, 159, 538, 276), (538, 159, 751, 258), (538, 258, 623, 412),
                                (623, 258, 751, 412), (494, 412, 666, 550), (666, 464, 875, 550)]),   # staff rooms
 }
 for name, (paint, size, rects) in FLOORS.items():

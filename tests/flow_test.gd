@@ -78,6 +78,9 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	await TestWindow.snap(self, out.path_join("test_menu.png"))
+	var tabs := main.find_child("Tapes", true, false) as TabContainer
+	results["the F1 menu has a tab for each tape"] = tabs != null and tabs.get_tab_count() == 2 			and tabs.get_tab_title(0).begins_with("Tape 1") and tabs.get_tab_title(1).begins_with("Tape 2")
+	results["each tab lists its nights"] = tabs != null and tabs.get_child(0).get_child_count() >= BarnConfig.NIGHT_COUNT 			and tabs.get_child(1).get_child_count() >= NightConfig.NIGHT_COUNT * 2
 	DirAccess.remove_absolute(SaveData.DEFAULT_PATH)
 	if had:
 		FileAccess.open(SaveData.DEFAULT_PATH, FileAccess.WRITE).store_string(backup)

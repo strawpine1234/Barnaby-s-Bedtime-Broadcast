@@ -34,6 +34,18 @@ class Unit:
         for f in made: f.material_index = i; f.smooth = smooth and len(f.verts) == 4
     def mark(self):
         return len(self.bm.verts)
+    def rod(self, a, b, r, m, seg=8):
+        a, b = Vector(a), Vector(b); d = (b - a).normalized()
+        side = d.orthogonal().normalized(); other = d.cross(side)
+        rings = [[self.bm.verts.new(p + side * (r * math.cos(math.tau * k / seg)) + other * (r * math.sin(math.tau * k / seg)))
+                  for k in range(seg)] for p in (a, b)]
+        made = [self.bm.faces.new((rings[0][k], rings[0][(k + 1) % seg], rings[1][(k + 1) % seg], rings[1][k])) for k in range(seg)]
+        ends = [self.bm.faces.new(list(reversed(rings[0]))), self.bm.faces.new(rings[1])]
+        i = self.slot(m)
+        for f in made: f.material_index = i; f.smooth = True
+        for f in ends: f.material_index = i
+    def run(self, points, r, m, seg=6):
+        for a, b in zip(points, points[1:]): self.rod(a, b, r, m, seg)
     def settle(self, since, pivot, floor, roll=0.0, pitch=0.0, yaw=0.0, xs=None, ys=None):
         """Knocks everything built since mark() askew (degrees), then rests it on floor and keeps it inside xs, ys."""
         self.bm.verts.ensure_lookup_table()
@@ -164,6 +176,8 @@ def candy_bowl(u, p, rnd):
     for dx, dy in ((0.07, 0.11), (0.04, 0.15), (-0.01, 0.125), (0.09, -0.12)):       # spilled
         u.ball((x + dx, y + dy, z + 0.018), 0.018, 0.018, 0.018, rnd.choice(sweets), 1)
 
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_prizes.py").read())
+
 def prize_shelf(x1, y1, x2, y2, h):
     x0, xa = (x1 - 584) * S, (x2 - 584) * S
     ya, yb = -(y2 - 307) * S, -(y1 - 307) * S
@@ -172,14 +186,17 @@ def prize_shelf(x1, y1, x2, y2, h):
     u.box((x0, ya, 0), (x0 + 0.02, yb, h), lining)                                  # back board
     for y in (ya, yb - 0.04): u.box((x0 + 0.02, y, 0), (xa, y + 0.04, h), COUNTER_WOOD, 2)
     u.box((x0 + 0.02, ya + 0.04, 0), (xa - 0.02, yb - 0.04, 0.72), COUNTER_WOOD, 2)  # closed cupboard below
-    mid = (ya + yb) / 2
-    for a, b in ((ya + 0.08, mid - 0.02), (mid + 0.02, yb - 0.08)):
+    doors = max(2, round((yb - ya - 0.16) / 0.55)); span = (yb - ya - 0.16) / doors
+    for i in range(doors):
+        a, b = ya + 0.08 + i * span + 0.01, ya + 0.08 + (i + 1) * span - 0.01
         u.box((xa - 0.02, a, 0.12), (xa - 0.006, b, 0.64), COUNTER_WOOD, 2)
-    for y in (mid - 0.06, mid + 0.06): u.ball((xa - 0.004, y, 0.4), 0.012, 0.016, 0.016, BRASS)
+        u.ball((xa - 0.004, (b - 0.05) if i % 2 == 0 else (a + 0.05), 0.4), 0.012, 0.016, 0.016, BRASS)
     shelves = (0.72, 1.12, 1.52, 1.86)
     for z in shelves[1:]:
         u.box((x0 + 0.02, ya + 0.04, z - 0.03), (xa, yb - 0.04, z), COUNTER_WOOD)
     u.box((x0 + 0.02, ya + 0.04, 0.72), (xa, yb - 0.04, 0.75), COUNTER_WOOD)
+    bays = 4; bay = (yb - ya - 0.08) / bays                                           # uprights hold the long boards up
+    for k in range(1, bays): u.box((x0 + 0.02, ya + 0.04 + k * bay - 0.0125, 0.75), (xa, ya + 0.04 + k * bay + 0.0125, h - 0.04), COUNTER_WOOD, 2)
     u.box((x0 + 0.02, ya, h - 0.04), (xa + 0.015, yb, h), COUNTER_WOOD)
 
     brown, tan, cream = tone("brown", 146, 90, 48), tone("tan", 198, 150, 94), tone("cream", 236, 214, 176)
@@ -188,32 +205,113 @@ def prize_shelf(x1, y1, x2, y2, h):
     felt, black = tone("felt", 118, 78, 44), tone("eye", 16, 12, 12)
     x = (x0 + xa) / 2 + 0.01
     rows = [
-        (0.75, [lambda p: game_stack(u, p, (teal, red, mustard)), lambda p: play_ball(u, p, red, white),
-                lambda p: candy_bowl(u, p, rnd), lambda p: play_ball(u, p, blue, mustard), lambda p: game_stack(u, p, (red, mustard, teal))]),
-        (1.12, [lambda p: plush(u, p, brown, tan), lambda p: plush(u, p, white, rose, "bunny", 0.95),
-                lambda p: plush(u, p, rose, cream, "pig"), lambda p: plush(u, p, tan, cream),
-                lambda p: plush(u, p, blue, white, "bunny", 0.95), lambda p: plush(u, p, brown, cream)]),
-        (1.52, [lambda p: cowboy_hat(u, p, felt, red), lambda p: pin_trophy(u, p), lambda p: badge_card(u, p),
-                lambda p: pin_trophy(u, p), lambda p: cowboy_hat(u, p, black, mustard)]),
-        (1.86, [lambda p: plush(u, p, tan, cream, "bear", 0.8), lambda p: play_ball(u, p, teal, white, 0.062),
-                lambda p: plush(u, p, rose, cream, "pig", 0.8),
-                lambda p: play_ball(u, p, mustard, red, 0.062), lambda p: plush(u, p, brown, tan, "bear", 0.8)]),
+        (0.75, [lambda p: boom_box(u, p), lambda p: memory_game(u, p), lambda p: game_stack(u, p, (teal, red, mustard)),
+                lambda p: play_ball(u, p, red, white), lambda p: magic_screen(u, p), lambda p: gumball_machine(u, p, rnd),
+                lambda p: candy_bowl(u, p, rnd), lambda p: bouncy_jar(u, p, rnd),
+                lambda p: game_stack(u, p, (red, mustard, teal)), lambda p: bouncy_jar(u, p, rnd), lambda p: boom_box(u, p, P_RED),
+                lambda p: play_ball(u, p, blue, mustard), lambda p: candy_bowl(u, p, rnd), lambda p: memory_game(u, p),
+                lambda p: magic_screen(u, p), lambda p: gumball_machine(u, p, rnd)]),
+        (1.12, [lambda p: plush(u, p, brown, tan), lambda p: magic_cube(u, p, rnd, 0.07), lambda p: handheld(u, p),
+                lambda p: wild_doll(u, p, P_PINK), lambda p: plush(u, p, white, rose, "bunny", 0.95),
+                lambda p: tin_robot(u, p), lambda p: walkman(u, p), lambda p: slide_viewer(u, p),
+                lambda p: plush(u, p, tan, cream), lambda p: tin_robot(u, p, P_YELLOW, P_BLUE), lambda p: walkman(u, p, P_RED),
+                lambda p: wild_doll(u, p, P_GREEN, P_PURPLE), lambda p: plush(u, p, blue, white, "bunny", 0.95),
+                lambda p: handheld(u, p, P_GREEN), lambda p: magic_cube(u, p, rnd, 0.07), lambda p: slide_viewer(u, p)]),
+        (1.52, [lambda p: cowboy_hat(u, p, felt, red), lambda p: lava_lamp(u, p), lambda p: button_card(u, p, rnd),
+                lambda p: pin_trophy(u, p), lambda p: ray_gun(u, p), lambda p: cassettes(u, p, rnd),
+                lambda p: kaleidoscope(u, p), lambda p: neon_shades(u, p),
+                lambda p: pin_trophy(u, p), lambda p: kaleidoscope(u, p, P_TEAL), lambda p: cowboy_hat(u, p, black, mustard),
+                lambda p: ray_gun(u, p, P_ORANGE), lambda p: neon_shades(u, p, P_GREEN), lambda p: cassettes(u, p, rnd),
+                lambda p: badge_card(u, p), lambda p: lava_lamp(u, p)]),
+        (1.86, [lambda p: plush(u, p, tan, cream, "bear", 0.8), lambda p: yoyo(u, p), lambda p: play_ball(u, p, teal, white, 0.062),
+                lambda p: wild_doll(u, p, P_GREEN, P_ORANGE), lambda p: slinky(u, p), lambda p: plush(u, p, rose, cream, "pig", 0.8),
+                lambda p: frisbee(u, p), lambda p: handheld(u, p, P_BLUE),
+                lambda p: plush(u, p, brown, tan, "bear", 0.8), lambda p: frisbee(u, p, P_BLUE), lambda p: yoyo(u, p, P_BLUE),
+                lambda p: slinky(u, p, P_GREEN), lambda p: play_ball(u, p, mustard, red, 0.062), lambda p: wild_doll(u, p, P_ORANGE, P_PURPLE),
+                lambda p: handheld(u, p, P_RED), lambda p: plush(u, p, white, rose, "bunny", 0.8)]),
     ]
     # how each thing has been left: (roll, pitch, yaw) in degrees and a shove along the shelf in metres
-    mess = {0.75: [(0, 0, -8, 0.0), (0, 0, 0, 0.07), (0, 0, 0, -0.02), (0, 0, 0, -0.06), (0, 0, 11, 0.01)],
-            1.12: [(-13, -6, 24, 0.0), (7, 5, -31, -0.02), (0, 17, 12, 0.03), (19, -4, -18, -0.01),
-                   (-5, -9, 22, -0.055), (86, 0, -14, 0.06)],                        # the last bear has toppled over
-            1.52: [(0, -9, 25, 0.04), (0, 0, 20, -0.01), (0, -7, -9, 0.02), (84, 0, -22, 0.0), (11, 0, -30, -0.05)],
-            1.86: [(12, -5, -27, 0.02), (0, 0, 0, 0.09), (-16, 8, 33, -0.04), (0, 0, 0, 0.05), (-9, 12, -40, -0.02)]}
+    dice = random.Random(17)
+    mess = {z: [(dice.uniform(-7, 7), dice.uniform(-5, 5), dice.uniform(-32, 32), dice.uniform(-0.025, 0.025)) for _ in things] for z, things in rows}
+    mess[1.12][0] = (86, 0, -14, 0.04)                                              # the brown bear has toppled over
+    for i in (5, 6, 7, 9, 12, 15): mess[0.75][i] = (0, 0, mess[0.75][i][2], mess[0.75][i][3])      # glass and spilled sweets stay level
+    mess[0.75][0], mess[0.75][1] = (0, 0, -6, -0.03), (0, 0, 0, 0.05)                 # the boom box leaves room for the game
+    mess[1.52][1] = mess[1.52][15] = (0, 0, 0, 0.0)                                 # the lava lamps stand true
     for z, things in rows:
-        step = (yb - ya - 0.12) / len(things)
+        per = len(things) // bays
         for i, thing in enumerate(things):
             roll, pitch, yaw, shove = mess[z][i]
-            y = ya + 0.06 + step * (i + 0.5) + shove
+            k, j = divmod(i, per)
+            lo_y = ya + 0.04 + k * bay + (0.0125 if k else 0.0); hi_y = ya + 0.04 + (k + 1) * bay - (0.0125 if k < bays - 1 else 0.0)
+            y = lo_y + (hi_y - lo_y) * (j + 0.5) / per + shove
             mark = u.mark()
             thing((x, y, z))
-            u.settle(mark, (x, y, z), z, roll, pitch, yaw, xs=(x0 + 0.022, xa + 0.025), ys=(ya + 0.042, yb - 0.042))
+            u.settle(mark, (x, y, z), z, roll, pitch, yaw, xs=(x0 + 0.022, xa + 0.025), ys=(lo_y + 0.002, hi_y - 0.002))
     return u.finish("prize_shelf")
+
+# ---------------- the prize counter: a glass display case with prizes on two tiers ----------------
+def prize_case(x1, y1, x2, y2, h=1.1):
+    """Same footprint and height as the counter it replaces: a panelled cupboard under a glass case, glass on all sides and
+    on top, a glass shelf halfway, prizes on velvet below and on the glass above. Customers look in from the east."""
+    xl, xh = (x1 - 584) * S, (x2 - 584) * S
+    ya, yb = -(y2 - 307) * S, -(y1 - 307) * S
+    u = Unit(); rnd = random.Random(23)
+    CASEGLASS = mat("caseglass", (0.78, 0.86, 0.9), 0.07)
+    SHELFGLASS = mat("caseshelf", (0.7, 0.86, 0.9), 0.3)
+    dark = mat("counter_kick", (0.03, 0.016, 0.01))
+    velvet = tone("velvet", 74, 22, 50)
+    sill, deck, lid = 0.64, 0.846, 1.05
+    u.box((xl + 0.05, ya + 0.05, 0), (xh - 0.05, yb - 0.05, 0.12), dark)
+    u.box((xl + 0.03, ya + 0.03, 0.12), (xh - 0.03, yb - 0.03, sill - 0.02), COUNTER_WOOD, 1)
+    n = max(2, round((yb - ya) / 0.7)); room = yb - ya - 0.06
+    for i in range(n + 1):                                                          # stiles and rails frame the panels
+        a = ya + 0.03 + i * (room - 0.07) / n
+        for fa, fb in ((xh - 0.03, xh - 0.01), (xl + 0.01, xl + 0.03)): u.box((fa, a, 0.12), (fb, a + 0.07, sill - 0.02), COUNTER_WOOD, 2)
+    for z0, z1 in ((0.12, 0.17), (sill - 0.09, sill - 0.02)):
+        for fa, fb in ((xh - 0.03, xh - 0.01), (xl + 0.01, xl + 0.03)): u.box((fa, ya + 0.03, z0), (fb, yb - 0.03, z1), COUNTER_WOOD, 1)
+    u.box((xl, ya, sill - 0.02), (xh, yb, sill), COUNTER_TOP, 1)                    # the sill the glass stands on
+    u.box((xh - 0.008, ya, sill - 0.02), (xh, yb, sill), BRASS)
+    u.box((xl + 0.035, ya + 0.035, sill), (xh - 0.035, yb - 0.035, sill + 0.006), velvet)
+    bays = 5; bay_posts = [ya + 0.03 + i * (room - 0.04) / bays for i in range(bays + 1)]
+    for yp in bay_posts:
+        for fa, fb in ((xl + 0.03, xl + 0.07), (xh - 0.07, xh - 0.03)): u.box((fa, yp, sill), (fb, yp + 0.04, lid), COUNTER_WOOD, 2)
+        u.box((xl + 0.07, yp, deck - 0.03), (xh - 0.07, yp + 0.04, deck), COUNTER_WOOD, 0)     # the glass shelf rests on these
+    for k in range(bays):
+        y0, y1 = bay_posts[k] + 0.04, bay_posts[k + 1]
+        u.box((xh - 0.056, y0, sill + 0.006), (xh - 0.05, y1, lid), CASEGLASS); u.box((xl + 0.05, y0, sill + 0.006), (xl + 0.056, y1, lid), CASEGLASS)
+        u.box((xl + 0.07, y0, deck), (xh - 0.07, y1, deck + 0.008), SHELFGLASS)
+        for ea, eb in ((xh - 0.07, xh - 0.058), (xl + 0.058, xl + 0.07)): u.box((ea, y0, deck - 0.002), (eb, y1, deck + 0.012), BRASS)
+    for yy in (bay_posts[0] + 0.0, bay_posts[-1] + 0.034):
+        u.box((xl + 0.07, yy + 0.003, sill + 0.006), (xh - 0.07, yy + 0.009, lid), CASEGLASS)
+    u.box((xh - 0.06, ya, lid), (xh, yb, h), COUNTER_TOP, 1); u.box((xl, ya, lid), (xl + 0.06, yb, h), COUNTER_TOP, 1)
+    for a, b in ((ya, ya + 0.06), (yb - 0.06, yb)): u.box((xl + 0.06, a, lid), (xh - 0.06, b, h), COUNTER_TOP, 0)
+    u.box((xl + 0.06, ya + 0.06, h - 0.032), (xh - 0.06, yb - 0.06, h - 0.026), CASEGLASS)      # the glass lid
+    tiers = [(sill + 0.006, [
+        lambda p: handheld(u, p), lambda p: magic_cube(u, p, rnd), lambda p: memory_game(u, p), lambda p: walkman(u, p, P_BLUE),
+        lambda p: game_stack(u, p, (tone("teal", 38, 134, 140), tone("red", 206, 40, 48), tone("yellow", 240, 196, 50))),
+        lambda p: yoyo(u, p), lambda p: slinky(u, p), lambda p: cassettes(u, p, rnd), lambda p: plush(u, p, tone("brown", 146, 90, 48), tone("tan", 198, 150, 94), "bear", 0.6),
+        lambda p: ray_gun(u, p), lambda p: button_card(u, p, rnd), lambda p: neon_shades(u, p), lambda p: bouncy_jar(u, p, rnd),
+        lambda p: slide_viewer(u, p), lambda p: magic_screen(u, p)]),
+        (deck + 0.008, [
+        lambda p: kaleidoscope(u, p, P_PURPLE), lambda p: plush(u, p, tone("plushrose", 222, 120, 140), tone("cream", 236, 214, 176), "pig", 0.6),
+        lambda p: handheld(u, p, P_BLUE), lambda p: cassettes(u, p, rnd), lambda p: badge_card(u, p), lambda p: frisbee(u, p, P_ORANGE),
+        lambda p: yoyo(u, p, P_BLUE), lambda p: neon_shades(u, p, P_GREEN), lambda p: play_ball(u, p, tone("red", 206, 40, 48), tone("plushwhite", 232, 228, 220), 0.062),
+        lambda p: walkman(u, p, P_RED), lambda p: slinky(u, p, P_GREEN), lambda p: candy_bowl(u, p, rnd), lambda p: magic_cube(u, p, rnd),
+        lambda p: plush(u, p, tone("plushwhite", 232, 228, 220), tone("plushrose", 222, 120, 140), "bunny", 0.55),
+        lambda p: ray_gun(u, p, P_ORANGE)])]
+    dice = random.Random(41)
+    for z, things in tiers:
+        for i, thing in enumerate(things):
+            k, j = divmod(i, 3)
+            y0, y1 = bay_posts[k] + 0.04, bay_posts[k + 1]
+            y = y0 + (y1 - y0) * (j + 0.5) / 3 + dice.uniform(-0.02, 0.02)
+            x = (xl + xh) / 2 + (0.09 if i % 2 else -0.07)
+            mark = u.mark()
+            thing((x, y, z))
+            level = thing.__code__.co_names and any(n in thing.__code__.co_names for n in ("bouncy_jar", "candy_bowl"))
+            u.settle(mark, (x, y, z), z, 0 if level else dice.uniform(-4, 4), 0 if level else dice.uniform(-3, 3), dice.uniform(-28, 28),
+                     xs=(xl + 0.075, xh - 0.075), ys=(y0 + 0.01, y1 - 0.01))
+    return u.finish("prize_counter")
 
 # ---------------- bowling shoes in cubbies, toes out ----------------
 def shoe(u, x, y, z, main, side, sole, lace):

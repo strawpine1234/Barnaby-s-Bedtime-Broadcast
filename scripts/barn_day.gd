@@ -2,7 +2,7 @@ class_name BarnDay
 extends Control
 ## The shift before a Tape 1 night: the alley with its lights on and the hosts switched off at home. You come in
 ## at the main entrance, and on all but night 1 do one job (night 2 the washing up, 3 the tables, 4 and 5 the arcade,
-## 6 the spare head parts), then go to your chair in the guard post to begin the night.
+## 6 finding the missing plushes), then go to your chair in the guard post to begin the night.
 
 signal finished
 
@@ -16,7 +16,6 @@ const REACH := 2.2
 const WIPE_SEC := 2.0
 const CHAIR_REACH := 1.5
 const CROUCHED := 0.8 ## Eye height ducked down.
-const PART_SCALE := 1.5 ## The hidden head parts, a bit over life size so they can be spotted.
 const ENTRANCE := Vector2(421, 515) ## Where a shift starts, just inside the main doors, facing in.
 const RACK_AT := Vector2(334.5, 329) ## The dish rack, on the wooden counter along the kitchen's west wall.
 const PLATE_LEAN := 0.3 ## Radians the racked plates tip over to the right, seen from the kitchen.
@@ -24,19 +23,40 @@ const SALLY_AFTER := 5 ## Plates washed before she turns up.
 const SALLY_BACK := 0.52 ## Metres behind the rack she stands.
 const SALLY_POSE := "grip" ## Hands out onto the counter.
 
-const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "heads"}
+const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "plushes"}
 ## What the sheet in the pause menu says about today, under the controls.
 const HOW := {
 	"office": ["Today: sit down in your chair in the guard post."],
 	"kitchen": ["Today: wash the ten plates on the kitchen table and stand them in the rack.",
 			"At the sink, hold the left button to scrub, then to rinse."],
 	"tables": ["Today: wipe every table in the bowling room. Hold E.", "Then back to your chair."],
-	"arcade": ["Today: test the two arcade cabinets, then back to your chair."],
-	"heads": ["Today: five spare head parts are hidden about the building. Duck to look under things.",
+	"arcade": ["Today: play both arcade cabinets through and earn at least a bronze medal on each.", "Then back to your chair."],
+	"plushes": ["Today: some plushes have gone missing from the prize counter. Find them and put each one back.",
 			"Then back to your chair."],
 }
-const GAME_KEYS := {"star": "Star Ranch: A / D move, Space fire", "cactus": "Cactus Hop: Space jump",
-		"pins": "Pin Blaster: Space rolls the ball", "truck": "Moon Trucker: A / D change lane"}
+## The sticky note Will leaves for each day shift from night 2 on.
+const NOTES := {
+	2: "Hi there,
+The kitchen's backed up. Please wash the ten plates and stand them in the rack before you settle in for the night.
+They're greasy, so scrub them well.",
+	3: "Good morning,
+The bowling room tables took a beating over the weekend. Please wipe down every one of them, the diner tables and the score tables.
+Then head back to the guard post.",
+	4: "Hello again,
+Star Ranch and Cactus Hop have been acting up. Please play each one through and make sure it hands out a medal.
+Then head back to your post.",
+	5: "Hi,
+The other two cabinets are due: Pin Blaster and Moon Trucker. Please play each one through and make sure it hands out a medal.
+Then head back to your post.",
+	6: "Hi,
+Some of the plushes from the prize counter went missing during the move. Please look around the building and put every one you find back on the counter.
+Be at your post before dark.",
+}
+const NOTE_AT := Vector2(492.8, 466) ## On the west face of the one-way glass between the guard post and the entrance.
+const GAME_KEYS := {"star": "Star Ranch: A / D move, Space fire",
+		"cactus": "Cactus Hop: Space jump (hold for higher), S duck",
+		"pins": "Pin Blaster: A / D aim and steer, Space for power, then throw",
+		"truck": "Moon Trucker: A / D steer, Space boost"}
 const TABLES := ["al_dinertable0", "al_dinertable1", "al_dinertable2", "al_dinertable3", "al_dinertable4",
 		"al_scoretable0", "al_scoretable1", "al_scoretable2", "al_scoretable3"]
 const CABINETS := {4: {"al_cab_n0": "star", "al_cab_n2": "cactus"}, 5: {"al_cab_n1": "pins", "al_cab_n3": "truck"}}
@@ -46,9 +66,14 @@ const STACKS := [[Vector2(455.4, 345.3), 3], [Vector2(464.0, 346.0), 2], [Vector
 		[Vector2(464.0, 355.6), 3]]
 ## Where plates go: [name, sketch px, height of the mark].
 const STATIONS := {"sink": ["sink", Vector2(380, 290), 1.05], "rack": ["dish rack", RACK_AT, 1.2]}
-## The head parts: [name, whose model, which piece].
-const PARTS := [["Barnaby's ear", "B", "m_ear_l"], ["Sally's jaw", "S", "m_jaw"], ["Ricky's lower beak", "R", "m_jaw"],
-		["Hank's jaw", "H", "m_jaw"], ["a spare eye", "", ""]]
+## The missing plushes: [file, sketch px, looked for from this height]. Each is left in its own corner of the building.
+const PLUSHES := [["ricky", Vector2(218, 190), 1.4], ["sally", Vector2(652, 403.5), 1.6], ["hank", Vector2(1278, 476), 0.6],
+		["barnaby", Vector2(428, 174), 1.3]]
+const MOTH_AT := [Vector2(590, 461), 1.2] ## The fifth sits on the guard's desk, once the others are back.
+## Where they go back, on the glass prize counter: sketch px, six along it. The fifth takes the last.
+const SLOTS := [Vector2(182, 440), Vector2(182, 466), Vector2(182, 492), Vector2(182, 518), Vector2(182, 540)]
+const COUNTER_TOP := 1.07 ## The glass lid of the prize case.
+const PODIUM_H := 0.085 ## The little wooden stands the plushes sit on.
 ## Places one might turn up: [sketch px, looked for from this height].
 const HIDING := [
 	[Vector2(893, 93), 0.4], [Vector2(848, 376), 0.4], [Vector2(470, 399), 0.45], [Vector2(346, 330), 0.5],
@@ -67,7 +92,9 @@ var pause_menu := PauseMenu.new()
 var paused := false
 var rng := RandomNumberGenerator.new()
 var targets: Array[Dictionary] = [] ## What the job is made of; each has "at", "label", "done" and "node".
-var carried: Dictionary = {} ## The plate in your hand, in the kitchen.
+var carried: Dictionary = {} ## The plate or plush in your hand.
+var bonus: Dictionary = {} ## The optional fifth plush, on the desk once the job is done.
+var placed := 0 ## Plushes back on the counter.
 var rack_top := 1.0 ## The height of the rails clean plates stand on.
 var watcher: Node3D ## Sally, once she is behind the rack.
 var crouched := false
@@ -98,11 +125,12 @@ func _ready() -> void:
 		if not mi.name.begins_with("al_ceilcov"):
 			_meshes.append(mi)
 	rng.randomize()
+	_hang_note()
 	match job:
 		"kitchen": _set_kitchen()
 		"tables": _set_tables()
 		"arcade": _set_arcade()
-		"heads": _set_heads()
+		"plushes": _set_plushes()
 	add_child(_camcorder) # Over the world, under the bars, the games and the menu.
 	_hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_hud.mouse_filter = MOUSE_FILTER_IGNORE
@@ -125,6 +153,56 @@ func _ready() -> void:
 
 
 # --- Setting the job out ------------------------------------------------------
+
+## A yellow sticky note taped to the entrance glass, listing what each day shift from night 2 on asks of you.
+## Tonight's line is marked with an arrow.
+func _hang_note() -> void:
+	if not NOTES.has(night):
+		return
+	var note := Node3D.new()
+	note.name = "StickyNote"
+	note.position = AlleyWorld.at(NOTE_AT, 1.6)
+	note.rotation = Vector3(0.0, -PI / 2.0, deg_to_rad(3.0)) # Faces west, toward the entrance; hung a little crooked.
+	var paper := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.46, 0.5)
+	paper.mesh = quad
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(1.0, 0.9, 0.35)
+	yellow.emission_enabled = true
+	yellow.emission = Color(1.0, 0.9, 0.35)
+	yellow.emission_energy_multiplier = 0.18
+	yellow.roughness = 1.0
+	paper.material_override = yellow
+	note.add_child(paper)
+	var text: String = NOTES[night] + "\n\n- Will"
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 26
+	label.pixel_size = 0.00085
+	label.modulate = Color(0.1, 0.12, 0.3)
+	label.outline_size = 0
+	label.width = 400.0
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	label.position = Vector3(-0.2, 0.225, 0.002)
+	label.double_sided = false
+	note.add_child(label)
+	for corner: float in [-1.0, 1.0]: # Two strips of tape across the top corners.
+		var tape := MeshInstance3D.new()
+		var strip := QuadMesh.new()
+		strip.size = Vector2(0.1, 0.032)
+		tape.mesh = strip
+		var clear := StandardMaterial3D.new()
+		clear.albedo_color = Color(0.95, 0.92, 0.8, 0.5)
+		clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tape.material_override = clear
+		tape.position = Vector3(0.18 * corner, 0.25, 0.004)
+		tape.rotation.z = deg_to_rad(-38.0 * corner)
+		note.add_child(tape)
+	world.world.add_child(note)
+
 
 ## The first thing a line from a to b runs into, as a fraction of the way (2 for nothing). It reads the models
 ## themselves: the walls' stand-in collision shapes would hold things up in mid-air.
@@ -330,50 +408,88 @@ func _set_arcade() -> void:
 		_target(mi, front, BarnArcade.TITLES[game], {"game": game, "wide": 0.45})
 
 
-## The mesh of one piece of a host, at the size it is on them, sat on its own origin.
-func _part(who: String, piece: String) -> Node3D:
-	var n := Node3D.new()
-	if who == "":
-		var white := SphereMesh.new()
-		white.radius = 0.045
-		white.height = 0.09
-		_piece(n, white, Color(0.9, 0.88, 0.8), Vector3(0, 0.045, 0))
-		_piece(n, _round(0.022, 0.022, 0.006), Color(0.12, 0.3, 0.55), Vector3(0, 0.05, 0.042), Vector3(90, 0, 0))
-		_piece(n, _round(0.01, 0.01, 0.007), Color(0.02, 0.02, 0.02), Vector3(0, 0.05, 0.044), Vector3(90, 0, 0))
-		return n
-	var figure := AlleyCast.figure(who)
-	var mi: MeshInstance3D = figure.find_child(piece, true, false)
-	var place := Transform3D.IDENTITY
-	var node: Node3D = mi
-	while node != figure:
-		place = node.transform * place
-		node = node.get_parent()
-	place = figure.transform * place
-	var copy := MeshInstance3D.new()
-	copy.mesh = mi.mesh
-	copy.material_override = mi.material_override
-	for i in mi.get_surface_override_material_count():
-		copy.set_surface_override_material(i, mi.get_surface_override_material(i))
-	var box := place * mi.mesh.get_aabb()
-	place.origin -= Vector3(box.get_center().x, box.position.y, box.get_center().z)
-	copy.transform = place
-	n.add_child(copy)
-	figure.free()
+func _plush(file: String) -> Node3D:
+	var n: Node3D = load("res://assets/alley/plush/%s.glb" % file).instantiate()
 	return n
 
 
-func _set_heads() -> void:
-	var places := HIDING.duplicate()
-	for i in PARTS.size():
-		var spot: Array = places.pop_at(rng.randi_range(0, places.size() - 1))
-		var node := _part(PARTS[i][1], PARTS[i][2])
-		var p := AlleyWorld.at(spot[0])
-		p.y = surface(p.x, p.z, spot[1])
+func _set_plushes() -> void:
+	for i in SLOTS.size():
+		_podium(AlleyWorld.at(SLOTS[i], COUNTER_TOP), i == SLOTS.size() - 1)
+	for spot: Array in PLUSHES:
+		var node := _plush(spot[0])
+		var p := AlleyWorld.at(spot[1])
+		p.y = surface(p.x, p.z, spot[2])
 		node.position = p
-		node.rotation.y = rng.randf() * TAU
-		node.scale = Vector3.ONE * PART_SCALE
+		node.rotation.y = -0.9 if spot[0] == "hank" else rng.randf_range(-0.5, 0.5) # Hank looks out of his house.
 		add_child(node)
-		_target(node, p + Vector3(0, 0.08, 0), PARTS[i][0])
+		_target(node, p + Vector3(0, 0.14, 0), "a plush", {"wide": 0.25})
+
+
+## A small stepped wooden stand with a brass plaque on its east face, standing on the counter glass.
+## The last one, for the fifth plush, is rotten: dark and split, its top slipped, chunks and splinters fallen round it.
+func _podium(at: Vector3, ruined := false) -> void:
+	var holder := Node3D.new()
+	holder.position = at
+	var wood := Color(0.17, 0.1, 0.07) if ruined else Color(0.42, 0.2, 0.1)
+	var brass := Color(0.22, 0.2, 0.15) if ruined else Color(0.85, 0.62, 0.22)
+	var steps := [[0.125, 0.0, 0.02], [0.085, 0.02, 0.045], [0.115, 0.065, 0.02]] # radius, bottom, height
+	for k in steps.size():
+		var part: Array = steps[k]
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = part[0] * (0.92 if part[1] == 0.0 else 1.0)
+		cyl.bottom_radius = part[0]
+		cyl.height = part[2]
+		cyl.radial_segments = 7 if ruined else 20 # Worn into a rough many-sided lump.
+		var mi := _piece(holder, cyl, wood * (1.0 + 0.25 * k) if ruined else wood, Vector3(0, part[1] + part[2] / 2.0, 0))
+		if ruined and k == 1: # The column has gone over at the top, sagging to one side.
+			mi.rotation_degrees = Vector3(0, 0, 5)
+			mi.scale = Vector3(1.0, 0.92, 1.0)
+		if ruined and k == 2: # The top has slipped off true and its tilted edge sits on the column.
+			mi.position += Vector3(0.012, -0.004, 0.01)
+			mi.rotation_degrees = Vector3(4, 0, -7)
+	var plaque := BoxMesh.new()
+	plaque.size = Vector3(0.004, 0.022, 0.06)
+	var tag := _piece(holder, plaque, brass, Vector3(0.087, 0.043, 0), Vector3.ZERO, 0.2 if ruined else 0.6)
+	if ruined: # Tarnished and hanging by one screw.
+		tag.position = Vector3(0.089, 0.036, 0.004)
+		tag.rotation_degrees = Vector3(18, 0, 0)
+	if ruined:
+		var gen := RandomNumberGenerator.new()
+		gen.seed = 77
+		var rot := Color(0.09, 0.055, 0.04)
+		for k in 7: # Fallen chunks and splinters, each lying flat on the glass.
+			var chunk := BoxMesh.new()
+			var long := gen.randf_range(0.02, 0.07) if k > 2 else gen.randf_range(0.025, 0.04)
+			chunk.size = Vector3(long, gen.randf_range(0.006, 0.016), gen.randf_range(0.006, 0.025))
+			var a := gen.randf() * TAU
+			var r := gen.randf_range(0.13, 0.26)
+			var bit := _piece(holder, chunk, wood * gen.randf_range(0.8, 1.4), Vector3(cos(a) * r, chunk.size.y / 2.0, sin(a) * r))
+			bit.rotation.y = gen.randf() * TAU
+		var stain := CylinderMesh.new() # A dark stain where it has leaked and rotted into the glass.
+		stain.top_radius = 0.2
+		stain.bottom_radius = 0.2
+		stain.height = 0.001
+		_piece(holder, stain, rot, Vector3(0.03, 0.0006, 0.0)).scale = Vector3(1.0, 1.0, 0.7)
+	add_child(holder)
+
+
+## Once every plush is back, the fifth turns up on the desk. It is left alone unless you want to carry it over too.
+func _show_bonus() -> void:
+	if not bonus.is_empty() or job != "plushes":
+		return
+	var node := _plush("mothman")
+	var p := AlleyWorld.at(MOTH_AT[0])
+	p.y = surface(p.x, p.z, MOTH_AT[1])
+	node.position = p
+	node.rotation.y = PI / 2.0 + 0.35 # Turned to face whoever sits down.
+	add_child(node)
+	bonus = {"node": node, "at": p + Vector3(0, 0.15, 0), "label": "a plush", "done": false, "wide": 0.25}
+
+
+## The plush on the counter, if you are looking at the counter with one in your hand.
+func _counter_slot() -> Vector3:
+	return AlleyWorld.at(SLOTS[mini(placed, SLOTS.size() - 1)], COUNTER_TOP + PODIUM_H)
 
 
 # --- Doing it -----------------------------------------------------------------
@@ -406,16 +522,20 @@ func _can_reach(at: Vector3, wide: float, solid := true) -> bool:
 
 ## What E would act on now: a target, {"station": name}, {"chair": true} or nothing.
 func focus() -> Dictionary:
-	if done():
-		var flat := Vector2(world.player.position.x, world.player.position.z)
-		var chair := AlleyWorld.at(AlleyWorld.START)
-		return {"chair": true} if flat.distance_to(Vector2(chair.x, chair.z)) < CHAIR_REACH else {}
 	if not carried.is_empty():
+		if job == "plushes":
+			return {"station": "counter"} if _can_reach(_counter_slot(), 0.9, false) else {}
 		for key: String in STATIONS:
 			var at := AlleyWorld.at(STATIONS[key][1], STATIONS[key][2])
 			if _can_reach(at, 0.6, false):
 				return {"station": key}
 		return {}
+	if done():
+		if not bonus.is_empty() and not bonus["done"] and _can_reach(bonus["at"], bonus["wide"]):
+			return bonus
+		var flat := Vector2(world.player.position.x, world.player.position.z)
+		var chair := AlleyWorld.at(AlleyWorld.START)
+		return {"chair": true} if flat.distance_to(Vector2(chair.x, chair.z)) < CHAIR_REACH else {}
 	var best := {}
 	var nearest := TAU
 	for t: Dictionary in targets:
@@ -453,10 +573,38 @@ func use() -> void:
 		"arcade":
 			arcade.start(what["game"])
 			arcade.visible = true
-		"heads":
-			what["node"].visible = false
-			_finish(what)
-			Sfx.play("pickup", 0.0, -6.0)
+		"plushes":
+			if what.has("station"):
+				_put_plush()
+			else:
+				_pick_up_plush(what)
+
+
+func _pick_up_plush(t: Dictionary) -> void:
+	carried = t
+	var node: Node3D = t["node"]
+	remove_child(node)
+	world.head.add_child(node)
+	node.position = Vector3(0.2, -0.34, -0.5)
+	node.rotation = Vector3(0.15, -PI / 2.0 - 0.3, 0.0) # Its face to you.
+	Sfx.play("pickup", 0.0, -8.0)
+
+
+func _put_plush() -> void:
+	var node: Node3D = carried["node"]
+	world.head.remove_child(node)
+	add_child(node)
+	node.position = _counter_slot()
+	node.rotation = Vector3(0, rng.randf_range(-0.25, 0.25), 0) # Facing the customers, east.
+	placed += 1
+	var was_bonus: bool = not bonus.is_empty() and carried["node"] == bonus["node"]
+	carried["done"] = true
+	if not was_bonus:
+		_finish(carried)
+		if done():
+			_show_bonus()
+	carried = {}
+	Sfx.play("place", 0.0, -8.0)
 
 
 ## E at the sink washes the plate you hold; E at the rack stands a clean one in it.

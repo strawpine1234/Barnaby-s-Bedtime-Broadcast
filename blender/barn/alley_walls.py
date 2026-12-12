@@ -28,13 +28,13 @@ def textured(name, path, tone):
 floor_mat("panel", panelling())                                      # saves tex/floor_panel.png with the others
 PANEL = textured("panel", TEXDIR + "floor_panel.png", (0.42, 0.27, 0.15))
 RAIL = mat("rail", (0.2, 0.11, 0.05))
-NAVY = mat("navy_paint", (0.028, 0.055, 0.17))
+NAVY = mat("navy_paint", (0.028, 0.055, 0.17))     # no longer used; the staff rooms take adobe plaster
 # the floor under a wall face says which room it looks into: material, metres per tile
 PAPER = {
-    "cosmic":  (textured("paper_midnight", TEXDIR + "wall_dark_midnight.png", (0.07, 0.09, 0.19)), 1.0),
-    "weave":   (textured("paper_neonpins", TEXDIR + "wall_dark_neonpins.png", (0.08, 0.06, 0.12)), 1.0),
-    "checker": (textured("paper_starburst", TEXDIR + "wall_dark_starburst.png", (0.13, 0.13, 0.15)), 1.0),
-    "lino":    (NAVY, 1.0),
+    "cosmic":  (textured("paper_sheriff", WEST_PAPER_FILES["sheriff"], (0.2, 0.06, 0.05)), 1.0),
+    "weave":   (textured("paper_brands", WEST_PAPER_FILES["brands"], (0.14, 0.07, 0.03)), 1.0),
+    "checker": (textured("paper_bandana", WEST_PAPER_FILES["bandana"], (0.3, 0.05, 0.05)), 1.0),
+    "lino":    (textured("paper_adobe", WEST_PAPER_FILES["adobe"], (0.3, 0.16, 0.08)), 1.0),
 }
 
 def room_at(world):

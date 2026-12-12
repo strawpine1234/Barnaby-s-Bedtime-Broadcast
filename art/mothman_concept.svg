@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+<defs>
+  <radialGradient id="bg" cx="0.35" cy="0.4" r="0.9"><stop offset="0" stop-color="#7a3a34"/><stop offset="1" stop-color="#3d1b1f"/></radialGradient>
+  <radialGradient id="eye" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffb08a"/><stop offset="0.35" stop-color="#ff3b2a"/><stop offset="1" stop-color="#8a0a12"/></radialGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ff3b2a" stop-opacity="0.55"/><stop offset="1" stop-color="#ff3b2a" stop-opacity="0"/></radialGradient>
+  <radialGradient id="fur" cx="0.4" cy="0.3" r="0.85"><stop offset="0" stop-color="#f4e6c8"/><stop offset="1" stop-color="#cdb48a"/></radialGradient>
+  <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6a52"/><stop offset="1" stop-color="#4a3040"/></linearGradient>
+  <linearGradient id="shirt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a3a6e"/><stop offset="0.5" stop-color="#6e2b58"/><stop offset="1" stop-color="#4f1d41"/></linearGradient>
+  <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e8c25a"/><stop offset="0.5" stop-color="#f6e08a"/><stop offset="1" stop-color="#a8812c"/></linearGradient>
+  <linearGradient id="denim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7f9bb8"/><stop offset="1" stop-color="#4d6684"/></linearGradient>
+  <radialGradient id="ball" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#8f5fc0"/><stop offset="0.5" stop-color="#3b1e63"/><stop offset="1" stop-color="#150a28"/></radialGradient>
+  <filter id="soft"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 0.1  0 0 0 0 0.05  0 0 0 0 0.05  0 0 0 -1.4 0.9"/></filter>
+  <pattern id="check" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#efe3cf"/><rect width="20" height="20" fill="#c4382f"/><rect x="20" y="20" width="20" height="20" fill="#c4382f"/></pattern>
+  <g id="wingL">
+    <path d="M505 340 C430 230 330 120 215 95 C150 85 120 150 135 240 C150 330 190 410 270 470 C340 520 430 520 505 470 Z" fill="url(#wing)" stroke="#2a1620" stroke-width="5"/>
+    <path d="M505 360 C430 400 360 420 290 400 C230 380 190 330 175 270" fill="none" stroke="#2a1620" stroke-width="3" opacity="0.55"/>
+    <path d="M505 330 C440 270 370 200 290 160" fill="none" stroke="#2a1620" stroke-width="3" opacity="0.55"/>
+    <path d="M505 400 C430 360 340 320 250 300" fill="none" stroke="#2a1620" stroke-width="3" opacity="0.55"/>
+    <g opacity="0.45" fill="#e9d2a6"><circle cx="190" cy="180" r="9"/><circle cx="165" cy="230" r="7"/><circle cx="330" cy="140" r="8"/><circle cx="230" cy="440" r="8"/><circle cx="330" cy="470" r="9"/></g>
+    <circle cx="285" cy="305" r="62" fill="#e9b34a" stroke="#2a1620" stroke-width="4"/>
+    <circle cx="285" cy="305" r="46" fill="#c4382f"/>
+    <circle cx="285" cy="305" r="30" fill="#1a0f1f"/>
+    <circle cx="272" cy="291" r="7" fill="#f4e6c8" opacity="0.8"/>
+    <g fill="#08040c"><circle cx="270" cy="312" r="6"/><circle cx="288" cy="296" r="6"/><circle cx="296" cy="318" r="6"/></g>
+  </g>
+</defs>
+
+<!-- backdrop -->
+<rect width="1600" height="1000" fill="url(#bg)"/>
+<rect x="0" y="830" width="1120" height="170" fill="url(#check)" opacity="0.9"/>
+<rect x="0" y="830" width="1120" height="170" fill="#2a0f12" opacity="0.35"/>
+<ellipse cx="560" cy="500" rx="420" ry="460" fill="url(#glow)" opacity="0.5"/>
+<ellipse cx="560" cy="905" rx="260" ry="28" fill="#000" opacity="0.4" filter="url(#soft)"/>
+
+<!-- WINGS (behind) -->
+<use href="#wingL"/>
+<use href="#wingL" transform="translate(1120,0) scale(-1,1)"/>
+
+<!-- ANTENNAE with bowling-pin tips -->
+<g fill="none" stroke="#3a2428" stroke-width="7" stroke-linecap="round">
+  <path d="M520 150 C500 100 470 70 430 50"/>
+  <path d="M600 150 C620 100 650 70 690 50"/>
+</g>
+<g fill="#f4e6c8" stroke="#3a2428" stroke-width="3">
+  <g transform="translate(430 50) rotate(-55)"><path d="M0 -26 C10 -26 11 -14 6 -6 C2 0 10 8 10 18 C10 30 -10 30 -10 18 C-10 8 -2 0 -6 -6 C-11 -14 -10 -26 0 -26Z"/><rect x="-7" y="-4" width="14" height="5" fill="#c4382f" stroke="none"/></g>
+  <g transform="translate(690 50) rotate(55)"><path d="M0 -26 C10 -26 11 -14 6 -6 C2 0 10 8 10 18 C10 30 -10 30 -10 18 C-10 8 -2 0 -6 -6 C-11 -14 -10 -26 0 -26Z"/><rect x="-7" y="-4" width="14" height="5" fill="#c4382f" stroke="none"/></g>
+</g>
+<!-- feathery barbs -->
+<g stroke="#3a2428" stroke-width="3" stroke-linecap="round" opacity="0.8">
+  <path d="M512 130 l-22 -6 M500 112 l-24 -4 M488 96 l-22 -2 M476 84 l-20 4"/>
+  <path d="M608 130 l22 -6 M620 112 l24 -4 M632 96 l22 -2 M644 84 l20 4"/>
+</g>
+
+<!-- LEGS -->
+<g stroke="#241418" stroke-width="5" stroke-linejoin="round">
+  <path d="M485 620 L470 780 L535 780 L548 620 Z" fill="url(#denim)"/>
+  <path d="M572 620 L585 780 L650 780 L635 620 Z" fill="url(#denim)"/>
+  <rect x="468" y="745" width="70" height="14" fill="#3a4a64" stroke="none"/>
+  <rect x="583" y="745" width="70" height="14" fill="#3a4a64" stroke="none"/>
+  <!-- knee joints -->
+  <circle cx="503" cy="700" r="15" fill="url(#brass)"/><circle cx="617" cy="700" r="15" fill="url(#brass)"/>
+  <!-- bowling shoes -->
+  <path d="M458 780 L545 780 L550 840 C550 858 500 866 455 862 C430 860 428 842 440 832 Z" fill="#efe3cf"/>
+  <path d="M458 832 L548 828 L550 846 C550 858 500 866 455 862 C432 860 430 845 440 836 Z" fill="#c4382f"/>
+  <path d="M575 780 L662 780 L680 832 C692 842 690 860 665 862 C620 866 570 858 570 840 Z" fill="#efe3cf"/>
+  <path d="M572 828 L672 832 L680 836 C692 845 690 860 665 862 C620 866 572 858 572 846 Z" fill="#c4382f"/>
+</g>
+<g fill="#241418"><rect x="466" y="852" width="76" height="8" rx="3"/><rect x="578" y="852" width="76" height="8" rx="3"/></g>
+<!-- shoe size patch -->
+<rect x="500" y="800" width="26" height="14" rx="3" fill="#e9b34a" stroke="#241418" stroke-width="2"/><text x="513" y="811" font-family="Georgia" font-size="11" font-weight="bold" text-anchor="middle" fill="#241418">11</text>
+
+<!-- TORSO: bowling shirt -->
+<g stroke="#241418" stroke-width="5" stroke-linejoin="round">
+  <path d="M445 360 C445 330 480 322 560 322 C640 322 675 330 675 360 L690 520 C690 600 650 635 560 635 C470 635 430 600 430 520 Z" fill="url(#shirt)"/>
+  <!-- lane stripe across chest -->
+  <path d="M440 410 L680 410 L683 440 L437 440 Z" fill="#e9b34a" stroke="none"/>
+  <path d="M438 448 L682 448 L684 458 L436 458 Z" fill="#efe3cf" stroke="none"/>
+  <!-- placket -->
+  <rect x="550" y="335" width="20" height="296" fill="#efe3cf" stroke="#241418" stroke-width="3"/>
+  <!-- hem -->
+  <path d="M432 590 C450 625 490 636 560 636 C630 636 670 625 688 590 L688 610 C660 640 620 648 560 648 C500 648 460 640 432 610 Z" fill="#4f1d41"/>
+</g>
+<g fill="#f6e08a" stroke="#241418" stroke-width="2"><circle cx="560" cy="490" r="6"/><circle cx="560" cy="540" r="6"/><circle cx="560" cy="590" r="6"/></g>
+<!-- name patch -->
+<g transform="translate(490 480) rotate(-3)"><rect width="52" height="26" rx="5" fill="#efe3cf" stroke="#241418" stroke-width="3"/><text x="26" y="19" font-family="Georgia" font-style="italic" font-size="15" font-weight="bold" text-anchor="middle" fill="#6e2b58">Dusty</text></g>
+<!-- pin patch on right chest -->
+<g transform="translate(618 470)"><circle cx="20" cy="20" r="22" fill="#efe3cf" stroke="#241418" stroke-width="3"/><path d="M20 6 C26 6 27 13 24 18 C21 22 27 26 27 33 C27 40 13 40 13 33 C13 26 19 22 16 18 C13 13 14 6 20 6Z" fill="#c4382f"/></g>
+<!-- stitched patchwork wear -->
+<g stroke="#e9d2a6" stroke-width="2" stroke-dasharray="6 5" fill="none" opacity="0.8"><path d="M452 575 l36 -6 l4 32"/><path d="M640 360 l28 22"/></g>
+
+<!-- fuzzy ruff -->
+<path d="M458 322 C470 300 485 312 498 296 C512 312 526 294 540 308 C552 292 568 292 580 308 C594 294 608 312 622 296 C636 312 650 300 662 322 C650 346 620 352 560 352 C500 352 470 346 458 322Z" fill="url(#fur)" stroke="#241418" stroke-width="5"/>
+<g stroke="#b79a6a" stroke-width="3" stroke-linecap="round" opacity="0.8"><path d="M480 322 l8 12 M505 326 l6 14 M535 330 l2 16 M585 330 l-2 16 M615 326 l-6 14 M640 322 l-8 12"/></g>
+
+<!-- ARMS -->
+<g stroke="#241418" stroke-width="5" stroke-linejoin="round">
+  <!-- left (viewer left) arm, relaxed -->
+  <ellipse cx="437" cy="372" rx="42" ry="40" fill="url(#fur)"/>
+  <path d="M405 395 L388 500 L440 510 L452 405 Z" fill="#e9b34a"/>
+  <rect x="392" y="430" width="52" height="8" fill="#241418" stroke="none"/><rect x="390" y="462" width="52" height="8" fill="#241418" stroke="none"/>
+  <circle cx="414" cy="505" r="16" fill="url(#brass)"/>
+  <path d="M388 510 L376 620 L428 628 L440 516 Z" fill="url(#brass)"/>
+  <rect x="380" y="560" width="48" height="6" fill="#a8812c" stroke="none"/>
+  <!-- hand -->
+  <path d="M372 622 L430 630 L436 676 L420 700 L406 680 L398 706 L384 702 L376 676 L364 684 L358 660 Z" fill="#f4e6c8"/>
+  <!-- right arm holding ball -->
+  <ellipse cx="683" cy="372" rx="42" ry="40" fill="url(#fur)"/>
+  <path d="M715 395 L740 495 L690 510 L668 405 Z" fill="#e9b34a"/>
+  <rect x="682" y="428" width="52" height="8" fill="#241418" stroke="none" transform="rotate(10 700 430)"/><rect x="688" y="462" width="52" height="8" fill="#241418" stroke="none" transform="rotate(10 700 460)"/>
+  <circle cx="712" cy="505" r="16" fill="url(#brass)"/>
+  <path d="M692 512 L744 504 L760 590 L708 604 Z" fill="url(#brass)"/>
+  <rect x="706" y="545" width="52" height="6" fill="#a8812c" stroke="none" transform="rotate(-9 730 548)"/>
+</g>
+<!-- bowling ball -->
+<circle cx="760" cy="662" r="62" fill="url(#ball)" stroke="#241418" stroke-width="5"/>
+<path d="M715 640 C740 620 780 625 805 650" fill="none" stroke="#b995e6" stroke-width="3" opacity="0.5"/>
+<g fill="#08040c"><circle cx="740" cy="650" r="8"/><circle cx="772" cy="640" r="8"/><circle cx="766" cy="676" r="9"/></g>
+<!-- hand over ball -->
+<path d="M706 600 L762 592 L784 620 L778 640 L762 626 L760 652 L744 650 L742 626 L724 634 L714 612 Z" fill="#f4e6c8" stroke="#241418" stroke-width="5" stroke-linejoin="round"/>
+
+<!-- HEAD -->
+<g stroke="#241418" stroke-width="5" stroke-linejoin="round">
+  <ellipse cx="560" cy="218" rx="98" ry="104" fill="url(#fur)"/>
+  <!-- fuzz tufts on top -->
+  <path d="M480 150 C490 118 520 110 540 128 C550 108 580 108 590 128 C610 110 640 118 645 150 C620 138 600 142 560 150 C520 142 500 138 480 150Z" fill="#e7d3a8"/>
+</g>
+<!-- glow under eyes -->
+<ellipse cx="505" cy="215" rx="70" ry="70" fill="url(#glow)"/>
+<ellipse cx="615" cy="215" rx="70" ry="70" fill="url(#glow)"/>
+<!-- eyes -->
+<g stroke="#241418" stroke-width="5">
+  <ellipse cx="505" cy="212" rx="44" ry="54" fill="url(#eye)" transform="rotate(-8 505 212)"/>
+  <ellipse cx="615" cy="212" rx="44" ry="54" fill="url(#eye)" transform="rotate(8 615 212)"/>
+</g>
+<!-- facets -->
+<g stroke="#5a0710" stroke-width="2" fill="none" opacity="0.55">
+  <path d="M470 190 l30 20 l-4 40 M520 170 l-14 40 l24 24 M480 235 l28 -4"/>
+  <path d="M650 190 l-30 20 l4 40 M600 170 l14 40 l-24 24 M640 235 l-28 -4"/>
+</g>
+<!-- highlights -->
+<ellipse cx="490" cy="188" rx="10" ry="16" fill="#fff" opacity="0.8" transform="rotate(-8 490 188)"/>
+<ellipse cx="600" cy="188" rx="10" ry="16" fill="#fff" opacity="0.8" transform="rotate(8 600 188)"/>
+<circle cx="525" cy="240" r="5" fill="#fff" opacity="0.6"/><circle cx="635" cy="240" r="5" fill="#fff" opacity="0.6"/>
+<!-- heavy tired lids (matches the cast) -->
+<g fill="#cdb48a" stroke="#241418" stroke-width="5">
+  <path d="M458 176 C470 148 530 140 552 170 L548 186 C520 166 486 170 460 194Z"/>
+  <path d="M662 176 C650 148 590 140 568 170 L572 186 C600 166 634 170 660 194Z"/>
+</g>
+<!-- little muzzle and curled proboscis -->
+<ellipse cx="560" cy="272" rx="20" ry="14" fill="#3a2428"/>
+<path d="M560 284 C560 310 590 310 588 296 C586 284 572 288 574 298 C575 304 582 302 581 298" fill="none" stroke="#c4382f" stroke-width="6" stroke-linecap="round"/>
+<path d="M530 292 C548 304 572 304 590 292" fill="none" stroke="#241418" stroke-width="3" opacity="0.0"/>
+<!-- seam and wear -->
+<path d="M560 120 L560 160" stroke="#241418" stroke-width="3" opacity="0.5"/>
+<path d="M468 262 l20 6 M652 262 l-20 6" stroke="#241418" stroke-width="3" opacity="0.5"/>
+<circle cx="478" cy="290" r="9" fill="#c4382f" opacity="0.45"/><circle cx="642" cy="290" r="9" fill="#c4382f" opacity="0.45"/>
+
+<!-- ===== right-hand sheet ===== -->
+<rect x="1150" y="40" width="410" height="920" rx="10" fill="#e9dcc0" stroke="#1f0d10" stroke-width="5"/>
+<text x="1355" y="100" font-family="Georgia, serif" font-size="46" font-weight="bold" text-anchor="middle" fill="#4f1d41">DUSTY</text>
+<text x="1355" y="132" font-family="Georgia, serif" font-style="italic" font-size="20" text-anchor="middle" fill="#6e5a46">"the Lane-Light Moth"</text>
+<path d="M1190 148 H1520" stroke="#6e5a46" stroke-width="2"/>
+
+<!-- side silhouette -->
+<g transform="translate(1250 190)">
+  <rect width="210" height="250" fill="#d9c9a6" stroke="#6e5a46" stroke-width="2"/>
+  <g fill="#2a1620">
+    <path d="M70 70 C40 40 20 20 8 30 C0 80 30 150 70 170 Z" opacity="0.85"/>
+    <ellipse cx="108" cy="58" rx="26" ry="30"/>
+    <path d="M90 52 C80 30 70 18 58 12" stroke="#2a1620" stroke-width="3" fill="none"/>
+    <path d="M86 85 C75 120 80 170 92 205 L88 232 L128 232 L124 205 C132 170 140 120 130 85Z"/>
+    <path d="M122 100 L150 150 L140 160 L112 115Z"/>
+    <circle cx="150" cy="170" r="18"/>
+  </g>
+  <circle cx="121" cy="56" r="7" fill="#ff3b2a"/>
+  <text x="105" y="244" font-family="Georgia" font-size="12" text-anchor="middle" fill="#6e5a46">side view: hunched, wings folded</text>
+</g>
+
+<!-- palette -->
+<g transform="translate(1190 470)" font-family="Georgia, serif" font-size="14" fill="#3a2a22">
+  <text x="0" y="0" font-weight="bold" font-size="18" fill="#4f1d41">Palette</text>
+  <g stroke="#1f0d10" stroke-width="2">
+    <rect x="0" y="14" width="50" height="40" fill="#f4e6c8"/><rect x="58" y="14" width="50" height="40" fill="#6e2b58"/><rect x="116" y="14" width="50" height="40" fill="#e9b34a"/>
+    <rect x="174" y="14" width="50" height="40" fill="#ff3b2a"/><rect x="232" y="14" width="50" height="40" fill="#4d6684"/><rect x="290" y="14" width="50" height="40" fill="#2a1620"/>
+  </g>
+  <text x="25" y="72" text-anchor="middle">fuzz</text><text x="83" y="72" text-anchor="middle">shirt</text><text x="141" y="72" text-anchor="middle">brass</text>
+  <text x="199" y="72" text-anchor="middle">eyes</text><text x="257" y="72" text-anchor="middle">jeans</text><text x="315" y="72" text-anchor="middle">wing</text>
+</g>
+
+<!-- notes -->
+<g transform="translate(1190 580)" font-family="Georgia, serif" font-size="16" fill="#3a2a22">
+  <text x="0" y="0" font-weight="bold" font-size="18" fill="#4f1d41">Design notes</text>
+  <text x="0" y="30">• Nightlight act: drawn to the lit lane,</text><text x="10" y="50">dims the alley lamps as he passes.</text>
+  <text x="0" y="80">• Big red lamp eyes, tired lids like the</text><text x="10" y="100">rest of the cast; no pupils.</text>
+  <text x="0" y="130">• Antennae end in bowling pins that</text><text x="10" y="150">tick when he is near.</text>
+  <text x="0" y="180">• Wing eyespots are ball finger holes;</text><text x="10" y="200">they turn to watch the player.</text>
+  <text x="0" y="230">• Moth proboscis curls under a tiny</text><text x="10" y="250">muzzle. Fuzz is worn and patched.</text>
+  <text x="0" y="280">• Tallest of the five, hunched; same</text><text x="10" y="300">brass joints, jeans and two-tone shoes.</text>
+  <text x="0" y="330">• Home spot: the rafters above the</text><text x="10" y="350">lanes, under the stage lights.</text>
+</g>
+
+<!-- title -->
+<text x="40" y="70" font-family="Georgia, serif" font-size="30" font-weight="bold" fill="#f4e6c8" opacity="0.95">BARNABY'S BOWLING BARN: Animatronic #5</text>
+<text x="40" y="100" font-family="Georgia, serif" font-style="italic" font-size="19" fill="#e9c9b0" opacity="0.85">Mothman-inspired concept sketch, front view</text>
+
+<!-- grain -->
+<rect width="1600" height="1000" filter="url(#grain)" opacity="0.35" style="mix-blend-mode:multiply"/>
+</svg>

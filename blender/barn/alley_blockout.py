@@ -106,14 +106,15 @@ for i, x in enumerate((690, 733, 776)):
     for j in range(3): cyl(f"rackball{i}{j}", P(x + 8 + j * 10, 524, 0.14), 0.13, 0.24, STAND, 0.09)
 
 # ---------------- prize counter, arcade with skee-ball ----------------
-counter("prize_counter", 173, 424, 192, 546, 1.1, "nswe", "e")
-prize_shelf(131, 440, 138, 505, 2.2)
+prize_case(173, 424, 192, 546, 1.1)
+prize_shelf(131, 424, 138, 548, 2.2)
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_arcade.py").read())
 
 # ---------------- eight bowling lanes running east to the pins, the main stage beyond ----------------
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_lanes.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_seating.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_lounge.py").read())
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_booths.py").read())   # booths and cafe tables by the arcade
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_curtains.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_gates.py").read())   # the drop door, its pull bar and the window shutter
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_desk.py").read())    # the guard's desk and its 1982 computer

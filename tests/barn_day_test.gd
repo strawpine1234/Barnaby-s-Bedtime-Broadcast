@@ -111,38 +111,18 @@ func wash(game: BarnDishes) -> float:
 	return time
 
 
-## Plays a cabinet's game the way someone paying attention would.
-func play(game: BarnArcade) -> void:
+## Plays a cabinet through the way someone paying attention would, from its title screen to its results.
+func play(cab: BarnArcade) -> void:
 	var tick := 0
-	while not game.won and tick < 60 * 240:
+	cab.step(1.0 / 60.0, 0, false)
+	for i in 30:
+		cab.step(1.0 / 60.0, 0, false)
+	cab.step(1.0 / 60.0, 0, true) # Space starts it.
+	cab.step(1.0 / 60.0, 0, false)
+	while cab.phase != "result" and tick < 60 * 400:
 		tick += 1
-		var side := 0
-		var fire := false
-		match game.kind:
-			"star":
-				if not game.ships.is_empty():
-					var low: Vector2 = game.ships[0]
-					for s: Vector2 in game.ships:
-						if s.y > low.y:
-							low = s
-					var aim := low.x + game.sweep * 70.0 * (420.0 - low.y) / 520.0
-					side = int(signf(aim - game.ship_x)) if absf(aim - game.ship_x) > 6.0 else 0
-					fire = side == 0
-			"cactus":
-				for x: float in game.cacti:
-					fire = fire or (x > 150.0 and x < 205.0 and game.hop <= 0.0)
-			"pins":
-				fire = not game.rolling and absf(game.aim_x() - (300.0 if game.rolls % 2 == 0 else 345.0)) < 12.0
-			"truck":
-				var danger := func(lane: int) -> bool:
-					return game.rocks.any(func(r: Vector2) -> bool: return int(r.x) == lane and r.y > 180.0 and r.y < 450.0)
-				if tick % 2 == 0 and danger.call(game.lane):
-					for step: int in [-1, 1, -2, 2]:
-						var to := game.lane + step
-						if to >= 0 and to <= 2 and not danger.call(to):
-							side = signi(step)
-							break
-		game.step(1.0 / 60.0, side, fire)
+		var input := ArcadeBots.bot(cab, cab.kind, 1.0, tick)
+		cab.step(1.0 / 60.0, input[0], input[1], input[2])
 
 
 func finish_at_chair(view: BarnDay, over: Array) -> void:
@@ -247,32 +227,45 @@ func _test() -> void:
 				continue
 			view.use()
 			check(view.arcade.visible and view.arcade.kind == t["game"], "%s starts" % t["label"])
-			view.arcade.rng.seed = 11
+			BarnArcade.fixed_seed = 11
+			view.arcade.start(t["game"])
 			play(view.arcade)
-			check(view.arcade.won and t["done"], "%s can be passed (%d, %d crashes)" % [t["label"], view.arcade.score, view.arcade.crashes])
+			check(view.arcade.won and t["done"], "%s earns a medal (%s, %d)" % [t["label"], view.arcade.medal, view.arcade.score])
 			view.arcade.left.emit()
 			check(not view.arcade.visible, "and left")
 		finish_at_chair(view, over)
 		view.free()
 
-	# Night 6: the head parts, then every place one could have been hidden.
+	# Night 6: four missing plushes to carry back to the prize counter, then the optional fifth on the desk.
 	over = []
 	view = await shift(6, over)
-	check(view.targets.size() == 5, "five parts are hidden")
+	check(view.targets.size() == 4, "four plushes are missing")
+	check(view.bonus.is_empty(), "no fifth plush yet")
+	var sat := true
+	for t: Dictionary in view.targets:
+		var p: Vector3 = t["node"].position
+		sat = sat and p.y > 0.0 and view.surface(p.x, p.z, p.y + 0.3) <= p.y + 0.02
+	check(sat, "every plush rests on something")
 	for t: Dictionary in view.targets:
 		if not go(view, t["at"], is_target(t)):
 			check(false, "can take %s at %s" % [t["label"], t["at"]])
 			continue
 		view.use()
-		check(t["done"] and not t["node"].visible, "%s is found" % t["label"])
+		check(not view.carried.is_empty() and not t["done"], "a plush is in hand")
+		check(go(view, view._counter_slot(), func(f: Dictionary) -> bool: return f.has("station")), "the counter takes it")
+		view.use()
+		check(t["done"] and view.carried.is_empty(), "%s is back" % t["label"])
+	check(view.done() and not view.bonus.is_empty(), "all four back: the fifth turns up")
+	var moth: Dictionary = view.bonus
+	check(go(view, moth["at"], is_target(moth)), "the fifth can be reached on the desk")
 	finish_at_chair(view, over)
-	for spot: Array in BarnDay.HIDING:
-		var p := AlleyWorld.at(spot[0])
-		p.y = view.surface(p.x, p.z, spot[1])
-		view.targets.clear()
-		var t := view._target(Node3D.new(), p + Vector3(0, 0.08, 0), "a part")
-		check(go(view, t["at"], is_target(t)), "a part hidden at %s (%.2f m up) can be taken" % [spot[0], p.y])
-		t["node"].free()
+	view.free()
+	view = await shift(6, over)
+	for t: Dictionary in view.targets: # The fifth is optional: finish without it.
+		t["node"].visible = false
+		view.carried = t
+		view._put_plush()
+	check(view.done(), "done without the fifth")
 	view.free()
 
 	print("%d shift checks, %d failures" % [_checks, _failures])

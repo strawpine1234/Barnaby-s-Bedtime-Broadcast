@@ -1,0 +1,275 @@
+{
+ "root": {
+  "parent": null,
+  "pivot_godot": [
+   0.0,
+   0.0,
+   -0.0
+  ],
+  "pivot_blender": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "chest": {
+  "parent": "root",
+  "pivot_godot": [
+   0.0,
+   1.46,
+   -0.0
+  ],
+  "pivot_blender": [
+   0.0,
+   0.0,
+   1.46
+  ]
+ },
+ "neck": {
+  "parent": "chest",
+  "pivot_godot": [
+   0.0,
+   2.225,
+   0.125
+  ],
+  "pivot_blender": [
+   0.0,
+   -0.125,
+   2.225
+  ]
+ },
+ "thigh_l": {
+  "parent": "root",
+  "pivot_godot": [
+   -0.11,
+   1.32,
+   -0.02
+  ],
+  "pivot_blender": [
+   -0.11,
+   0.02,
+   1.32
+  ]
+ },
+ "shin_l": {
+  "parent": "thigh_l",
+  "pivot_godot": [
+   -0.21,
+   0.78,
+   0.3
+  ],
+  "pivot_blender": [
+   -0.21,
+   -0.3,
+   0.78
+  ]
+ },
+ "foot_l": {
+  "parent": "shin_l",
+  "pivot_godot": [
+   -0.19,
+   0.4,
+   -0.14
+  ],
+  "pivot_blender": [
+   -0.19,
+   0.14,
+   0.4
+  ]
+ },
+ "arm_l": {
+  "parent": "chest",
+  "pivot_godot": [
+   -0.29,
+   2.08,
+   -0.0
+  ],
+  "pivot_blender": [
+   -0.29,
+   0.0,
+   2.08
+  ]
+ },
+ "fore_l": {
+  "parent": "arm_l",
+  "pivot_godot": [
+   -0.38,
+   1.62,
+   -0.0
+  ],
+  "pivot_blender": [
+   -0.38,
+   0.0,
+   1.62
+  ]
+ },
+ "hand_l": {
+  "parent": "fore_l",
+  "pivot_godot": [
+   -0.35,
+   0.9,
+   0.12
+  ],
+  "pivot_blender": [
+   -0.35,
+   -0.12,
+   0.9
+  ]
+ },
+ "wing_l": {
+  "parent": "chest",
+  "pivot_godot": [
+   -0.12,
+   2.08,
+   -0.17
+  ],
+  "pivot_blender": [
+   -0.12,
+   0.17,
+   2.08
+  ]
+ },
+ "ant_l": {
+  "parent": "neck",
+  "pivot_godot": [
+   -0.08,
+   2.515,
+   0.11
+  ],
+  "pivot_blender": [
+   -0.08,
+   -0.11,
+   2.515
+  ]
+ },
+ "ant_tip_l": {
+  "parent": "ant_l",
+  "pivot_godot": [
+   -0.28,
+   2.975,
+   0.07
+  ],
+  "pivot_blender": [
+   -0.28,
+   -0.07,
+   2.975
+  ]
+ },
+ "thigh_r": {
+  "parent": "root",
+  "pivot_godot": [
+   0.11,
+   1.32,
+   -0.02
+  ],
+  "pivot_blender": [
+   0.11,
+   0.02,
+   1.32
+  ]
+ },
+ "shin_r": {
+  "parent": "thigh_r",
+  "pivot_godot": [
+   0.21,
+   0.78,
+   0.3
+  ],
+  "pivot_blender": [
+   0.21,
+   -0.3,
+   0.78
+  ]
+ },
+ "foot_r": {
+  "parent": "shin_r",
+  "pivot_godot": [
+   0.19,
+   0.4,
+   -0.14
+  ],
+  "pivot_blender": [
+   0.19,
+   0.14,
+   0.4
+  ]
+ },
+ "arm_r": {
+  "parent": "chest",
+  "pivot_godot": [
+   0.29,
+   2.08,
+   -0.0
+  ],
+  "pivot_blender": [
+   0.29,
+   0.0,
+   2.08
+  ]
+ },
+ "fore_r": {
+  "parent": "arm_r",
+  "pivot_godot": [
+   0.38,
+   1.62,
+   -0.0
+  ],
+  "pivot_blender": [
+   0.38,
+   0.0,
+   1.62
+  ]
+ },
+ "hand_r": {
+  "parent": "fore_r",
+  "pivot_godot": [
+   0.35,
+   0.9,
+   0.12
+  ],
+  "pivot_blender": [
+   0.35,
+   -0.12,
+   0.9
+  ]
+ },
+ "wing_r": {
+  "parent": "chest",
+  "pivot_godot": [
+   0.12,
+   2.08,
+   -0.17
+  ],
+  "pivot_blender": [
+   0.12,
+   0.17,
+   2.08
+  ]
+ },
+ "ant_r": {
+  "parent": "neck",
+  "pivot_godot": [
+   0.08,
+   2.515,
+   0.11
+  ],
+  "pivot_blender": [
+   0.08,
+   -0.11,
+   2.515
+  ]
+ },
+ "ant_tip_r": {
+  "parent": "ant_r",
+  "pivot_godot": [
+   0.28,
+   2.975,
+   0.07
+  ],
+  "pivot_blender": [
+   0.28,
+   -0.07,
+   2.975
+  ]
+ }
+}
