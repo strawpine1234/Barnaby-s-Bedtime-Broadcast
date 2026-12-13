@@ -295,6 +295,8 @@ func set_lit(on: bool) -> void:
 	AlleyLights.night(lamps, world, env, night and on, on)
 	if on and not night and not day_rooms.is_empty():
 		AlleyLights.restrict(lamps, world, env, day_rooms)
+	AlleyLights.look_test(lamps, env, Settings.look_test if on and not night else 0) # Dev menu only.
+	AlleyLights.normal_test(world, Settings.normal_test)
 	_show_cam_light()
 	_show_torch()
 	_show_eyes()

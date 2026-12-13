@@ -9,6 +9,9 @@ static var cctv := true ## The security-camera look on the monitor.
 static var vhs := true ## The camcorder tape look on everything seen first-hand.
 static var vhs_static := 1.5 ## How strong the tape's ambient grain is; 1 is the old look.
 static var vhs_bar := 1.0 ## The fuzz bar rolling down the picture. Not an option: always full.
+## Dev menu only (F1 on a menu), never saved: try-outs for the alley's look, off unless switched on.
+static var look_test := 0 ## 0 off; 1 and 2 are AlleyLights.LOOK_TESTS. Day shifts only.
+static var normal_test := true ## Normal maps on the alley's surfaces, from assets/alley/normals/.
 
 
 static func use(save: Dictionary) -> void:

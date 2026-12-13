@@ -135,6 +135,11 @@ var _static_left := 0.0
 var _sally_gone := false ## She has been and gone: she does not come back.
 var _last_px := Vector2.ZERO
 var crouched := false
+var _dev_note := "" ## Dev keys (F2, F3): what they just switched, shown for a moment.
+var _dev_note_left := 0.0
+var _dev_panel := false ## F4: the dev key list.
+var _dev_moth := 0 ## F6: 0 away, then the n-th of MOTH_STOPS.
+var _dev_figures := false ## F7: every figure at every stop.
 
 @onready var _hud: Control = $Hud
 var _faces := {} ## mesh -> its triangles, for _hit().
@@ -816,6 +821,18 @@ func _input(event: InputEvent) -> void:
 				_close_dishes()
 			else:
 				pause()
+		elif key == KEY_F2:
+			_dev_look_test()
+		elif key == KEY_F3:
+			_dev_normal_test()
+		elif key == KEY_F4:
+			_dev_panel = not _dev_panel
+		elif key == KEY_F5:
+			_dev_lights()
+		elif key == KEY_F6:
+			_dev_moth_cycle()
+		elif key == KEY_F7:
+			_dev_all_figures()
 		elif key == KEY_E:
 			use()
 		elif key == KEY_C and playing():
@@ -868,7 +885,60 @@ func _breathe(delta: float, running: bool) -> void:
 		winded = winded and stamina < Objective3D.WINDED_UNTIL
 
 
+## F2: cycles the alley's look test (off, then each of AlleyLights.LOOK_TESTS), live. Dev only, never saved.
+func _dev_look_test() -> void:
+	Settings.look_test = (Settings.look_test + 1) % (AlleyLights.LOOK_TESTS.size() + 1)
+	world.set_lit(true)
+	_dev_say("F2 look test: %s" % AlleyLights.LOOK_TESTS.get(Settings.look_test, ["off"])[0])
+
+
+## F3: normal maps on the alley's surfaces, on or off, live. Dev only, never saved.
+func _dev_normal_test() -> void:
+	Settings.normal_test = not Settings.normal_test
+	world.set_lit(true)
+	_dev_say("F3 normal maps: %s" % ("on" if Settings.normal_test else "off"))
+
+
+## F5: the alley's lamps on or off, live. Dev only.
+func _dev_lights() -> void:
+	world.set_lit(not world.lit)
+	_dev_say("F5 lights: %s" % ("on" if world.lit else "off (flat)"))
+
+
+## F6: the moth at each of his hallway stops in turn, then gone. He is the real one: look at him for half a second and he leaves.
+func _dev_moth_cycle() -> void:
+	if _moth != null:
+		_moth.queue_free()
+		_moth = null
+	_dev_moth = (_dev_moth + 1) % (MOTH_STOPS.size() + 1)
+	if _dev_moth == 0:
+		_dev_say("F6 moth: away")
+		return
+	_moth = AlleyWorld.moth_model()
+	world.add_child(_moth)
+	_moth.position = AlleyWorld.at(Vector2(MOTH_STOPS[_dev_moth - 1], MOTH_HALL_AT.y), 0.0)
+	_moth.rotation.y = -PI / 2.0
+	_moth_look = 0.0
+	_dev_say("F6 moth: stop %d of %d (x %d)" % [_dev_moth, MOTH_STOPS.size(), int(MOTH_STOPS[_dev_moth - 1])])
+
+
+## F7: every animatronic at every one of its stops, with name tags, or back to the day's own.
+func _dev_all_figures() -> void:
+	_dev_figures = not _dev_figures
+	for entry: Array in world.fig_groups:
+		entry[0].visible = _dev_figures or entry[2] in ["STAGE", "PERCH", "KENNEL"]
+		entry[4].visible = _dev_figures
+	_dev_say("F7 all figures: %s" % ("on" if _dev_figures else "off"))
+
+
+func _dev_say(text: String) -> void:
+	_dev_note = text
+	_dev_note_left = 2.5
+	Log.info("Dev: " + text)
+
+
 func _process(delta: float) -> void:
+	_dev_note_left = maxf(_dev_note_left - delta, 0.0)
 	Sfx.ambience({"booth_loop": -18.0} if not paused else {})
 	dishes.held_still = paused
 	if not paused:
@@ -894,5 +964,15 @@ static func room(at: Vector3) -> String:
 
 func _draw_hud() -> void:
 	HudBars.stamina(_hud, stamina)
+	if _dev_note_left > 0.0:
+		_hud.draw_string(ThemeDB.fallback_font, Vector2(24, 40), _dev_note, HORIZONTAL_ALIGNMENT_LEFT, -1, 22,
+				Color(1.0, 0.92, 0.6, minf(_dev_note_left, 1.0)))
+	if _dev_panel:
+		var lines: Array[String] = ["F4 dev keys", "F2 look test: " + str(AlleyLights.LOOK_TESTS.get(Settings.look_test, ["off"])[0]),
+				"F3 normal maps: " + ("on" if Settings.normal_test else "off"), "F5 lights: " + ("on" if world.lit else "off"),
+				"F6 moth: " + (str(_dev_moth) if _dev_moth > 0 else "away"), "F7 all figures: " + ("on" if _dev_figures else "off")]
+		for i: int in lines.size():
+			_hud.draw_string(ThemeDB.fallback_font, Vector2(24, 80 + i * 26), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
+					Color(1.0, 0.92, 0.6, 0.9))
 	if playing() and not focus().is_empty():
 		HudBars.reticle(_hud)
