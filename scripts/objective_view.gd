@@ -23,7 +23,7 @@ var spots: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://a
 var pan := 0.0
 var intro := 0.0 ## Seconds since 6 AM; the sim waits until the lights are out.
 var paused := false
-var pause_menu := PauseMenu.new()
+var pause_menu := PauseMenu.create()
 var memo_text := ""
 var save_path := SaveData.DEFAULT_PATH
 var caption := ""
@@ -38,7 +38,7 @@ var _heard := {} ## Last frame's state; changes make a sound.
 var _buttons: Array = [] ## [Rect2, Callable] rebuilt every draw.
 var _aim := VIEW * 0.5
 var _torch := ColorRect.new()
-var _camcorder := CamcorderLayer.new()
+var _camcorder := CamcorderLayer.create()
 var _hud := Control.new()
 
 

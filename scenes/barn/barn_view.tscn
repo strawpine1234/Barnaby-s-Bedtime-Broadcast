@@ -6,8 +6,8 @@
 [ext_resource type="AudioStream" uid="uid://b8vuoxmb7qgde" path="res://assets/audio/barn_whistle.wav" id="4_yeeyx"]
 [ext_resource type="AudioStream" uid="uid://dirseall4wdcw" path="res://assets/audio/barn_slam.wav" id="5_f7nr8"]
 [ext_resource type="Shader" uid="uid://bjfo1y36rk2ro" path="res://shaders/cctv.gdshader" id="6_o185b"]
-[ext_resource type="Script" uid="uid://c45ps1yof4okn" path="res://scripts/camcorder_layer.gd" id="7_o0w2v"]
-[ext_resource type="Script" uid="uid://c0psafg8xku14" path="res://scripts/pause_menu.gd" id="8_2yc3s"]
+[ext_resource type="PackedScene" path="res://scenes/ui/camcorder_layer.tscn" id="7_o0w2v"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="8_2yc3s"]
 [ext_resource type="Shader" uid="uid://qqmf5876qmju" path="res://shaders/signal_lost.gdshader" id="9_jfuhg"]
 [ext_resource type="SystemFont" path="res://scenes/barn/hud_font.tres" id="10_4rdqo"]
 
@@ -84,9 +84,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Camcorder" type="Control" parent="." unique_id=1428220819]
-anchors_preset = 0
-script = ExtResource("7_o0w2v")
+[node name="Camcorder" parent="." unique_id=1428220819 instance=ExtResource("7_o0w2v")]
 
 [node name="Hud" type="Control" parent="." unique_id=257957815]
 anchors_preset = 0
@@ -147,9 +145,7 @@ layout_mode = 2
 text = "F2 or Esc to close"
 horizontal_alignment = 1
 
-[node name="PauseMenu" type="Control" parent="." unique_id=1575824333]
-anchors_preset = 0
-script = ExtResource("8_2yc3s")
+[node name="PauseMenu" parent="." unique_id=1575824333 instance=ExtResource("8_2yc3s")]
 
 [node name="Lost" type="Control" parent="." unique_id=1557626664]
 visible = false
