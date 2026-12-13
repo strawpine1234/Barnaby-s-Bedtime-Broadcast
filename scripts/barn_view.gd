@@ -22,6 +22,7 @@ const MAP_SCALE := 0.4
 const MAP_SIZE := Vector2(496, 200)
 const CAM_KEY := Vector2(30, 22)
 ## Cameras whose button sits somewhere other than the camera itself, so buttons never overlap (14 is under the floor).
+const MAP_SIDE := {"14": Vector2(730, 666)} ## Buttons kept beside the map, left of its frame, rather than on it.
 const MAP_NUDGE := {"6": Vector2(462, 405), "14": Vector2(545, 478)}
 ## The rooms of the plan, in sketch pixels: [name, rectangle, colour]. The carpet of the main hall is the ground.
 const MAP_LABEL_TOP := ["KITCHEN", "LANES", "PRIZE COUNTER"] ## The rest are written along their bottom edge, clear of the buttons.
@@ -33,7 +34,7 @@ const MAP_ROOMS := [
 	["KITCHEN", Rect2(321, 262, 210, 141), Color(0.4, 0.2, 0.15)],
 	["STAFF HALL", Rect2(533, 246, 86, 155), Color(0.26, 0.26, 0.29)],
 	["SHOE RENTAL", Rect2(620, 246, 132, 159), Color(0.27, 0.27, 0.3)],
-	["TUNNEL", Rect2(487, 405, 176, 137), Color(0.2, 0.22, 0.25)],
+	["OFFICE", Rect2(487, 405, 176, 137), Color(0.2, 0.22, 0.25)],
 	["PIN STORAGE", Rect2(663, 454, 214, 88), Color(0.26, 0.26, 0.29)],
 	["LANES", Rect2(984, 120, 312, 278), Color(0.42, 0.3, 0.16)],
 	["STAGE", Rect2(1300, 240, 51, 160), Color(0.3, 0.22, 0.15)],
@@ -472,6 +473,8 @@ func picture_at(at: Vector2) -> Vector2:
 
 ## Where a camera's button is: on the minimap, over the camera's place in the building.
 static func cam_key(id: String) -> Rect2:
+	if id in MAP_SIDE:
+		return Rect2(MAP_SIDE[id], CAM_KEY)
 	var sketch: Vector2 = MAP_NUDGE.get(id, AlleyWorld.CAMS[id][0])
 	var at := MAP_AT + (sketch - MAP_ORIGIN) * MAP_SCALE - CAM_KEY / 2.0
 	return Rect2(at.clamp(MAP_AT, MAP_AT + MAP_SIZE - CAM_KEY), CAM_KEY)
@@ -716,8 +719,62 @@ func _build_cracks() -> void:
 	world.add_child(_crack_mesh)
 
 
+## The whole crack network, made once, like shattered glass: cracks fan out from the beak, each in a wedge of its own
+## (so none cross), and short rings join neighbouring cracks at about the same distance out, closing the shards.
+## Segments are [from, to, width, appears_at]; appears_at is the share of the pecks (0 to 1) at which that bit gives way.
+var _crack_segs: Array = []
+
+func _plan_cracks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1983
+	var strike := Vector2(5.53, 1.02) # Along the window (z) and up it (y): where the beak lands.
+	var rays := 15
+	var from_angle := -0.05 * PI
+	var span := 1.1 * PI
+	var gaps := []
+	var total := 0.0
+	for i in rays:
+		gaps.append(rng.randf_range(0.5, 1.5))
+		total += gaps[i]
+	var tracks := [] # Per crack: [point, appears_at] from the strike outwards.
+	var angle := from_angle
+	for i in rays:
+		var gap: float = gaps[i] / total * span
+		angle += gap
+		var theta := angle - gap * 0.5
+		var dir := Vector2.from_angle(theta)
+		# How far this direction runs before it leaves the pane.
+		var reach := 99.0
+		reach = minf(reach, (6.8 - strike.x) / dir.x if dir.x > 0.001 else 99.0)
+		reach = minf(reach, (strike.x - 4.35) / -dir.x if dir.x < -0.001 else 99.0)
+		reach = minf(reach, (2.36 - strike.y) / dir.y if dir.y > 0.001 else 99.0)
+		reach = minf(reach, (strike.y - 0.94) / -dir.y if dir.y < -0.001 else 99.0)
+		reach *= rng.randf_range(0.55, 1.0) if i % 3 != 0 else 1.0 # Some stop short.
+		var delay := 0.0 if i % 5 == 2 else rng.randf_range(0.0, 0.35)
+		var count := rng.randi_range(5, 9)
+		var line := [[strike, delay]]
+		var prev := strike
+		for k in range(1, count + 1):
+			var t := pow(float(k) / count, 1.5) * rng.randf_range(0.94, 1.06)
+			var turn := rng.randf_range(-0.12, 0.12) * gap # Wobble, but only inside its own wedge.
+			var at := delay + minf(t, 1.0) * (0.45 + 0.4 * sin(theta))
+			var point := strike + Vector2.from_angle(theta + turn) * reach * minf(t, 1.0)
+			_crack_segs.append([prev, point, 1.0 - 0.5 * float(k) / count, at])
+			line.append([point, at])
+			prev = point
+		tracks.append(line)
+	for i in rays - 1:
+		for k in range(1, 10):
+			if k >= tracks[i].size() or k >= tracks[i + 1].size():
+				break
+			if k > 2 and rng.randf() < 0.25: # Rings are patchy further out.
+				continue
+			var pair_at := maxf(tracks[i][k][1], tracks[i + 1][k][1]) + 0.02
+			_crack_segs.append([tracks[i][k][0], tracks[i + 1][k][0], 0.5, pair_at])
+
+
 func _show_cracks() -> void:
-	var much := sim.cracks()
+	var much := clampf(float(sim.pecks) / float(BarnConfig.PECKS_TO_SHATTER), 0.0, 1.0)
 	if much == _cracks_drawn:
 		return
 	_cracks_drawn = much
@@ -725,22 +782,21 @@ func _show_cracks() -> void:
 	mesh.clear_surfaces()
 	if much <= 0.0:
 		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1983
-	var middle := Vector2(5.5, 1.62) # Along the window (z) and up it (y).
+	if _crack_segs.is_empty():
+		_plan_cracks()
+	var paint: StandardMaterial3D = _crack_mesh.material_override
+	paint.emission = Color(0.45, 0.5, 0.55) * (0.6 + much * 0.6)
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ray in 4 + roundi(much * 8.0):
-		var from := middle
-		var angle := ray * 2.399963 + rng.randf() * 0.4
-		for step in 2 + roundi(much * 4.0):
-			angle += rng.randf_range(-0.5, 0.5)
-			var to := from + Vector2.from_angle(angle) * rng.randf_range(0.07, 0.19)
-			to = Vector2(clampf(to.x, 4.35, 6.8), clampf(to.y, 0.94, 2.36))
-			var side := (to - from).orthogonal().normalized() * 0.004
-			for p: Vector2 in [from - side, from + side, to + side, from - side, to + side, to - side]:
-				mesh.surface_add_vertex(Vector3(-3.041, p.y, p.x))
-			from = to
+	for seg: Array in _crack_segs:
+		if seg[3] <= much:
+			_crack_line(mesh, seg[0], seg[1], (0.004 + much * 0.007) * seg[2])
 	mesh.surface_end()
+
+
+func _crack_line(mesh: ImmediateMesh, from: Vector2, to: Vector2, width: float) -> void:
+	var side := (to - from).orthogonal().normalized() * width
+	for p: Vector2 in [from - side, from + side, to + side, from - side, to + side, to - side]:
+		mesh.surface_add_vertex(Vector3(-3.041, p.y, p.x))
 
 
 func _write(at: Vector2, text: String, size_: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
@@ -764,28 +820,28 @@ func _draw_hud() -> void:
 
 ## The floor plan: rooms as tinted blocks, then a button for each camera, the chosen one lit with the way it looks.
 func _draw_map() -> void:
+	# Faint white line-work on the picture, like a security-camera floor plan.
+	var line := Color(1, 1, 1, 0.38)
 	var frame := Rect2(MAP_AT, MAP_SIZE)
-	_hud.draw_rect(frame.grow(6), Color(0.02, 0.03, 0.04, 0.92))
-	_hud.draw_rect(frame, Color(0.15, 0.1, 0.12)) # The carpeted main hall.
+	_hud.draw_rect(frame, Color(0, 0, 0, 0.12))
 	for room: Array in MAP_ROOMS:
 		var r: Rect2 = room[1]
 		var box := Rect2(_map_point(r.position), r.size * MAP_SCALE)
-		_hud.draw_rect(box, room[2])
-		_hud.draw_rect(box, Color(GREEN, 0.5), false, 1.0)
+		_hud.draw_rect(box, line, false, 1.0)
 		var label := _font.get_string_size(room[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 		if label.x < box.size.x - 4.0:
-			_hud.draw_string(_font, box.position + Vector2(0, 11.0 if room[0] in MAP_LABEL_TOP else box.size.y - 4.0), room[0], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 10, Color(1, 1, 1, 0.55))
-	_hud.draw_rect(frame, GREEN, false, 1.5)
+			_hud.draw_string(_font, box.position + Vector2(0, 11.0 if room[0] in MAP_LABEL_TOP else box.size.y - 4.0), room[0], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 10, Color(1, 1, 1, 0.28))
+	_hud.draw_rect(frame, line, false, 1.5)
 	var cam: Array = AlleyWorld.CAMS[sim.cam]
 	var from := _map_point(MAP_NUDGE.get(sim.cam, cam[0]))
 	var look := (_map_point(cam[1]) - _map_point(cam[0])).normalized() * 30.0
-	_hud.draw_colored_polygon([from, from + look.rotated(0.45) * 1.2, from + look.rotated(-0.45) * 1.2], Color(1.0, 0.9, 0.4, 0.35))
+	_hud.draw_colored_polygon([from, from + look.rotated(0.45) * 1.2, from + look.rotated(-0.45) * 1.2], Color(1, 1, 1, 0.2))
 	for id: String in BarnConfig.ROOMS:
 		var key := cam_key(id)
 		var on: bool = id == sim.cam
-		_hud.draw_rect(key, Color(0.9, 0.78, 0.3, 0.97) if on else Color(0.06, 0.07, 0.09, 0.92))
-		_hud.draw_rect(key, GREEN, false, 1.5)
-		_hud.draw_string(_font, key.position + Vector2(0, 16), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14, Color.BLACK if on else Color.WHITE)
+		_hud.draw_rect(key, Color(1, 1, 1, 0.8) if on else Color(0, 0, 0, 0.4))
+		_hud.draw_rect(key, Color(1, 1, 1, 0.75), false, 1.5)
+		_hud.draw_string(_font, key.position + Vector2(0, 16), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14, Color.BLACK if on else Color(1, 1, 1, 0.85))
 
 
 func _draw_monitor() -> void:
