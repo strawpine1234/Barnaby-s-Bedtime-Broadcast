@@ -14,6 +14,12 @@ const FIELD := ArcadeGame.FIELD
 const AT := Vector2(320, 120) ## The picture's corner on the 1280 x 720 screen.
 const TITLES := {"star": "STAR RANCH", "cactus": "CACTUS HOP", "pins": "PIN BLASTER", "truck": "MOON TRUCKER",
 		"gold": "GOLD RUSH", "comet": "COMET CHASE"}
+## Loaded by path, so a project whose class list is out of date (an editor open before a game was added) still finds them.
+const GAMES := {
+	"star": preload("res://scripts/arcade_star.gd"), "cactus": preload("res://scripts/arcade_hop.gd"),
+	"pins": preload("res://scripts/arcade_pins.gd"), "truck": preload("res://scripts/arcade_truck.gd"),
+	"gold": preload("res://scripts/arcade_gold.gd"), "comet": preload("res://scripts/arcade_comet.gd"),
+}
 const MEDAL_COLORS := {"bronze": Color(0.8, 0.5, 0.25), "silver": Color(0.8, 0.83, 0.9), "gold": Color(1.0, 0.82, 0.22)}
 
 ## The best score and medal of each cabinet this session, whoever plays.
@@ -56,7 +62,7 @@ func start(which: String) -> void:
 
 
 func _new_game() -> void:
-	game = {"star": ArcadeStar, "cactus": ArcadeHop, "pins": ArcadePins, "truck": ArcadeTruck, "gold": ArcadeGold, "comet": ArcadeComet}[kind].new()
+	game = (GAMES[kind] as GDScript).new()
 	if fixed_seed != 0:
 		game.rng.seed = fixed_seed
 	else:
