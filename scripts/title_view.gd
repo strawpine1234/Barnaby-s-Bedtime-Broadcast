@@ -12,9 +12,11 @@ signal fullscreen_pressed
 signal quit_pressed
 signal tape_changed(loaded: bool)
 
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/title/title_view.tscn"
 const VIEW := Vector2(1280, 720)
 const TUBE := Vector2(640, 480) ## The picture on the television, before it is bent.
-const BULGE := 0.14 ## Same as in crt.gdshader.
+const BULGE := 0.14 ## Same as in crt.gdshader, and as the screen material in the scene.
 const WARM_UP := 1.6
 const START := Rect2(184, 358, 272, 96)
 const BARN_START := Rect2(80, 358, 232, 96) ## Tape 1 has two: play on, or pick a night.
@@ -82,20 +84,24 @@ var _visit_at := 0.0
 var _rng := RandomNumberGenerator.new()
 var _art := {}
 var _leaves := {} ## The art book pages looked at, kept: a texture let go of draws nothing.
-var _tube := SubViewport.new()
-var _page_layer := Control.new()
-var _screen := TextureRect.new()
-var _camcorder := CamcorderLayer.new()
-var _effect := ShaderMaterial.new()
-var _font := SystemFont.new()
+
+## The picture tube, the television's screen and the camcorder are in the scene. The screen sits where
+## "screen" is in assets/title/spots.json (see screen_rect()): move one and the other has to follow.
+@export var font: Font ## The lettering on the set and the tapes.
+@onready var _page_layer: Control = $Tube/PageLayer
+@onready var _screen: TextureRect = $Screen
+@onready var _camcorder: CamcorderLayer = $Camcorder
+@onready var _effect: ShaderMaterial = _screen.material
+
+
+## The title screen is the scene; make one with this, not TitleView.new().
+static func create() -> TitleView:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_rng.randomize()
 	_visit_at = _rng.randf_range(14.0, 30.0)
-	_font.font_names = ["Comic Sans MS", "Arial Rounded MT Bold", "Arial"]
-	_font.font_weight = 700
 	for file: String in ["dark", "lit", "host", "title", "start", "tapes_dark", "tapes_lit"]:
 		_art[file] = load("res://assets/title/%s.png" % file)
 	var read: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/title/spots.json"))
@@ -104,24 +110,6 @@ func _ready() -> void:
 		for p: Array in read[spot]:
 			points.append(Vector2(p[0], p[1]))
 		_spots[spot] = points
-	_tube.size = Vector2i(TUBE)
-	_tube.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_tube.disable_3d = true
-	add_child(_tube)
-	_page_layer.size = TUBE
-	_page_layer.draw.connect(_draw_page)
-	_tube.add_child(_page_layer)
-	_effect.shader = preload("res://shaders/crt.gdshader")
-	_effect.set_shader_parameter("bulge", BULGE)
-	var tube_rect := screen_rect()
-	_screen.texture = _tube.get_texture()
-	_screen.material = _effect
-	_screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_screen.position = tube_rect.position
-	_screen.size = tube_rect.size
-	_screen.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(_screen)
-	add_child(_camcorder)
 	if _warm:
 		clock = WARM_UP
 	else:
@@ -499,7 +487,7 @@ func _draw_tape(slot: int, from: Rect2, to: Rect2, shade: float) -> void:
 		draw_texture_rect_region(art, to, Rect2(from.position * pixels, from.size * pixels),
 				Color(shade, shade, shade, layer[1] * minf(shade * 2.5, 1.0)))
 	draw_set_transform(to.position, 0.0, to.size / from.size)
-	draw_string(_font, Vector2(0, from.size.y * 0.7), TAPES[slot], HORIZONTAL_ALIGNMENT_CENTER, from.size.x, 14,
+	draw_string(font, Vector2(0, from.size.y * 0.7), TAPES[slot], HORIZONTAL_ALIGNMENT_CENTER, from.size.x, 14,
 			Color(0.08, 0.05, 0.04, shade))
 	draw_set_transform(Vector2.ZERO)
 
@@ -536,7 +524,7 @@ func _draw_no_signal() -> void:
 	var jump := Vector2(_rng.randf_range(-14, 14), 0) if _rng.randf() < 0.08 else Vector2.ZERO
 	var at := Vector2(0, 250) + jump
 	for ghost: Array in [[Vector2(-5, 0), Color(1, 0.2, 0.3, 0.6)], [Vector2(5, 0), Color(0.2, 0.9, 1, 0.6)], [Vector2.ZERO, CREAM]]:
-		paper.draw_string(_font, at + ghost[0], "NO SIGNAL", HORIZONTAL_ALIGNMENT_CENTER, TUBE.x, 64, ghost[1])
+		paper.draw_string(font, at + ghost[0], "NO SIGNAL", HORIZONTAL_ALIGNMENT_CENTER, TUBE.x, 64, ghost[1])
 
 
 func _draw_page() -> void:
@@ -621,7 +609,7 @@ func _write(text: String, rect: Rect2, font_size: int, color: Color) -> void:
 	if inserted == 1:
 		BarnMenu.letters(_page_layer, text, rect.get_center(), font_size, color)
 		return
-	var at := Vector2(rect.position.x, rect.get_center().y + (_font.get_ascent(font_size) - _font.get_descent(font_size)) / 2.0)
-	_page_layer.draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 14, INK)
-	_page_layer.draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 4, color)
-	_page_layer.draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
+	var at := Vector2(rect.position.x, rect.get_center().y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0)
+	_page_layer.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 14, INK)
+	_page_layer.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 4, color)
+	_page_layer.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)

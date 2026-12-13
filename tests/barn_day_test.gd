@@ -26,7 +26,7 @@ func _init() -> void:
 
 
 func shift(number: int, over: Array) -> BarnDay:
-	var view := BarnDay.new()
+	var view := BarnDay.create()
 	view.start(number)
 	view.rng.seed = 5
 	view.finished.connect(func() -> void: over.append(number))

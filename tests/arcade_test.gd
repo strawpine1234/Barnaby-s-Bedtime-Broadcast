@@ -23,7 +23,7 @@ func _init() -> void:
 ## Runs one cabinet from its title to the results with a bot. skill 0 is a bot that only stands there.
 func run(kind: String, skill: float, seed_ := 11) -> BarnArcade:
 	BarnArcade.fixed_seed = seed_
-	var cab := BarnArcade.new()
+	var cab := BarnArcade.create()
 	cab.start(kind)
 	cab.step(DT, 0, false)
 	for i in 30:
@@ -112,7 +112,7 @@ func _test() -> void:
 	check(comet.medal() == "gold", "Comet Chase: a hit is only gold")
 	# The cabinet: title, play, results, and playing again.
 	BarnArcade.fixed_seed = 11
-	var cab := BarnArcade.new()
+	var cab := BarnArcade.create()
 	var passes := [0]
 	cab.passed.connect(func() -> void: passes[0] += 1)
 	cab.start("pins")

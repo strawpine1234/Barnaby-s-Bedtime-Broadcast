@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[node name="Menu" type="CenterContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Heading" type="Label" parent="Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.66, 0.38, 1)
+theme_override_font_sizes/font_size = 44
+
+[node name="Story" type="Label" parent="Box"]
+custom_minimum_size = Vector2(760, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3

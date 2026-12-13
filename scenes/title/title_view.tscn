@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/title_view.gd" id="1_title"]
+[ext_resource type="Shader" path="res://shaders/crt.gdshader" id="2_crt"]
+[ext_resource type="Script" path="res://scripts/camcorder_layer.gd" id="3_cam"]
+[ext_resource type="SystemFont" path="res://scenes/title/title_font.tres" id="4_font"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
+resource_local_to_scene = true
+shader = ExtResource("2_crt")
+shader_parameter/bulge = 0.14
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_tube"]
+resource_local_to_scene = true
+viewport_path = NodePath("Tube")
+
+[node name="TitleView" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_title")
+font = ExtResource("4_font")
+
+[node name="Tube" type="SubViewport" parent="."]
+disable_3d = true
+size = Vector2i(640, 480)
+render_target_update_mode = 4
+
+[node name="PageLayer" type="Control" parent="Tube"]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 640.0
+offset_bottom = 480.0
+
+[node name="Screen" type="TextureRect" parent="."]
+material = SubResource("ShaderMaterial_crt")
+layout_mode = 0
+offset_left = 354.4
+offset_top = 81.0
+offset_right = 859.2
+offset_bottom = 459.6
+mouse_filter = 2
+texture = SubResource("ViewportTexture_tube")
+expand_mode = 1
+
+[node name="Camcorder" type="Control" parent="."]
+anchors_preset = 0
+script = ExtResource("3_cam")
+
+[connection signal="draw" from="Tube/PageLayer" to="." method="_draw_page"]

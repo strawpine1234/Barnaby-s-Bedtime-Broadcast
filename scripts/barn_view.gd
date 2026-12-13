@@ -63,7 +63,8 @@ const SHEET: Array[String] = ["Night shift",
 		"T: flashlight",
 		"Esc: pause"]
 
-const SCENE := preload("res://scenes/barn/barn_view.tscn")
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/barn/barn_view.tscn"
 
 var sim := BarnSim.new()
 var paused := false
@@ -111,7 +112,7 @@ var pause_menu: PauseMenu:
 
 ## The view is the scene; make one with this, not BarnView.new().
 static func create() -> BarnView:
-	return SCENE.instantiate()
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func _ready() -> void:

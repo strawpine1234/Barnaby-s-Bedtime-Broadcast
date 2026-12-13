@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+albedo_color = Color(1, 0.9, 0.35, 1)
+emission_enabled = true
+emission = Color(1, 0.9, 0.35, 1)
+emission_energy_multiplier = 0.18
+
+[sub_resource type="QuadMesh" id="QuadMesh_2"]
+size = Vector2(0.46, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3"]
+transparency = 1
+albedo_color = Color(0.95, 0.92, 0.8, 0.5)
+
+[sub_resource type="QuadMesh" id="QuadMesh_4"]
+size = Vector2(0.1, 0.032)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5"]
+transparency = 1
+albedo_color = Color(0.95, 0.92, 0.8, 0.5)
+
+[sub_resource type="QuadMesh" id="QuadMesh_6"]
+size = Vector2(0.1, 0.032)
+
+[node name="StickyNote" type="Node3D"]
+transform = Transform3D(-4.3651482e-08, 2.2876774e-09, -1, 0.05233596, 0.9986295, 0, 0.9986295, -0.05233596, -4.371139e-08, 0, 0, 0)
+
+[node name="Paper" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_1")
+mesh = SubResource("QuadMesh_2")
+
+[node name="Text" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.225, 0.002)
+pixel_size = 0.00085
+double_sided = false
+modulate = Color(0.1, 0.12, 0.3, 1)
+font_size = 26
+outline_size = 0
+horizontal_alignment = 0
+vertical_alignment = 0
+autowrap_mode = 3
+width = 400.0
+
+[node name="Tape0" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.7880108, -0.6156615, 0, 0.6156615, 0.7880108, 0, 0, 0, 1, -0.18, 0.25, 0.004)
+material_override = SubResource("StandardMaterial3D_3")
+mesh = SubResource("QuadMesh_4")
+
+[node name="Tape1" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.7880108, 0.6156615, 0, -0.6156615, 0.7880108, 0, 0, 0, 1, 0.18, 0.25, 0.004)
+material_override = SubResource("StandardMaterial3D_5")
+mesh = SubResource("QuadMesh_6")
+

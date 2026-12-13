@@ -6,6 +6,14 @@ extends Control
 
 signal finished
 
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/barn/barn_day.tscn"
+const STICKY_NOTE := preload("res://scenes/barn/sticky_note.tscn")
+const DISH_RACK := preload("res://scenes/barn/dish_rack.tscn")
+const PLATE := preload("res://scenes/barn/plate.tscn")
+const PODIUM := preload("res://scenes/barn/podium.tscn")
+const PODIUM_RUINED := preload("res://scenes/barn/podium_ruined.tscn")
+
 const VIEW := Vector2(1280, 720)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
@@ -33,26 +41,6 @@ const MOTH_DARKENED := 3 ## and this many more hallway lights go out.
 const MOTH_EYES := 2.45 ## Metres up the model.
 const MOTH_STARE_SEC := 0.5 ## Eye contact this long and he is gone,
 const MOTH_STATIC_SEC := 2.0 ## and the screen is static, fading out over this long.
-## Chunky TV static: every block is a fresh random grey on every frame, with the odd torn strip and a few white flecks.
-const STATIC := """
-shader_type canvas_item;
-float hash(vec2 p, float t) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031 + t * 0.0713);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-void fragment() {
-	float t = floor(TIME * 60.0);
-	float strip = floor(UV.y * 48.0);
-	float torn = step(0.82, hash(vec2(strip, 7.0), t)); // Some strips slide sideways.
-	vec2 slid = vec2(UV.x + torn * hash(vec2(strip, 3.0), t), UV.y);
-	vec2 cell = floor(slid * vec2(183.0, 103.0));
-	float n = hash(cell, t);
-	n = pow(n, 0.8) * (0.55 + 0.65 * hash(cell + 91.0, t + 5.0));
-	n += step(0.985, hash(cell + 17.0, t + 11.0)) * 0.6; // White flecks.
-	COLOR = vec4(vec3(clamp(n, 0.0, 1.0)), 1.0);
-}
-"""
 const MOTH_STATIC_IN := 0.3 ## Of those, the fade in.
 const MOTH_CONE_DEG := 9.0
 const SALLY_POSE := "grip" ## Hands out onto the counter.
@@ -121,11 +109,14 @@ const HIDING := [
 
 var night := 1
 var job := "kitchen"
-var world: AlleyWorld = preload("res://scenes/barn/alley_world.tscn").instantiate()
-var arcade := BarnArcade.new()
-var dishes := BarnDishes.new()
-var _camcorder := CamcorderLayer.new() ## The same tape look as the night.
-var pause_menu := PauseMenu.new()
+@onready var world: AlleyWorld = $World
+@onready var arcade: BarnArcade = $Arcade
+@onready var dishes: BarnDishes = $Dishes
+@onready var _camcorder: CamcorderLayer = $Camcorder ## The same tape look as the night.
+## The pause menu is in the scene; main.gd wires it up before the view is in the tree, so no @onready here.
+var pause_menu: PauseMenu:
+	get:
+		return $PauseMenu
 var paused := false
 var rng := RandomNumberGenerator.new()
 var targets: Array[Dictionary] = [] ## What the job is made of; each has "at", "label", "done" and "node".
@@ -140,12 +131,12 @@ var _moth_due := false ## A glitched medal was earned: he is waiting for you to 
 var _moth: Node3D
 var _moth_look := 0.0
 var _static_left := 0.0
-var _static := ColorRect.new()
+@onready var _static: ColorRect = $Static
 var _sally_gone := false ## She has been and gone: she does not come back.
 var _last_px := Vector2.ZERO
 var crouched := false
 
-var _hud := Control.new()
+@onready var _hud: Control = $Hud
 var _faces := {} ## mesh -> its triangles, for _hit().
 var _meshes: Array[MeshInstance3D] = []
 var _step := 0.0
@@ -165,6 +156,11 @@ const LIT_ROOMS := {
 }
 
 
+## The day shift is the scene; make one with this, not BarnDay.new().
+static func create() -> BarnDay:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
+
+
 func start(number: int) -> void:
 	night = number
 	job = JOBS[number]
@@ -172,9 +168,6 @@ func start(number: int) -> void:
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(world)
 	world.day_rooms = LIT_ROOMS[night]
 	world.set_night(false)
 	for entry: Array in world.fig_groups: # Switched off, at home.
@@ -190,35 +183,15 @@ func _ready() -> void:
 		"tables": _set_tables()
 		"arcade": _set_arcade()
 		"plushes": _set_plushes()
-	add_child(_camcorder) # Over the world, under the bars, the games and the menu.
-	_hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_hud.mouse_filter = MOUSE_FILTER_IGNORE
-	_hud.draw.connect(_draw_hud)
-	add_child(_hud)
-	var shader := Shader.new()
-	shader.code = STATIC
-	var noise := ShaderMaterial.new()
-	noise.shader = shader
-	_static.material = noise
-	_static.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_static.mouse_filter = MOUSE_FILTER_IGNORE
-	_static.modulate.a = 0.0
-	_static.visible = false
-	add_child(_static)
-	arcade.visible = false
 	arcade.finished.connect(func() -> void: # Whatever the medal, he comes after the first game on each cabinet.
 		if not _moth_shown.has(arcade.kind):
 			_moth_shown[arcade.kind] = true
 			_moth_due = true)
 	arcade.passed.connect(_on_passed)
 	arcade.left.connect(_close_arcade)
-	add_child(arcade)
-	dishes.visible = false
 	dishes.washed.connect(_on_washed)
 	dishes.broke.connect(_on_broke)
 	dishes.left.connect(_close_dishes)
-	add_child(dishes)
-	add_child(pause_menu) # Last, so it is on top of everything.
 	pause_menu.resumed.connect(_resume)
 	world.player.position = AlleyWorld.at(ENTRANCE, 0.02)
 	world.player.rotation.y = 0.0
@@ -233,48 +206,9 @@ func _ready() -> void:
 func _hang_note() -> void:
 	if not NOTES.has(night):
 		return
-	var note := Node3D.new()
-	note.name = "StickyNote"
+	var note: Node3D = STICKY_NOTE.instantiate() # Faces west, toward the entrance; hung a little crooked.
 	note.position = AlleyWorld.at(NOTE_AT, 1.6)
-	note.rotation = Vector3(0.0, -PI / 2.0, deg_to_rad(3.0)) # Faces west, toward the entrance; hung a little crooked.
-	var paper := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.46, 0.5)
-	paper.mesh = quad
-	var yellow := StandardMaterial3D.new()
-	yellow.albedo_color = Color(1.0, 0.9, 0.35)
-	yellow.emission_enabled = true
-	yellow.emission = Color(1.0, 0.9, 0.35)
-	yellow.emission_energy_multiplier = 0.18
-	yellow.roughness = 1.0
-	paper.material_override = yellow
-	note.add_child(paper)
-	var text: String = NOTES[night] + "\n\n- Will"
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 26
-	label.pixel_size = 0.00085
-	label.modulate = Color(0.1, 0.12, 0.3)
-	label.outline_size = 0
-	label.width = 400.0
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	label.position = Vector3(-0.2, 0.225, 0.002)
-	label.double_sided = false
-	note.add_child(label)
-	for corner: float in [-1.0, 1.0]: # Two strips of tape across the top corners.
-		var tape := MeshInstance3D.new()
-		var strip := QuadMesh.new()
-		strip.size = Vector2(0.1, 0.032)
-		tape.mesh = strip
-		var clear := StandardMaterial3D.new()
-		clear.albedo_color = Color(0.95, 0.92, 0.8, 0.5)
-		clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tape.material_override = clear
-		tape.position = Vector3(0.18 * corner, 0.25, 0.004)
-		tape.rotation.z = deg_to_rad(-38.0 * corner)
-		note.add_child(tape)
+	(note.get_node("Text") as Label3D).text = NOTES[night] + "\n\n- Will"
 	world.world.add_child(note)
 
 
@@ -341,52 +275,24 @@ func _block(x: float, y: float, z: float) -> BoxMesh:
 	return mesh
 
 
-## A dinner plate, built with its underside at its own origin; the food is named "dirt".
+## A dinner plate, with its underside at its own origin; the food is named "dirt".
 func _plate() -> Node3D:
-	var n := Node3D.new()
-	var china := Color(0.86, 0.85, 0.8)
-	_piece(n, _round(0.12, 0.08, 0.018), china, Vector3(0, 0.009, 0))
-	_piece(n, _round(0.088, 0.088, 0.002), china.darkened(0.08), Vector3(0, 0.0185, 0))
-	_piece(n, _round(0.116, 0.116, 0.001), Color(0.55, 0.1, 0.09), Vector3(0, 0.0182, 0)) # A red line round the rim.
-	_piece(n, _round(0.108, 0.108, 0.001), china, Vector3(0, 0.0189, 0))
-	for s: Array in [[0.052, 0.02, 0.012, Color(0.42, 0.17, 0.05)], [0.024, -0.045, -0.03, Color(0.62, 0.3, 0.06)],
-			[0.014, -0.03, 0.055, Color(0.42, 0.17, 0.05)]]:
-		var sauce := _piece(n, _round(s[0], s[0], 0.003), s[3], Vector3(s[1], 0.0205, s[2]))
-		sauce.scale = Vector3(1.0, 1.0, 0.7)
-		sauce.rotation.y = rng.randf() * TAU
-		sauce.name = "dirt%d" % n.get_child_count()
-	var crust := _piece(n, _block(0.045, 0.012, 0.018), Color(0.75, 0.52, 0.22), Vector3(0.035, 0.026, -0.015),
-			Vector3(0, rng.randf_range(0.0, 180.0), 0))
-	crust.name = "dirt_crust"
+	var n: Node3D = PLATE.instantiate()
+	for sauce: String in ["dirt5", "dirt6", "dirt7"]:
+		n.get_node(sauce).rotation.y = rng.randf() * TAU
+	n.get_node("dirt_crust").rotation_degrees = Vector3(0, rng.randf_range(0.0, 180.0), 0)
 	return n
 
 
 ## A wire cradle on a drip tray, standing on the counter, that holds ten plates on edge.
 func _build_rack() -> void:
-	var rack := Node3D.new()
+	var rack: Node3D = DISH_RACK.instantiate() # Along the counter.
 	rack.name = "dish_rack"
 	var p := AlleyWorld.at(RACK_AT)
 	p.y = surface(p.x, p.z, 1.5)
 	rack_top = p.y + 0.056
 	rack.position = p
-	rack.rotation_degrees.y = 90.0 # Along the counter.
 	add_child(rack)
-	var steel := Color(0.5, 0.52, 0.55)
-	var wire := Color(0.75, 0.77, 0.8)
-	_piece(rack, _block(0.88, 0.022, 0.38), steel, Vector3(0, 0.011, 0), Vector3.ZERO, 0.7) # Drip tray.
-	for z: float in [-0.188, 0.188]:
-		_piece(rack, _block(0.89, 0.035, 0.012), steel, Vector3(0, 0.031, z), Vector3.ZERO, 0.8)
-	for x: float in [-0.436, 0.436]:
-		_piece(rack, _block(0.012, 0.035, 0.38), steel, Vector3(x, 0.031, 0), Vector3.ZERO, 0.8)
-	for z: float in [-0.06, 0.06]: # Rails the plates rest on, up on feet.
-		_piece(rack, _round(0.008, 0.008, 0.84), wire, Vector3(0, 0.048, z), Vector3(0, 0, 90), 0.9)
-		for x: float in [-0.4, 0.0, 0.4]:
-			_piece(rack, _round(0.006, 0.006, 0.03), wire, Vector3(x, 0.034, z), Vector3.ZERO, 0.9)
-	for i in 11: # The dividers.
-		var x := -0.39 + i * 0.078
-		for z: float in [-0.095, 0.095]:
-			_piece(rack, _round(0.005, 0.005, 0.12), wire, Vector3(x, 0.082, z), Vector3.ZERO, 0.9)
-			_piece(rack, _round(0.005, 0.005, 0.04), wire, Vector3(x, 0.048, z * 0.82), Vector3(90, 0, 0), 0.9)
 
 
 ## Where the n-th clean plate stands (the middle of its underside): its rim on the two rails, tipped to the right.
@@ -527,48 +433,8 @@ func _set_plushes() -> void:
 ## A small stepped wooden stand with a brass plaque on its east face, standing on the counter glass.
 ## The last one, for the fifth plush, is rotten: dark and split, its top slipped, chunks and splinters fallen round it.
 func _podium(at: Vector3, ruined := false) -> void:
-	var holder := Node3D.new()
+	var holder: Node3D = (PODIUM_RUINED if ruined else PODIUM).instantiate()
 	holder.position = at
-	var wood := Color(0.17, 0.1, 0.07) if ruined else Color(0.42, 0.2, 0.1)
-	var brass := Color(0.22, 0.2, 0.15) if ruined else Color(0.85, 0.62, 0.22)
-	var steps := [[0.125, 0.0, 0.02], [0.085, 0.02, 0.045], [0.115, 0.065, 0.02]] # radius, bottom, height
-	for k in steps.size():
-		var part: Array = steps[k]
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = part[0] * (0.92 if part[1] == 0.0 else 1.0)
-		cyl.bottom_radius = part[0]
-		cyl.height = part[2]
-		cyl.radial_segments = 7 if ruined else 20 # Worn into a rough many-sided lump.
-		var mi := _piece(holder, cyl, wood * (1.0 + 0.25 * k) if ruined else wood, Vector3(0, part[1] + part[2] / 2.0, 0))
-		if ruined and k == 1: # The column has gone over at the top, sagging to one side.
-			mi.rotation_degrees = Vector3(0, 0, 5)
-			mi.scale = Vector3(1.0, 0.92, 1.0)
-		if ruined and k == 2: # The top has slipped off true and its tilted edge sits on the column.
-			mi.position += Vector3(0.012, -0.004, 0.01)
-			mi.rotation_degrees = Vector3(4, 0, -7)
-	var plaque := BoxMesh.new()
-	plaque.size = Vector3(0.004, 0.022, 0.06)
-	var tag := _piece(holder, plaque, brass, Vector3(0.087, 0.043, 0), Vector3.ZERO, 0.2 if ruined else 0.6)
-	if ruined: # Tarnished and hanging by one screw.
-		tag.position = Vector3(0.089, 0.036, 0.004)
-		tag.rotation_degrees = Vector3(18, 0, 0)
-	if ruined:
-		var gen := RandomNumberGenerator.new()
-		gen.seed = 77
-		var rot := Color(0.09, 0.055, 0.04)
-		for k in 7: # Fallen chunks and splinters, each lying flat on the glass.
-			var chunk := BoxMesh.new()
-			var long := gen.randf_range(0.02, 0.07) if k > 2 else gen.randf_range(0.025, 0.04)
-			chunk.size = Vector3(long, gen.randf_range(0.006, 0.016), gen.randf_range(0.006, 0.025))
-			var a := gen.randf() * TAU
-			var r := gen.randf_range(0.13, 0.26)
-			var bit := _piece(holder, chunk, wood * gen.randf_range(0.8, 1.4), Vector3(cos(a) * r, chunk.size.y / 2.0, sin(a) * r))
-			bit.rotation.y = gen.randf() * TAU
-		var stain := CylinderMesh.new() # A dark stain where it has leaked and rotted into the glass.
-		stain.top_radius = 0.2
-		stain.bottom_radius = 0.2
-		stain.height = 0.001
-		_piece(holder, stain, rot, Vector3(0.03, 0.0006, 0.0)).scale = Vector3(1.0, 1.0, 0.7)
 	add_child(holder)
 
 
