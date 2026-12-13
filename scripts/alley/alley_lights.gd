@@ -12,6 +12,15 @@ const OFFICE := Rect2(494, 412, 172, 138)
 ## Signs and cabinets that glow by themselves; they are switched off with the lamps.
 const GLOWING := ["al_lane_masking", "al_arcade_atlas"]
 
+## The rooms the day shifts light, in sketch pixels. Where the fittings hang decides which room each belongs to.
+const ROOMS := {
+	"kitchen": Rect2(321, 262, 210, 141), "maintenance": Rect2(321, 144, 210, 117), "breakroom": Rect2(531, 144, 220, 102),
+	"hallway": Rect2(533, 246, 86, 155), "office": OFFICE, "lanes": Rect2(815, 60, 540, 440),
+	"arcade": Rect2(112, 46, 209, 260), "ricky": Rect2(321, 46, 460, 98),
+}
+## Signs that glow only while their room is lit.
+const GLOWING_IN := {"al_lane_masking": "lanes", "al_arcade_atlas": "arcade"}
+
 ## kind: [colour, energy, range m, half cone degrees]
 const KINDS := {
 	"panel": [Color(0.86, 0.9, 1.0), 2.2, 6.0, 78.0],
@@ -100,6 +109,59 @@ static func night(lamps: Node3D, alley: Node3D, env: Environment, on: bool, own 
 						dead = m.duplicate()
 						dead.emission_enabled = false
 					mi.set_surface_override_material(i, dead)
+
+
+static func _in_rooms(p: Vector3, rooms: Array) -> bool:
+	var px := Vector2(p.x / 0.035 + 584.0, p.z / 0.035 + 307.0)
+	return rooms.any(func(room: String) -> bool: return (ROOMS[room] as Rect2).has_point(px))
+
+
+## A day shift with only some rooms lit (names from ROOMS): every other fitting is out, and its sign. Call after night(..., false).
+static func restrict(lamps: Node3D, alley: Node3D, env: Environment, rooms: Array) -> void:
+	for light: Light3D in lamps.get_children():
+		if not _in_rooms(light.position, rooms):
+			light.light_energy = 0.0
+	env.ambient_light_energy *= 0.032 # The dark rooms are almost black.
+	for mi: MeshInstance3D in alley.find_children("al_lamp_*", "MeshInstance3D", true, false):
+		if _in_rooms(mi.global_position, rooms):
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if m and m.emission_enabled:
+				var dead: BaseMaterial3D = m.duplicate()
+				dead.emission_enabled = false
+				mi.set_surface_override_material(i, dead)
+	for mi: MeshInstance3D in alley.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if m and GLOWING_IN.has(m.resource_name) and not (GLOWING_IN[m.resource_name] in rooms):
+				var dead: BaseMaterial3D = m.duplicate()
+				dead.emission_enabled = false
+				mi.set_surface_override_material(i, dead)
+
+
+## Puts out the next `count` lit fittings inside one room, east to west (`ROOMS` name), and returns how many went out.
+static func snuff_next(lamps: Node3D, alley: Node3D, room: String, count: int) -> int:
+	var lit: Array[Light3D] = []
+	for light: Light3D in lamps.get_children():
+		var px := Vector2(light.position.x / 0.035 + 584.0, light.position.z / 0.035 + 307.0)
+		if light.light_energy > 0.0 and (ROOMS[room] as Rect2).has_point(px):
+			lit.append(light)
+	lit.sort_custom(func(a: Light3D, b: Light3D) -> bool: return a.position.x > b.position.x)
+	var out := lit.slice(0, count)
+	for light: Light3D in out:
+		light.light_energy = 0.0
+		for mi: MeshInstance3D in alley.find_children("al_lamp_*", "MeshInstance3D", true, false):
+			if mi.global_position.distance_to(light.position) > 0.3:
+				continue
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+				if m and m.emission_enabled:
+					var dead: BaseMaterial3D = m.duplicate()
+					dead.emission_enabled = false
+					mi.set_surface_override_material(i, dead)
+	return out.size()
+
 
 
 ## Gives the glowing signs an unlit copy of their paint at night, and their own back by day.

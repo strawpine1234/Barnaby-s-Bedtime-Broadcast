@@ -46,6 +46,8 @@ func advance(delta: float) -> void:
 	_sway = Vector2(sin(t * 0.9) * 0.6 + sin(t * 2.3 + 1.0) * 0.3 + sin(t * 7.1) * 0.06,
 			sin(t * 1.2 + 2.0) * 0.6 + sin(t * 2.9) * 0.25 + sin(t * 6.3) * 0.06) * SHAKE
 	_effect.set_shader_parameter("sway", _sway)
+	_effect.set_shader_parameter("grain", Settings.vhs_static)
+	_effect.set_shader_parameter("bar", Settings.vhs_bar)
 	_marks.queue_redraw()
 
 

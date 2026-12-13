@@ -10,6 +10,8 @@ static func bot(cab: BarnArcade, kind: String, skill: float, tick: int) -> Array
 		"cactus": return _hop(cab.game as ArcadeHop, skill)
 		"pins": return _pins(cab.game as ArcadePins, skill, tick)
 		"truck": return _truck(cab.game as ArcadeTruck, skill)
+		"gold": return _gold(cab.game as ArcadeGold, skill)
+		"comet": return _comet(cab.game as ArcadeComet, skill)
 	return [0, false, false]
 
 
@@ -118,3 +120,61 @@ static func _truck(g: ArcadeTruck, skill: float) -> Array:
 	wanted = best_x
 	var side := int(signf(wanted - g.x)) if absf(wanted - g.x) > 8.0 else 0
 	return [side, g.fuel > 0.05 and skill >= 1.0, false]
+
+
+## Throws when the hook points down a line whose first find is worth the trip.
+static func _gold(g: ArcadeGold, skill: float) -> Array:
+	if skill <= 0.0 or g.state != "swing":
+		return [0, false, false]
+	var dir := Vector2(sin(g.angle), cos(g.angle))
+	var best := 0.0
+	var first: ArcadeGold.Lump = null
+	var first_along := INF
+	for l: ArcadeGold.Lump in g.lumps:
+		if l.taken:
+			continue
+		var d := l.pos - ArcadeGold.PIVOT
+		var along := d.dot(dir)
+		var perp := absf(d.cross(dir))
+		var eff := _gold_worth(l, d.length())
+		best = maxf(best, eff)
+		if along > 0.0 and perp < l.radius + 2.0 and along < first_along:
+			first_along = along
+			first = l
+	if first == null:
+		return [0, false, false]
+	var want := 0.35 if skill >= 1.0 else 0.0
+	var fire := _gold_worth(first, (first.pos - ArcadeGold.PIVOT).length()) >= want * best
+	return [0, fire, false]
+
+
+static func _gold_worth(l: ArcadeGold.Lump, dist: float) -> float:
+	var k: Dictionary = ArcadeGold.KINDS[l.kind]
+	return float(k["value"]) / (dist / ArcadeGold.OUT_SPEED + dist / float(k["pull"]))
+
+
+## Sits in the tail, dodges rocks, and picks up crystals.
+static func _comet(g: ArcadeComet, skill: float) -> Array:
+	if skill <= 0.0:
+		return [0, false, false]
+	var aim_y := 150.0
+	var aim_x := g.tail_x(g.tail_k(aim_y))
+	for p: Vector2 in g.crystals:
+		if p.y > aim_y - 20.0 and p.y < g.y + 10.0 and skill >= 1.0:
+			aim_x = p.x
+			aim_y = p.y + 40.0
+			break
+	var dodge := 0.0
+	for r: ArcadeComet.Rock in g.rocks:
+		var gap := g.y - r.pos.y
+		if gap > -30.0 and gap < 150.0 and absf(r.pos.x + r.vel.x * gap / r.vel.y - g.x) < r.radius + 34.0:
+			dodge = signf(g.x - r.pos.x) if absf(g.x - r.pos.x) > 2.0 else 1.0
+			if g.x < 70.0:
+				dodge = 1.0
+			elif g.x > 570.0:
+				dodge = -1.0
+			break
+	var side := int(dodge)
+	if side == 0 and absf(aim_x - g.x) > 6.0:
+		side = int(signf(aim_x - g.x))
+	return [side, g.y > aim_y, false]

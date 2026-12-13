@@ -10,11 +10,13 @@ extends RefCounted
 const DEFAULT_PATH := "user://save.json"
 const SENSITIVITY_MIN := 25
 const SENSITIVITY_MAX := 200
+const VHS_STATIC_MAX := 300 ## Percent: the tape's ambient grain.
 
 
 static func load_all(path := DEFAULT_PATH) -> Dictionary:
 	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false,
-			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100, "barn_unlocked": 1}
+			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100, "barn_unlocked": 1,
+			"vhs_static": 150}
 	if not FileAccess.file_exists(path):
 		return save
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -37,6 +39,8 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 			save[option] = data[option]
 	if data.get("sensitivity") is float:
 		save["sensitivity"] = clampi(int(data["sensitivity"]), SENSITIVITY_MIN, SENSITIVITY_MAX)
+	if data.get("vhs_static") is float:
+		save["vhs_static"] = clampi(int(data["vhs_static"]), 0, VHS_STATIC_MAX)
 	if data.get("memos") is Array:
 		for number: Variant in data["memos"]:
 			if number is float and int(number) not in save["memos"]:

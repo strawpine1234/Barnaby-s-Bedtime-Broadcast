@@ -27,7 +27,8 @@ const BUILT := ["B", "4B", "4A", "2", "3", "1B", "1A", "5", "6", "P", "7A", "7B"
 ## Each job's note lies in its own room. The sixth is in the Staff Room vent.
 const MEMO_ROOMS := {1: "P", 2: "G", 3: "3", 4: "1A", 5: "2"}
 const SHELF_MEMO := [-2.55, 2.58, 1.345] ## Job 5's note: lying flat on the stack of books on a Prop Store shelf.
-const PANTRY_ROOMS := ["4A", "2", "1B", "6", "P"]
+const PANTRY_ROOMS := ["B", "4B", "4A", "2", "1B", "6", "P"] ## The booth and its corridor are open for job 1 too.
+const AFTER_NOTE_AT := [1.0, 2.12, 1.05] ## The sticky note, stuck over the right-hand monitor in the booth (room coordinates).
 const EYE := 1.55
 const CROUCH := 0.72 ## Eye height while hiding.
 const HEAD := 1.6 ## Top of the player's body; anything wholly above it cannot stop a walker.
@@ -185,6 +186,7 @@ var sim := ObjectiveSim.new() ## Items and deliveries for jobs 2 to 6.
 var rng := RandomNumberGenerator.new()
 var save_path := SaveData.DEFAULT_PATH
 var rooms := {} ## id -> {"node", "data", "doors": [{to, at, normal, locked, label}], "spots", "lamp"}
+var open_booth := true ## Job 1 starts in the booth with its corridor open. Tests turn this off to start in the West Hall.
 var room := ""
 var time := 0.0 ## Seconds played; in the Pantry the lights come back on at the time limit.
 var battery := 100.0
@@ -204,6 +206,7 @@ var over := false
 var paused := false
 var pause_menu := PauseMenu.new()
 var memo_text := ""
+var note_text := "" ## The sticky note, held up to read.
 var _sheet: Texture2D ## The note being read: held, or it is gone before it is drawn.
 var caption := ""
 var hunters := {} ## who -> {"room", "at", "pose", "lit", "here", "next", ...}
@@ -318,13 +321,16 @@ func _ready() -> void:
 	_hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_hud.mouse_filter = MOUSE_FILTER_IGNORE
 	_hud.draw.connect(_draw_hud)
+	if number == 1 and not open_booth:
+		_enter("4A", _door_to("4A", "4B"))
+	else:
+		_start_in_booth() # Every job begins in the Control Booth, in front of the desk.
 	if number == 1:
-		_enter("4A", _door_to("4A", "4B")) # Coming in from the booth's corridor.
 		_wake(["wallace"])
 		_place_wallace("6", _spot_far_from(rooms["6"], Vector3.ZERO))
 	else:
-		_start_in_booth()
 		_wake(ObjectiveData.PAIRS[0] if number == 6 else job["hunters"])
+	_build_after_note()
 	Sfx.mic(true)
 	say("[clunk]  The power is out.  Press F for your flashlight.")
 	add_child(pause_menu) # Last, so it is on top of everything.
@@ -378,7 +384,9 @@ func _door_shut(d: Dictionary) -> bool:
 
 
 func room_list() -> Array:
-	return PANTRY_ROOMS if number == 1 else ALL_ROOMS
+	if number == 1:
+		return PANTRY_ROOMS if open_booth else PANTRY_ROOMS.slice(2)
+	return ALL_ROOMS
 
 
 ## Every hunter this job can wake.
@@ -1261,6 +1269,37 @@ func _make_note(id: String, at: Array, flat: bool) -> StaticBody3D:
 	return note
 
 
+## The yellow sticky note on the booth's right-hand monitor: this job's brief, written to the guard.
+func _build_after_note() -> void:
+	var words: String = ObjectiveData.AFTER_NIGHT_NOTES.get(number, "")
+	if words == "" or not rooms.has("B"):
+		return
+	var note := StaticBody3D.new()
+	note.collision_layer = 4
+	note.collision_mask = 0
+	var sheet := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.17, 0.17)
+	sheet.mesh = quad
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(1.0, 0.9, 0.35)
+	yellow.emission_enabled = true
+	yellow.emission = Color(1.0, 0.9, 0.35)
+	yellow.emission_energy_multiplier = 0.08
+	sheet.material_override = yellow
+	note.add_child(sheet)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.24, 0.24, 0.08)
+	shape.shape = box
+	note.add_child(shape)
+	var at: Array = AFTER_NOTE_AT
+	note.position = b2g(at[0], at[1], at[2])
+	note.rotation = Vector3(0.0, 0.0, 0.08)
+	note.set_meta("afternote", true)
+	rooms["B"]["node"].add_child(note)
+
+
 ## The Staff Room: a crowbar on the bench, and a vent cover screwed over the last note.
 func _build_staff(with_note: bool) -> void:
 	if not rooms.has(STAFF) or not ResourceLoader.exists(DIR + "crowbar.glb"):
@@ -1383,7 +1422,7 @@ func _show_room(id: String) -> void:
 	_exposed = 0.0
 
 
-## Jobs 2 to 6 begin in the Control Booth, in front of the desk.
+## Every job begins in the Control Booth, in front of the desk.
 func _start_in_booth() -> void:
 	_show_room("B")
 	_body.global_position = _room_node("B").global_position + b2g(0.0, 0.3)
@@ -2978,7 +3017,7 @@ func looking_at() -> Node3D:
 	if hit.is_empty() or not (hit["collider"] is Node3D):
 		return null
 	var thing: Node3D = hit["collider"]
-	for meta: String in ["crate", "memo", "item", "fixture", "spare", "tool", "vent"]:
+	for meta: String in ["crate", "memo", "afternote", "item", "fixture", "spare", "tool", "vent"]:
 		if thing.has_meta(meta):
 			return thing
 	return null
@@ -3009,6 +3048,9 @@ func use() -> void:
 		take_crowbar()
 	elif thing.has_meta("vent"):
 		pry_vent()
+	elif thing.has_meta("afternote"):
+		note_text = ObjectiveData.AFTER_NIGHT_NOTES.get(number, "")
+		Sfx.play("click", 0.0, -6.0)
 	elif thing.has_meta("memo"):
 		if thing == _vent_note:
 			read_vent_note()
@@ -3432,8 +3474,9 @@ func _input(event: InputEvent) -> void:
 		_camera.rotation.x = clampf(_camera.rotation.x - turn.y, -1.35, 1.35)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and not paused:
-		if memo_text != "":
+		if memo_text != "" or note_text != "":
 			memo_text = ""
+			note_text = ""
 		elif not Settings.mouse_captured():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -3449,8 +3492,9 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if memo_text != "":
+		if memo_text != "" or note_text != "":
 			memo_text = ""
+			note_text = ""
 			return
 		match event.keycode:
 			KEY_ESCAPE:
@@ -3470,7 +3514,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_camcorder.advance(delta)
 	_camcorder.set_glitch(1.0 if not _jumpscare.is_empty() or _cut > 0.0 else 0.0)
-	if paused or memo_text != "":
+	if paused or memo_text != "" or note_text != "":
 		queue_redraw()
 		_hud.queue_redraw()
 		return
@@ -3527,6 +3571,8 @@ func _prompt_now() -> String:
 			return "E   Take the crowbar"
 		if thing.has_meta("vent"):
 			return "E   Pry off the cover" if has_crowbar else "A vent cover, screwed on tight"
+		if thing.has_meta("afternote"):
+			return "E   Read the sticky note"
 		if thing.has_meta("memo"):
 			return "E   Read the note"
 		if thing.has_meta("item"):
@@ -3599,6 +3645,15 @@ func _draw_hud() -> void:
 				hud.draw_circle(blot[0] + drop[0] * blot[1], blot[1] * drop[1], Color(0.13, 0.09, 0.04, 0.7 * fade))
 	HudBars.torch(hud, battery / 100.0)
 	HudBars.stamina(hud, stamina)
+	if not hiding and memo_text == "" and looking_at() != null:
+		HudBars.reticle(hud)
+	if note_text != "":
+		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.65))
+		hud.draw_rect(Rect2(340, 150, 600, 360), Color(1.0, 0.9, 0.35))
+		hud.draw_multiline_string(ThemeDB.fallback_font, Vector2(372, 196), note_text + "
+
+- The night supervisor",
+				HORIZONTAL_ALIGNMENT_LEFT, 536, 24, -1, Color(0.1, 0.12, 0.3))
 	if memo_text != "": # The sheet itself, drawn by tools/make_notes.ps1.
 		_sheet = load("res://assets/notes/note_%d.png" % (ObjectiveData.MEMOS.find(memo_text) + 1))
 		hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.65))

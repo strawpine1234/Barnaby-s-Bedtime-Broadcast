@@ -17,7 +17,7 @@ const CAMS := {
 	"5": [Vector2(548, 168), Vector2(655, 250), 2.9, 0.6, 17], "6": [Vector2(478, 405), Vector2(476, 322), 2.9, 0.3, 17],
 	"7": [Vector2(550, 404), Vector2(590, 325), 2.8, 0.9, 17], "8": [Vector2(630, 400), Vector2(710, 295), 2.9, 0.7, 17],
 	"9": [Vector2(134, 544), Vector2(240, 420), 2.9, 0.6, 17], "10": [Vector2(674, 472), Vector2(775, 540), 2.8, 0.4, 22],
-	"11": [Vector2(1332, 542), Vector2(1190, 420), 2.9, 0.5, 17], "12": [Vector2(343, 165), Vector2(435, 262), 2.9, 0.4, 17],
+	"11": [Vector2(1332, 542), Vector2(1190, 420), 2.9, -5.2, 17], "12": [Vector2(343, 165), Vector2(435, 262), 2.9, 0.4, 17],
 	"13": [Vector2(815, 452), Vector2(722, 418), 2.8, 0.3, 20], "14": [Vector2(521, 424), Vector2(521, 468), -0.28, -1.0, 17],
 }
 ## Every spot: [point, floor height]. STOPS in alley_routes.py, plus the four homes.
@@ -48,6 +48,9 @@ const CLICKABLE := {
 const CLICK_RANGE := 8.0
 const TORCH_LIGHT := 0.25 ## The strength of your flashlight: very, very weak.
 const CAM_LIGHT := 0.18 ## And of a camera's beam.
+## Where the moth stands, in sketch pixels: his lurk spots are circled regions that only the camera of that number shows.
+const MOTH_AT := {"5": Vector2(635, 250), "6": Vector2(501, 353), "9": Vector2(334, 533), "10": Vector2(780, 473),
+		"12": Vector2(377, 272), "hall": Vector2(584, 372), "window": Vector2(479.0, 466.5)}
 const HATCH_OPEN_DEG := 17.0 ## How far the out hatch's lid stands open in alley.glb.
 const LOOK_YAW := Vector2(-140.0, 100.0) ## Degrees right and left of straight ahead you can turn in the office.
 const LOOK_PITCH := Vector2(-50.0, 35.0)
@@ -75,6 +78,8 @@ var lid_open: Basis
 var lid_shut: Basis
 var yaw := 0.0 ## Radians, office only.
 var pitch := 0.0
+var day_rooms: Array = [] ## When not empty, a day shift lights only these rooms (AlleyLights.ROOMS).
+var moth: Node3D ## The fifth one (nights 5 and 6): placed by place_moth, hidden while away.
 var fig_groups: Array = [] ## [group, who letter, spot, model, name tag] for every figure.
 
 
@@ -400,6 +405,8 @@ func set_lit(on: bool) -> void:
 		env.ssao_enabled = false
 		env.glow_enabled = false
 	AlleyLights.night(lamps, world, env, night and on, on)
+	if on and not night and not day_rooms.is_empty():
+		AlleyLights.restrict(lamps, world, env, day_rooms)
 	_show_cam_light()
 	_show_torch()
 	_show_eyes()
@@ -539,6 +546,32 @@ func _build_figures() -> void:
 			group.add_child(tag)
 			fig_groups.append([group, who, spot, body, tag])
 	_show_eyes()
+	moth = moth_model()
+	moth.visible = false
+	figures.add_child(moth)
+
+
+## The moth, wings folded, standing at the origin facing +Z.
+static func moth_model() -> Node3D:
+	return (load("res://assets/alley/cast/moth.glb") as PackedScene).instantiate()
+
+
+## Stands him at one of MOTH_AT's places (a camera number, "hall" or "window") facing whoever sees him there, or hides him.
+func place_moth(id: String) -> void:
+	moth.visible = id != ""
+	if id == "":
+		return
+	moth.position = at(MOTH_AT[id], 0.0)
+	var from: Vector3 = (cams[id] as Camera3D).global_position if cams.has(id) else at(START, EYE)
+	var to: Vector3 = from - moth.position
+	moth.rotation.y = atan2(to.x, to.z)
+
+
+## Whether your flashlight, or the beam of the camera you are watching, is on him.
+func moth_lit() -> bool:
+	if not moth.visible:
+		return false
+	return _beam_hits([moth.global_position + Vector3(0, 1.5, 0), moth.global_position + Vector3(0, 2.4, 0)])
 
 
 ## Puts a figure in its spot's pose (AlleyPoses), resting on whatever is under it and staring into its camera
@@ -576,10 +609,15 @@ func _torch_on_figure(body: Node3D) -> bool:
 		return false
 	var eyes: Node3D = body.get_meta("eyes")
 	var face: Vector3 = eyes.get_child(0).global_position
+	return _beam_hits([face, body.global_position.lerp(face, 0.6)])
+
+
+## Whether either beam reaches any of the points, with nothing in the way.
+func _beam_hits(points: Array) -> bool:
 	for light: SpotLight3D in [torch, cam_light]:
 		if not light.visible:
 			continue
-		for point: Vector3 in [face, body.global_position.lerp(face, 0.6)]:
+		for point: Vector3 in points:
 			var to := point - light.global_position
 			if to.length() > light.spot_range or (-light.global_transform.basis.z).angle_to(to) > deg_to_rad(light.spot_angle * 0.9):
 				continue

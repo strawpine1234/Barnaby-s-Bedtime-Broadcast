@@ -1,16 +1,19 @@
 class_name BarnArcade
 extends Control
-## The four cabinets the day shift playtests: Star Ranch, Cactus Hop, Pin Blaster and Moon Trucker.
+## The cabinets the day shift playtests: Star Ranch, Cactus Hop, Pin Blaster, Moon Trucker, Gold Rush and Comet Chase.
 ## Each is a full game (see ArcadeStar, ArcadeHop, ArcadePins, ArcadeTruck) with a title screen, a results
 ## screen and bronze, silver and gold medals. Doing everything perfectly earns a secret fourth one that nothing on the cabinet mentions.
 ## step() runs it from what is held, so the tests can play without a window.
 
 signal passed ## The first bronze or better this visit: the cabinet is tested.
+signal glitched ## The secret medal.
+signal finished ## A game has ended, with or without a medal.
 signal left ## Esc: step away from the cabinet.
 
 const FIELD := ArcadeGame.FIELD
 const AT := Vector2(320, 120) ## The picture's corner on the 1280 x 720 screen.
-const TITLES := {"star": "STAR RANCH", "cactus": "CACTUS HOP", "pins": "PIN BLASTER", "truck": "MOON TRUCKER"}
+const TITLES := {"star": "STAR RANCH", "cactus": "CACTUS HOP", "pins": "PIN BLASTER", "truck": "MOON TRUCKER",
+		"gold": "GOLD RUSH", "comet": "COMET CHASE"}
 const MEDAL_COLORS := {"bronze": Color(0.8, 0.5, 0.25), "silver": Color(0.8, 0.83, 0.9), "gold": Color(1.0, 0.82, 0.22)}
 
 ## The best score and medal of each cabinet this session, whoever plays.
@@ -53,7 +56,7 @@ func start(which: String) -> void:
 
 
 func _new_game() -> void:
-	game = {"star": ArcadeStar, "cactus": ArcadeHop, "pins": ArcadePins, "truck": ArcadeTruck}[kind].new()
+	game = {"star": ArcadeStar, "cactus": ArcadeHop, "pins": ArcadePins, "truck": ArcadeTruck, "gold": ArcadeGold, "comet": ArcadeComet}[kind].new()
 	if fixed_seed != 0:
 		game.rng.seed = fixed_seed
 	else:
@@ -92,10 +95,12 @@ func _finish() -> void:
 		best[kind] = {"score": game.score, "medal": medal}
 	if medal == "glitch":
 		Sfx.play("arcade_glitch", 0.0, -2.0)
+		glitched.emit()
 	elif medal != "":
 		Sfx.play("arcade_win", 0.0, -2.0)
 	else:
 		Sfx.play("arcade_lose", 0.0, -3.0)
+	finished.emit()
 	if medal != "" and not won:
 		won = true
 		passed.emit()

@@ -1,8 +1,8 @@
 class_name PauseMenu
 extends Control
 ## Esc in the middle of a night or a job: Resume, Settings or Quit to the title.
-## Settings here are the title screen's own (volume, mouse sensitivity, subtitles,
-## the two filters) plus fullscreen, saved at once and used at once.
+## Settings here are the title screen's own (volume, mouse sensitivity, the VHS static,
+## subtitles, the two filters) plus fullscreen, saved at once and used at once.
 ## The screen it pauses adds it as its last child, opens it with show_menu() and
 ## hears back through resumed; main.gd listens for quit_pressed.
 
@@ -15,6 +15,7 @@ const GOLD := Color(0.98, 0.8, 0.42)
 const SLIDERS := {
 	"volume": [0, 100, 1, "Volume"],
 	"sensitivity": [SaveData.SENSITIVITY_MIN, SaveData.SENSITIVITY_MAX, 5, "Mouse sensitivity"],
+	"vhs_static": [0, SaveData.VHS_STATIC_MAX, 5, "VHS static"],
 }
 const SWITCHES := {"subtitles": "Call subtitles", "cctv": "CCTV filter", "vhs": "VHS filter",
 		"fullscreen": "Fullscreen"}
@@ -144,6 +145,7 @@ func _open(to: String) -> void:
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
+	_box.add_theme_constant_override("separation", 14 if page == "main" else 6) # Seven rows have to fit the screen.
 	var heading := Label.new()
 	heading.text = "Paused" if page == "main" else "Settings"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

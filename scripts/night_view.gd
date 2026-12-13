@@ -14,13 +14,24 @@ const ROOM_NAMES := {
 }
 ## Floor plan, drawn over the feed: the studio as walked in the after-hours jobs, to scale
 ## (blender/export_pantry3d.py LAYOUT). Each room with a camera is also its button.
-## The camera buttons: two plain rows, no floor plan.
 const MAP := {
-	"1A": Rect2(1008, 626, 46, 28), "1B": Rect2(1060, 626, 46, 28), "2": Rect2(1112, 626, 46, 28),
-	"3": Rect2(1164, 626, 46, 28), "4A": Rect2(1216, 626, 46, 28), "4B": Rect2(1008, 662, 46, 28),
-	"5": Rect2(1060, 662, 46, 28), "6": Rect2(1112, 662, 46, 28), "7A": Rect2(1164, 662, 46, 28),
-	"7B": Rect2(1216, 662, 46, 28),
+	"1A": Rect2(1150, 453, 63, 53), "5": Rect2(1116, 525, 42, 42),
+	"1B": Rect2(1160, 507, 63, 63), "6": Rect2(1224, 507, 45, 43),
+	"3": Rect2(1112, 573, 46, 42), "4A": Rect2(1159, 572, 20, 87),
+	"7A": Rect2(1204, 572, 20, 87), "2": Rect2(1115, 616, 42, 42),
+	"4B": Rect2(1152, 660, 22, 29), "7B": Rect2(1208, 660, 22, 29),
 }
+## Rooms without a camera.
+const MAP_BOOTH := Rect2(1176, 660, 31, 32)
+const MAP_GENERATOR := Rect2(1225, 574, 42, 41)
+const MAP_PANTRY := Rect2(1215, 469, 32, 36)
+## Doorways between rooms.
+const MAP_DOORS := [
+	Rect2(1172, 672, 6, 9), Rect2(1204, 672, 6, 9), Rect2(1164, 656, 9, 6), Rect2(1209, 656, 9, 6),
+	Rect2(1155, 640, 6, 9), Rect2(1155, 591, 6, 9), Rect2(1164, 568, 9, 6), Rect2(1222, 596, 6, 9),
+	Rect2(1209, 568, 9, 6), Rect2(1156, 553, 6, 9), Rect2(1220, 536, 6, 9), Rect2(1177, 504, 9, 6),
+	Rect2(1227, 504, 9, 6),
+]
 ## Must match `bulge` in shaders/cctv.gdshader.
 const LENS_BULGE := 0.16
 ## The order names appear in inside a camera image's filename.
@@ -518,17 +529,37 @@ func _draw_monitor() -> void:
 
 
 func _draw_map() -> void:
+	var line := Color(0.72, 0.78, 0.66, 0.55)
+	for room: Rect2 in [MAP_GENERATOR, MAP_PANTRY, MAP_BOOTH]:
+		_hud.draw_rect(room, Color(0, 0, 0, 0.18))
+		_hud.draw_rect(room, Color(line, 0.3), false, 1.5)
 	for id: String in MAP:
-		var on := id == sim.cam
-		_hud.draw_rect(MAP[id], Color(0.45, 0.62, 0.22, 0.8) if on else Color(0, 0, 0, 0.6))
-		_hud.draw_rect(MAP[id], Color(0.72, 0.78, 0.66, 0.7), false, 1.5)
-		_hud.draw_string(ThemeDB.fallback_font, MAP[id].position + Vector2(0, 20), id,
-				HORIZONTAL_ALIGNMENT_CENTER, MAP[id].size.x, 15, Color(0.95, 1.0, 0.8))
+		var lit := id == sim.cam
+		_hud.draw_rect(MAP[id], Color(0.45, 0.62, 0.22, 0.45) if lit else Color(0, 0, 0, 0.28))
+		_hud.draw_rect(MAP[id], line, false, 1.5)
+	for door: Rect2 in MAP_DOORS:
+		_hud.draw_rect(door, Color(0.5, 0.55, 0.45, 0.75))
+	for id: String in MAP:
+		# A little camera with its number underneath.
+		var c: Vector2 = MAP[id].get_center()
+		var ink := Color(0.95, 1.0, 0.8) if id == sim.cam else Color(0.78, 0.8, 0.68, 0.85)
+		_hud.draw_rect(Rect2(c + Vector2(-8, -13), Vector2(11, 8)), ink)
+		_hud.draw_colored_polygon(PackedVector2Array([
+				c + Vector2(3, -9), c + Vector2(9, -13), c + Vector2(9, -5)]), ink)
+		_hud.draw_string(ThemeDB.fallback_font, c + Vector2(-25, 11), id,
+				HORIZONTAL_ALIGNMENT_CENTER, 50, 14, ink)
+	_hud.draw_string(ThemeDB.fallback_font, MAP_BOOTH.get_center() + Vector2(-19, 5), "YOU",
+			HORIZONTAL_ALIGNMENT_CENTER, 38, 11, Color(0.85, 0.7, 0.4, 0.9))
 
 
 func _draw_hud() -> void:
 	if sim.monitor_up:
 		_draw_map()
+	if not sim.blackout:
+		_text(Vector2(64, 640), "Power %d%%" % ceili(sim.power), 22)
+		for i in sim.bars():
+			_hud.draw_rect(Rect2(64 + i * 18, 652, 14, 24),
+					Color(0.3, 0.5, 0.15) if i < 2 else Color(0.6, 0.35, 0.1))
 	if on_call():
 		if subtitle() != "" and Settings.subtitles:
 			var font := ThemeDB.fallback_font

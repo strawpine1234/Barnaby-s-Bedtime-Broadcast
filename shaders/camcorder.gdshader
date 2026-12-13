@@ -6,7 +6,8 @@ uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 uniform vec2 sway = vec2(0.0); // Hand shake in UV, set by CamcorderLayer.
 uniform float zoom = 1.07; // Set by CamcorderLayer; fits the picture inside the border.
 uniform float fuzz = 0.31; // How far detail melts: 0 is sharp, 2 is a ruined tape.
-uniform float grain = 1.0;
+uniform float grain = 1.0; // The ambient static, set from the settings.
+uniform float bar = 1.0; // The fuzz bar that rolls down now and then, set from the settings.
 uniform vec2 border = vec2(0.0375, 0.04); // Black edge, as a share of the screen.
 uniform float glitch = 0.0; // 1 during a jumpscare.
 uniform vec4 clear = vec4(0.0); // A part shown untouched (x, y, width, height in picture UV).
@@ -47,11 +48,19 @@ void fragment() {
 		// A slow wave down the tape, and now and then a tracking tear.
 		float slot = floor(TIME * 0.35);
 		float tear_at = fract(TIME * 0.35) * 1.3 - 0.15;
-		float tear = step(0.72, hash(vec2(slot, 7.0))) * smoothstep(0.03, 0.0, abs(SCREEN_UV.y - tear_at));
+		// The tracking band: the picture bends sideways around it, is torn into
+		// shifted strips inside it, and a few lines turn to white noise.
+		float dist = abs(SCREEN_UV.y - tear_at);
+		float on = step(0.59, hash(vec2(slot, 7.0))) * bar * 0.25; // On in 41% of the sweeps, at a quarter strength.
+		float tear = smoothstep(0.012, 0.0, dist) * on;
+		float bend = smoothstep(0.2, 0.0, dist) * on;
 		float rip = step(0.93, hash(vec2(floor(SCREEN_UV.y * 22.0), tick))) * glitch;
 		float jitter = hash(vec2(line, tick)) - 0.5;
+		float strip = hash(vec2(floor(SCREEN_UV.y * 60.0), tick + slot)) - 0.5;
 		uv.x += sin(SCREEN_UV.y * 9.0 + TIME * 1.7) * 0.0006;
-		uv.x += jitter * (0.0008 + 0.012 * tear + 0.09 * rip);
+		uv.x += jitter * (0.0008 + 0.01 * tear + 0.09 * rip);
+		uv.x += strip * 0.05 * tear + sin(SCREEN_UV.y * 40.0 + TIME * 9.0) * 0.004 * bend;
+		uv.y += (tear_at - SCREEN_UV.y) * 0.03 * bend;
 
 		// Melt: each point takes the colour of its most even neighbouring quarter,
 		// which keeps outlines but turns texture into blobs.
@@ -110,7 +119,11 @@ void fragment() {
 		col = col * (1.0 - vec3(0.028, 0.044, 0.064)) + vec3(0.028, 0.044, 0.064);
 
 		float speck = hash(floor(SCREEN_UV * vec2(480.0, 360.0)) + tick * 0.371) - 0.5;
-		col += speck * (grain * (0.012 + 0.035 * sqrt(max(luma, 0.0))) + 0.35 * tear + 0.3 * rip);
+		col += speck * (grain * (0.012 + 0.035 * sqrt(max(luma, 0.0))) + 0.3 * tear + 0.3 * rip);
+		// White noise streaks of uneven length along the torn lines.
+		float run = floor(SCREEN_UV.x * 14.0 + hash(vec2(line, tick)) * 9.0);
+		float streak = step(0.65, hash(vec2(line * 0.37 + run, tick + 3.0))) * step(0.5, hash(vec2(line, slot)));
+		col = mix(col, vec3(0.55 + 0.45 * hash(vec2(run, line))), streak * smoothstep(0.008, 0.005, dist) * on * 0.85);
 		col *= 0.975 + 0.025 * sin(SCREEN_UV.y * 480.0 * 6.28318);
 		col *= 1.0 - smoothstep(0.45, 0.85, length(SCREEN_UV - 0.5)) * 0.5;
 

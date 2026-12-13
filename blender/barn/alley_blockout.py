@@ -175,7 +175,7 @@ CAMS = {
     8:  ("Shoe & ball rental", (630, 400), (710, 295), 2.9, 0.7),
     9:  ("Prize counter",    (134, 544),  (240, 420), 2.9, 0.6),
     10: ("Pin & ball storage", (674, 472), (775, 540), 2.8, 0.4),
-    11: ("Lanes, front",     (1332, 542), (1190, 420), 2.9, 0.5),
+    11: ("Lanes, front",     (1332, 542), (1190, 420), 2.9, -5.2),
     14: ("Tunnel",           (521, 424),  (521, 468), -0.28, -1.0),   # under the floor
     13: ("In hatch",         (815, 452),  (722, 418), 2.8, 0.3),   # added at the user's request
     12: ("Maintenance",      (343, 165),  (435, 262), 2.9, 0.4),     # added at the user's request

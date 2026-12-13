@@ -41,6 +41,7 @@ func _init() -> void:
 	test_hank()
 	test_barnaby()
 	test_night()
+	test_moth()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -268,11 +269,11 @@ func test_barnaby() -> void:
 	for i in BarnConfig.PATHS["barnaby"].size() - 2:
 		sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == "B5", "he walks to the maintenance room")
-	check(sounds.count("barnaby_whistle") == 5, "whistling at every move")
+	check(sounds.size() == 5 and sounds.all(func(x: String) -> bool: return x in ["barnaby_spurs", "barnaby_whistle"]), "one sound at every move: spurs or whistle, never both")
 	sim.toggle_monitor()
 	sim.select_cam("12")
 	sim.opportunity("barnaby")
-	check(sim.pos["barnaby"] == "B5" and sounds.count("barnaby_whistle") == 5, "he freezes on camera, silent")
+	check(sim.pos["barnaby"] == "B5" and sounds.size() == 5, "he freezes on camera, silent")
 	sim.toggle_monitor()
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.DOOR, "unwatched he comes to the door")
@@ -289,7 +290,7 @@ func test_barnaby() -> void:
 	run(sim, BarnConfig.BARNABY_DOOR_WAIT_SEC + 0.1)
 	sim.opportunity("barnaby")
 	check(sim.pos["barnaby"] == BarnConfig.INSIDE, "an open door lets him in")
-	check(sounds.count("barnaby_whistle") == 8, "the door, the retreat and coming in are whistled too")
+	check(sounds.size() == 8, "the door, the retreat and coming in each make a sound too")
 	var dead := killer_of(sim)
 	sim.toggle_monitor()
 	sim.toggle_monitor()
@@ -315,3 +316,56 @@ func test_night() -> void:
 		check(BarnConfig.level_for("ricky", night, 0) > 0 and BarnConfig.level_for("sally", night, 0) > 0, "Ricky and Sally on night %d" % night)
 		check((BarnConfig.level_for("barnaby", night, 0) > 0) == (night >= 2), "Barnaby from night 2 (night %d)" % night)
 		check((BarnConfig.level_for("hank", night, 3) > 0) == (night >= 3), "Hank from night 3 (night %d)" % night)
+
+
+func test_moth() -> void:
+	check(quiet(4).moth_at == "" and _moth_run(4, false) == "", "no moth before night 5")
+	var sim := quiet(5)
+	run(sim, BarnConfig.MOTH_FIRST_SEC + 1.0)
+	check(sim.moth_at in BarnConfig.MOTH_LURKS, "he shows up on a single-camera spot")
+	var before := sim.moth_charge
+	run(sim, 5.0)
+	var creep := sim.moth_charge - before
+	sim.moth_charge = 0.0
+	sim.moth_lit = true
+	run(sim, 5.0)
+	check(sim.moth_charge > creep * 4.0, "light brings him on much faster")
+	run(sim, BarnConfig.moth_lit_secs(5))
+	check(sim.moth_at in [BarnConfig.MOTH_HALL, BarnConfig.MOTH_WINDOW], "enough light and he comes to the hall or the glass")
+	sim.moth_lit = false
+	sim.torch_on = false
+	run(sim, BarnConfig.MOTH_LEAVE_SEC + 0.5)
+	check(sim.moth_at == "", "light off at the door or glass and he leaves")
+	# Flashlight left on: the end.
+	var dead := killer_of(sim)
+	sim._moth_go(BarnConfig.MOTH_WINDOW)
+	sim.torch_on = true
+	run(sim, BarnConfig.moth_attack_secs(5) + 0.5)
+	check(dead == ["moth"], "a flashlight left on with him at the glass is the end")
+	# The shutter keeps the light from him; the door likewise.
+	var shut := quiet(6)
+	shut._moth_go(BarnConfig.MOTH_WINDOW)
+	shut.torch_on = true
+	shut.hold("shutter")
+	run(shut, 1.2)
+	var d2 := killer_of(shut)
+	run(shut, 10.0)
+	check(d2.is_empty(), "behind the shutter your light does not reach him")
+	# Both ways taken: he waits.
+	var busy := quiet(5)
+	busy.pos["ricky"] = BarnConfig.WINDOW
+	busy.pos["sally"] = BarnConfig.DOOR
+	busy._moth_go("5")
+	busy.moth_charge = 1.0
+	busy._moth_approach()
+	check(busy.moth_at == "5", "with the door and the glass both taken he stays put")
+	# Others cannot take his place.
+	var door := quiet(5)
+	door._moth_go(BarnConfig.MOTH_HALL)
+	check(not door._go("sally", BarnConfig.DOOR), "Sally cannot knock where he stands")
+
+
+func _moth_run(night: int, _x: bool) -> String:
+	var sim := quiet(night)
+	run(sim, 120.0)
+	return sim.moth_at

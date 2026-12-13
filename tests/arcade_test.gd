@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path . -s tests/arcade_test.gd
-## Plays the four cabinet games with simple bots: each game must run to its end, score, and award the medals
+## Plays the six cabinet games with simple bots: each game must run to its end, score, and award the medals
 ## its goals promise, and a flawless run must earn the glitch medal.
 
 const DT := 1.0 / 60.0
@@ -39,7 +39,7 @@ func run(kind: String, skill: float, seed_ := 11) -> BarnArcade:
 
 
 func _test() -> void:
-	for kind: String in ["star", "cactus", "pins", "truck"]:
+	for kind: String in ["star", "cactus", "pins", "truck", "gold", "comet"]:
 		var idle := run(kind, 0.0)
 		check(idle.phase == "result" or kind == "pins", "%s: standing still ends in a result" % kind)
 		check(idle.medal == "" or kind == "pins", "%s: doing nothing earns no medal (%d)" % [kind, idle.score])
@@ -55,7 +55,7 @@ func _test() -> void:
 			print("   lives %d ufos %d wave %d" % [g.lives, g.ufos_hit, g.wave])
 		print("   idle: %d (%s)" % [idle.score, idle.medal])
 	# Medals: each goal earns its tier, one point short earns the tier below.
-	var games := {"star": ArcadeStar.new(), "cactus": ArcadeHop.new(), "pins": ArcadePins.new(), "truck": ArcadeTruck.new()}
+	var games := {"star": ArcadeStar.new(), "cactus": ArcadeHop.new(), "pins": ArcadePins.new(), "truck": ArcadeTruck.new(), "gold": ArcadeGold.new(), "comet": ArcadeComet.new()}
 	for kind: String in games:
 		var g: ArcadeGame = games[kind]
 		var goals := g.goals()
@@ -95,6 +95,21 @@ func _test() -> void:
 	check(truck.medal() == "glitch", "Moon Trucker: a flawless run is glitch")
 	truck.crates_missed = 1
 	check(truck.medal() == "gold", "Moon Trucker: a missed crate is only gold")
+	var gold: ArcadeGold = games["gold"]
+	gold.finished = true
+	gold.misses = 0
+	gold.score = 3000
+	check(gold.medal() == "glitch", "Gold Rush: a flawless run is glitch")
+	gold.misses = 1
+	check(gold.medal() == "gold", "Gold Rush: a wasted throw is only gold")
+	var comet: ArcadeComet = games["comet"]
+	comet.finished = true
+	comet.hits = 0
+	comet.crystals_missed = 0
+	comet.score = 9000
+	check(comet.medal() == "glitch", "Comet Chase: a flawless run is glitch")
+	comet.hits = 1
+	check(comet.medal() == "gold", "Comet Chase: a hit is only gold")
 	# The cabinet: title, play, results, and playing again.
 	BarnArcade.fixed_seed = 11
 	var cab := BarnArcade.new()

@@ -15,6 +15,7 @@ func _initialize() -> void:
 func fresh() -> Objective3D:
 	var view := Objective3D.new()
 	view.save_path = SAVE
+	view.open_booth = false # These checks start in the West Hall with the booth shut.
 	root.add_child(view)
 	view.wallace["still"] = true # Hold him still unless a check wants him.
 	# Give the cursor back at once, so moving the real mouse during the run changes nothing.
@@ -44,6 +45,13 @@ func _run() -> void:
 	var view := fresh()
 	await process_frame
 	results["starts in the West Hall, with the whole studio there and five rooms open"] = view.room == "4A" and view.rooms.size() == 14 and view.room_list().size() == 5
+	var booth_view := Objective3D.new()
+	booth_view.save_path = SAVE
+	root.add_child(booth_view)
+	await process_frame
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	results["job 1 starts in the Control Booth, its corridor open, a sticky note on the desk"] = booth_view.room == "B" 			and booth_view.room_list().size() == 7 and not booth_view._door_to("4A", "4B")["locked"] 			and booth_view.rooms["B"]["node"].get_children().any(func(c: Node) -> bool: return c.has_meta("afternote"))
+	booth_view.free()
 	results["three crates in the Prop Store"] = view.crates.size() == 3 \
 			and view.crates.all(func(c: Dictionary) -> bool: return c["room"] == "2")
 	results["six minutes on the clock"] = view.time_left() > 359.0 and view.time_left() <= 360.0

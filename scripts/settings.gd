@@ -7,6 +7,8 @@ static var subtitles := true ## Phone call subtitles. Nothing else is subtitled.
 static var sensitivity := 1.0 ## How fast the view pans at the screen edges; 1 is normal.
 static var cctv := true ## The security-camera look on the monitor.
 static var vhs := true ## The camcorder tape look on everything seen first-hand.
+static var vhs_static := 1.5 ## How strong the tape's ambient grain is; 1 is the old look.
+static var vhs_bar := 1.0 ## The fuzz bar rolling down the picture. Not an option: always full.
 
 
 static func use(save: Dictionary) -> void:
@@ -14,6 +16,7 @@ static func use(save: Dictionary) -> void:
 	sensitivity = save["sensitivity"] / 100.0
 	cctv = save["cctv"]
 	vhs = save["vhs"]
+	vhs_static = save["vhs_static"] / 100.0
 
 
 ## Whether a caption is shown. One that is only a sound, like "[pans clatter]" or

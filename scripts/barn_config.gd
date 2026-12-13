@@ -49,6 +49,17 @@ const SPOT_CAM := {
 	"R1": "1", "R2": "9", "R3": "9",
 	"H1": "10", "H2": "11", "H3": "13", "H4": "14",
 }
+## The fifth one, never named anywhere: nights 5 and 6 only. He lurks where a single camera can see him, creeps closer
+## as your light finds him (the flashlight, or a camera's beam), then comes to the hall door or the window glass,
+## where any light of yours brings him on until he has you. Keep your light off and he leaves.
+const MOTH_FROM_NIGHT := 5
+const MOTH_LURKS := ["5", "6", "9", "10", "12"] ## Camera numbers: each is a spot only that camera shows.
+const MOTH_HALL := "hall" ## Outside the slab door, a step back from where Sally knocks.
+const MOTH_WINDOW := "window" ## At the one-way glass, where Ricky pecks.
+const MOTH_FIRST_SEC := 25.0 ## Before the first time he shows up.
+const MOTH_AWAY_SEC := Vector2(18.0, 32.0) ## Between his visits.
+const MOTH_LEAVE_SEC := 5.0 ## Lights off at the door or glass this long and he goes.
+const MOTH_FADE_SEC := 2.5 ## How fast the pull he has built up dies away in the dark.
 const WHISTLE_CAM := "13" ## The dog whistle works from the in hatch camera.
 
 ## The door falls slowly, about two seconds; the shutter and the hatch lid about one. They lift as before.
@@ -89,6 +100,20 @@ const LEVELS := [
 	{"ricky": 11, "sally": 10, "hank": 10, "barnaby": 8},
 	{"ricky": 15, "sally": 14, "hank": 13, "barnaby": 12},
 ]
+
+
+## Seconds of your light on him, at his lurk spot, to bring him on to the door or the window; and without it.
+static func moth_lit_secs(night: int) -> float:
+	return 7.0 if night <= 5 else 4.5
+
+
+static func moth_creep_secs(night: int) -> float:
+	return 70.0 if night <= 5 else 45.0
+
+
+## Seconds a flashlight left on, with him at the door or glass, takes to be the end of you. Aimed at him it is twice as fast.
+static func moth_attack_secs(night: int) -> float:
+	return 4.5 if night <= 5 else 3.2
 
 
 static func level_for(who: String, night: int, hour: int) -> int:

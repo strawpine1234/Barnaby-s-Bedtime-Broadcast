@@ -141,6 +141,12 @@ func _pause_checks(main: Control, results: Dictionary) -> void:
 	night.pause_menu.buttons["volume"].value = 40
 	results["volume can be set while paused"] = SaveData.load_all()["volume"] == 40
 	night.pause_menu.buttons["volume"].value = 100
+	night.pause_menu.buttons["vhs_static"].value = 250
+	results["the VHS static can be set while paused"] = SaveData.load_all()["vhs_static"] == 250 and is_equal_approx(Settings.vhs_static, 2.5)
+	await process_frame
+	await TestWindow.snap(self, OS.get_cmdline_user_args()[0].path_join("pause_settings.png"))
+	night.pause_menu.buttons["vhs_static"].value = 100
+	night.pause_menu.buttons["vhs_static"].value = 150
 	await _key(KEY_ESCAPE)
 	results["Esc in Settings goes back to the pause menu"] = night.paused and night.pause_menu.page == "main"
 	await _click(night.pause_menu, "quit")

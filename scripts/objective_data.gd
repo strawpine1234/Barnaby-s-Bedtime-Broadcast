@@ -62,6 +62,18 @@ const MEMOS := [
 ]
 
 
+## The sticky note on the booth desk when each after-hours job begins: it names that job. Written to
+## the guard, in the supervisor's voice: no controls, no hints about how to play.
+const AFTER_NIGHT_NOTES := {
+	1: "Three crates are still sitting in the Prop Store. Now that the broadcast is over, carry them to the Pantry and shelve them, before the lights come back up. Wallace hears everything, so tread softly.",
+	2: "The generator keeps tripping. Now that the broadcast is over, you have to find three fuses and fit them in the order on the chart on the Supper Set wall. Odette sleeps on the Bedroom Stage, and she does not like to be woken.",
+	3: "The toys are scattered all over the building again. Now that the broadcast is over, carry four of them back to the toy chest on the Playroom Set. Do not play with Pippin while you do it.",
+	4: "Six of the final taping's tapes are still lying around the building. Now that the broadcast is over, find all six and lock them in the Control Booth. If a room looks wrong, leave it alone and walk out.",
+	5: "The bell on the Bedroom Stage rings all night and none of the hosts will stop it. Now that the broadcast is over, find a wrench, unbolt the clapper and lock it in the drawer in the Control Booth. Barnaby does not like anyone near it.",
+	6: "This is the last one. Now that the broadcast is over, three pages of the final script are hidden in the building. Find them, then shut down the transmitter in the Generator Room. Everyone will be awake. Good luck.",
+}
+
+
 static func job(number: int) -> Dictionary:
 	return JOBS[number - 1]
 

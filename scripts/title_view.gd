@@ -22,7 +22,7 @@ const BARN_NIGHTS := Rect2(328, 358, 232, 96)
 const INK := Color(0.04, 0.05, 0.11)
 const CREAM := Color(1.0, 0.94, 0.76)
 const GOLD := Color(0.98, 0.8, 0.42)
-const BOOKS := ["settings", "fullscreen", "art", "credits", "erase"]
+const BOOKS := ["settings", "fullscreen", "art", "credits"]
 const POWER_AT := Vector2(940, 464) ## The power button on the television's side panel.
 const POWER_R := 19.0
 ## The tapes the player has, by rack slot.
@@ -37,6 +37,7 @@ const SWALLOWED := 0.86
 const SLIDERS := {
 	"volume": [0, 100, 1, "Volume"],
 	"sensitivity": [SaveData.SENSITIVITY_MIN, SaveData.SENSITIVITY_MAX, 5, "Mouse sensitivity"],
+	"vhs_static": [0, SaveData.VHS_STATIC_MAX, 5, "VHS static"],
 }
 const SWITCHES := {"subtitles": "Call subtitles", "cctv": "CCTV filter", "vhs": "VHS filter"}
 const SLIDER_PAD := 12.0 ## Tube pixels at each end of a slider that mean its lowest and highest.
@@ -103,8 +104,6 @@ func _ready() -> void:
 		for p: Array in read[spot]:
 			points.append(Vector2(p[0], p[1]))
 		_spots[spot] = points
-	_spots["erase"] = _spots["slot3"] # The erase-save book stands on the right shelf, in the third row.
-	_spots["erase_book"] = _spots["slot3"]
 	_tube.size = Vector2i(TUBE)
 	_tube.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_tube.disable_3d = true
@@ -169,17 +168,18 @@ func open(to: String) -> void:
 				_add("night %d" % night, Rect2(60 + i % 2 * 270, 170 + i / 2 * 72, 250, 60), "Night %d" % night)
 			_add("back", Rect2(220, 396, 200, 58), "Back")
 		"settings":
-			var y := 92.0
+			var y := 80.0
 			for key: String in SLIDERS:
 				var range_: Array = SLIDERS[key]
-				_add(key, Rect2(70, y, 500, 46), "%s  %d%%" % [range_[3], _save[key]], 26)
+				_add(key, Rect2(70, y, 500, 38), "%s  %d%%" % [range_[3], _save[key]], 22)
 				buttons[-1]["fill"] = inverse_lerp(range_[0], range_[1], _save[key])
-				y += 54.0
+				y += 42.0
 			for key: String in SWITCHES:
-				_add(key, Rect2(70, y, 500, 46), "%s: %s" % [SWITCHES[key], "On" if _save[key] else "Off"], 26)
-				y += 54.0
-			_add("quit", Rect2(70, 386, 240, 56), "Quit game", 30)
-			_add("back", Rect2(330, 386, 240, 56), "Back", 30)
+				_add(key, Rect2(70, y, 500, 38), "%s: %s" % [SWITCHES[key], "On" if _save[key] else "Off"], 22)
+				y += 42.0
+			_add("erase", Rect2(70, 400, 160, 52), "Erase save", 22)
+			_add("quit", Rect2(240, 400, 160, 52), "Quit game", 22)
+			_add("back", Rect2(410, 400, 160, 52), "Back", 22)
 	_page_layer.queue_redraw()
 
 
@@ -259,7 +259,7 @@ func press(id: String) -> void:
 		"subtitles", "cctv", "vhs":
 			SaveData.set_option(id, not _save[id])
 			_changed()
-		"volume", "sensitivity":
+		"volume", "sensitivity", "vhs_static":
 			pass # Sliders are dragged, not pressed.
 		"objective":
 			objective_chosen.emit(int(_save["pending"]))
@@ -421,7 +421,6 @@ func _draw() -> void:
 	draw_texture_rect(_art["dark"], Rect2(Vector2.ZERO, VIEW), false)
 	draw_texture_rect(_art["host" if _visitor else "lit"], Rect2(Vector2.ZERO, VIEW), false, Color(1, 1, 1, _glow))
 	_draw_tapes()
-	_draw_erase_book()
 	_draw_power()
 	if _hover.begins_with("tape ") or _hover == "eject":
 		var box: PackedVector2Array = _spots["vcr" if _hover == "eject" else "slot" + _hover.trim_prefix("tape ")].duplicate()
@@ -441,23 +440,6 @@ func _draw() -> void:
 		draw_colored_polygon(soft, Color(GOLD, 0.16))
 		soft.append(soft[0])
 		draw_polyline(soft, Color(GOLD, 0.95), 4.0, true)
-
-
-## The erase-save book: a black-red spine with a cream label, in the empty third row of the right shelf.
-func _draw_erase_book() -> void:
-	var r := _spot_rect("erase").grow_individual(-4, -2, -4, -2)
-	var lit := 0.55 + 0.45 * _glow
-	var tint := Color(lit, lit, lit)
-	draw_rect(r, Color(0.36, 0.07, 0.07) * tint)
-	draw_rect(Rect2(r.position + Vector2(10, 0), Vector2(5, r.size.y)), Color(0.9, 0.7, 0.3) * tint)
-	draw_rect(Rect2(r.end + Vector2(-15, -r.size.y), Vector2(5, r.size.y)), Color(0.9, 0.7, 0.3) * tint)
-	var label := Rect2(r.position + Vector2(24, 8), r.size - Vector2(48, 16))
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.93, 0.88, 0.76) * tint
-	box.set_corner_radius_all(10)
-	draw_style_box(box, label)
-	var at := Vector2(label.position.x, label.get_center().y + (_font.get_ascent(17) - _font.get_descent(17)) / 2.0)
-	draw_string(_font, at, "ERASE SAVE", HORIZONTAL_ALIGNMENT_CENTER, label.size.x, 17, Color(0.75, 0.1, 0.08) * tint)
 
 
 ## A round power button under the vents: it glows red while the set is on, and

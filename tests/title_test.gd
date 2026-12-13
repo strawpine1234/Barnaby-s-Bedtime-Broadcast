@@ -135,6 +135,8 @@ func _run() -> void:
 	results["mouse sensitivity reaches its top and is used"] = SaveData.load_all()["sensitivity"] == SaveData.SENSITIVITY_MAX 			and is_equal_approx(Settings.sensitivity, SaveData.SENSITIVITY_MAX / 100.0)
 	await _wheel("sensitivity", MOUSE_BUTTON_WHEEL_DOWN)
 	results["the wheel takes 5 off sensitivity"] = SaveData.load_all()["sensitivity"] == SaveData.SENSITIVITY_MAX - 5
+	await _drag("vhs_static", 1.0)
+	results["VHS static reaches its top and is used"] = SaveData.load_all()["vhs_static"] == SaveData.VHS_STATIC_MAX and is_equal_approx(Settings.vhs_static, SaveData.VHS_STATIC_MAX / 100.0)
 	for key: String in ["subtitles", "cctv", "vhs"]:
 		await _click(key)
 		results["%s turns off, is saved and used" % key] = SaveData.load_all()[key] == false and not {"subtitles": Settings.subtitles, "cctv": Settings.cctv, "vhs": Settings.vhs}[key]

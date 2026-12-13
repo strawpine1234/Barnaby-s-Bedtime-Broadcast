@@ -117,8 +117,9 @@ func _test() -> void:
 	view.sim.pos["ricky"] = "R1"
 	view.sim.pos["sally"] = "S1"
 	view.sim.opportunity("barnaby")
-	check(view._spurs.playing and view._spurs.position.distance_to(AlleyWorld.at(AlleyWorld.SPOTS["B1"][0], 0.2)) < 0.01,
-			"his spurs jingle from where he went")
+	check(view._spurs.playing != (view._whistle_in >= 0.0), "he jingles or whistles, never both")
+	check(view._spurs.position.distance_to(AlleyWorld.at(AlleyWorld.SPOTS["B1"][0], 0.2)) < 0.01
+			and view._whistle.position.distance_to(view._spurs.position) < 0.01, "the sound comes from where he went")
 
 	view.sim.pecks = BarnConfig.CRACKS_FROM_PECK + 3
 	run(view, 0.1)

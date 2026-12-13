@@ -21,6 +21,40 @@ const RACK_AT := Vector2(334.5, 329) ## The dish rack, on the wooden counter alo
 const PLATE_LEAN := 0.3 ## Radians the racked plates tip over to the right, seen from the kitchen.
 const SALLY_AFTER := 5 ## Plates washed before she turns up.
 const SALLY_BACK := 0.52 ## Metres behind the rack she stands.
+## The red lines on the plan, in sketch pixels. Walk across either and Sally is gone, back on her stage.
+const SALLY_LINES := [
+	[Vector2(627, 235), Vector2(658, 224), Vector2(689, 205), Vector2(714, 190), Vector2(738, 173), Vector2(747, 158)],
+	[Vector2(347, 405), Vector2(352, 453), Vector2(374, 482), Vector2(417, 504), Vector2(460, 535)],
+]
+## After a game on a cabinet he stands at the east end of Ricky's hallway (sketch pixels), looking down it.
+const MOTH_HALL_AT := Vector2(772, 112)
+const MOTH_STOPS := [772.0, 531.0, 440.0] ## Where he stands along the hallway (sketch x) on each visit; the second is the start of Ricky's stage.
+const MOTH_DARKENED := 3 ## and this many more hallway lights go out.
+const MOTH_EYES := 2.45 ## Metres up the model.
+const MOTH_STARE_SEC := 0.5 ## Eye contact this long and he is gone,
+const MOTH_STATIC_SEC := 2.0 ## and the screen is static, fading out over this long.
+## Chunky TV static: every block is a fresh random grey on every frame, with the odd torn strip and a few white flecks.
+const STATIC := """
+shader_type canvas_item;
+float hash(vec2 p, float t) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031 + t * 0.0713);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+void fragment() {
+	float t = floor(TIME * 60.0);
+	float strip = floor(UV.y * 48.0);
+	float torn = step(0.82, hash(vec2(strip, 7.0), t)); // Some strips slide sideways.
+	vec2 slid = vec2(UV.x + torn * hash(vec2(strip, 3.0), t), UV.y);
+	vec2 cell = floor(slid * vec2(183.0, 103.0));
+	float n = hash(cell, t);
+	n = pow(n, 0.8) * (0.55 + 0.65 * hash(cell + 91.0, t + 5.0));
+	n += step(0.985, hash(cell + 17.0, t + 11.0)) * 0.6; // White flecks.
+	COLOR = vec4(vec3(clamp(n, 0.0, 1.0)), 1.0);
+}
+"""
+const MOTH_STATIC_IN := 0.3 ## Of those, the fade in.
+const MOTH_CONE_DEG := 9.0
 const SALLY_POSE := "grip" ## Hands out onto the counter.
 
 const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "plushes"}
@@ -56,10 +90,13 @@ const NOTE_AT := Vector2(492.8, 466) ## On the west face of the one-way glass be
 const GAME_KEYS := {"star": "Star Ranch: A / D move, Space fire",
 		"cactus": "Cactus Hop: Space jump (hold for higher), S duck",
 		"pins": "Pin Blaster: A / D aim and steer, Space for power, then throw",
-		"truck": "Moon Trucker: A / D steer, Space boost"}
+		"truck": "Moon Trucker: A / D steer, Space boost",
+			"gold": "Gold Rush: Space throws the hook",
+			"comet": "Comet Chase: A / D steer, Space climb"}
 const TABLES := ["al_dinertable0", "al_dinertable1", "al_dinertable2", "al_dinertable3", "al_dinertable4",
 		"al_scoretable0", "al_scoretable1", "al_scoretable2", "al_scoretable3"]
-const CABINETS := {4: {"al_cab_n0": "star", "al_cab_n2": "cactus"}, 5: {"al_cab_n1": "pins", "al_cab_n3": "truck"}}
+const CABINETS := {4: {"al_cab_n0": "gold", "al_cab_n2": "cactus", "al_cab_n1": "pins"},
+		5: {"al_cab_n1": "comet", "al_cab_n3": "truck", "al_cab_n2": "cactus"}}
 
 ## The dirty plates, stacked on the centre table: [sketch px, how many].
 const STACKS := [[Vector2(455.4, 345.3), 3], [Vector2(464.0, 346.0), 2], [Vector2(455.8, 355.0), 2],
@@ -97,6 +134,15 @@ var bonus: Dictionary = {} ## The optional fifth plush, on the desk once the job
 var placed := 0 ## Plushes back on the counter.
 var rack_top := 1.0 ## The height of the rails clean plates stand on.
 var watcher: Node3D ## Sally, once she is behind the rack.
+var _moth_shown := {} ## Cabinets he has already come for.
+var _moth_visits := 0 ## Times he has come.
+var _moth_due := false ## A glitched medal was earned: he is waiting for you to leave the cabinet.
+var _moth: Node3D
+var _moth_look := 0.0
+var _static_left := 0.0
+var _static := ColorRect.new()
+var _sally_gone := false ## She has been and gone: she does not come back.
+var _last_px := Vector2.ZERO
 var crouched := false
 
 var _hud := Control.new()
@@ -108,6 +154,17 @@ var stamina := 1.0 ## 0 to 1; running uses it.
 var winded := false ## Ran dry: no running until some is back.
 
 
+## The rooms whose lights are on in each day shift; every other light is out.
+const LIT_ROOMS := {
+	1: ["kitchen", "maintenance", "hallway", "office"],
+	2: ["kitchen", "maintenance", "hallway", "office"],
+	3: ["lanes", "breakroom", "hallway", "office"],
+	4: ["arcade", "ricky", "breakroom", "hallway", "office"],
+	5: ["arcade", "ricky", "breakroom", "hallway", "office"],
+	6: ["kitchen", "maintenance", "breakroom", "lanes", "arcade", "ricky"], ## All but the office and the hallway.
+}
+
+
 func start(number: int) -> void:
 	night = number
 	job = JOBS[number]
@@ -117,6 +174,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(world)
+	world.day_rooms = LIT_ROOMS[night]
 	world.set_night(false)
 	for entry: Array in world.fig_groups: # Switched off, at home.
 		entry[0].visible = entry[2] in ["STAGE", "PERCH", "KENNEL"]
@@ -136,7 +194,21 @@ func _ready() -> void:
 	_hud.mouse_filter = MOUSE_FILTER_IGNORE
 	_hud.draw.connect(_draw_hud)
 	add_child(_hud)
+	var shader := Shader.new()
+	shader.code = STATIC
+	var noise := ShaderMaterial.new()
+	noise.shader = shader
+	_static.material = noise
+	_static.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_static.mouse_filter = MOUSE_FILTER_IGNORE
+	_static.modulate.a = 0.0
+	_static.visible = false
+	add_child(_static)
 	arcade.visible = false
+	arcade.finished.connect(func() -> void: # Whatever the medal, he comes after the first game on each cabinet.
+		if not _moth_shown.has(arcade.kind):
+			_moth_shown[arcade.kind] = true
+			_moth_due = true)
 	arcade.passed.connect(_on_passed)
 	arcade.left.connect(_close_arcade)
 	add_child(arcade)
@@ -336,11 +408,35 @@ func _show_sally() -> void:
 	watcher.position = p
 	watcher.rotation.y = PI / 2.0 # Facing into the kitchen.
 	watcher.position.y += surface(p.x, p.z, 0.8) - AlleyPoses.lowest(watcher)
+	BarnScare.free_eyes(watcher, "sally") # Her head stays square on; only her eyes turn.
+	_last_px = _player_px()
 	_watch()
 
 
+func _player_px() -> Vector2:
+	var at_ := world.player.global_position
+	return Vector2(at_.x / AlleyWorld.S + 584.0, at_.z / AlleyWorld.S + 307.0)
+
+
+## Her eyes follow you; her head and body look straight ahead. Cross a red line and she is back on the stage.
 func _watch() -> void:
-	AlleyPoses.stare(watcher, "S", SALLY_POSE, world.head.global_position)
+	BarnScare._gaze(watcher, world.head.global_position)
+	var now := _player_px()
+	for line: Array in SALLY_LINES:
+		for i in line.size() - 1:
+			if Geometry2D.segment_intersects_segment(_last_px, now, line[i], line[i + 1]) != null:
+				_send_sally_home()
+				return
+	_last_px = now
+
+
+func _send_sally_home() -> void:
+	watcher.queue_free()
+	watcher = null
+	_sally_gone = true
+	for entry: Array in world.fig_groups:
+		if entry[1] == "S" and entry[2] == "STAGE":
+			entry[0].visible = true
 
 
 func _set_kitchen() -> void:
@@ -635,7 +731,7 @@ func _on_washed() -> void:
 	for mi: MeshInstance3D in carried["node"].get_children():
 		if mi.name.begins_with("dirt"):
 			mi.visible = false
-	if watcher == null and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
+	if watcher == null and not _sally_gone and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
 		_show_sally()
 
 
@@ -645,7 +741,7 @@ func _on_broke() -> void:
 	carried["broken"] = true
 	carried["label"] = "a broken plate"
 	_break_plate(carried["node"])
-	if watcher == null and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
+	if watcher == null and not _sally_gone and targets.filter(func(t: Dictionary) -> bool: return t["washed"]).size() == SALLY_AFTER:
 		_show_sally()
 
 
@@ -745,6 +841,49 @@ func _on_passed() -> void:
 
 func _close_arcade() -> void:
 	arcade.visible = false
+	if _moth_due and _moth == null:
+		_moth_due = false
+		_moth = AlleyWorld.moth_model()
+		world.add_child(_moth)
+		_moth_visits += 1
+		var closer: float = MOTH_STOPS[mini(_moth_visits, MOTH_STOPS.size()) - 1]
+		if _moth_visits >= 2: # From the second medal on, the next three hallway lights die and he comes nearer.
+			AlleyLights.snuff_next(world.lamps, world, "ricky", MOTH_DARKENED)
+		_moth.position = AlleyWorld.at(Vector2(closer, MOTH_HALL_AT.y), 0.0)
+		_moth.rotation.y = -PI / 2.0 # Looking west, down the hallway.
+		_moth_look = 0.0
+
+
+## Fades in over its first moments, then out over the rest.
+func _static_alpha() -> float:
+	var gone := MOTH_STATIC_SEC - _static_left
+	return minf(gone / MOTH_STATIC_IN, _static_left / (MOTH_STATIC_SEC - MOTH_STATIC_IN))
+
+
+## Meeting his eyes for half a second makes him vanish, and the screen fills with static that fades.
+func _tick_moth(delta: float) -> void:
+	if _static_left > 0.0:
+		_static_left = maxf(_static_left - delta, 0.0)
+		_static.modulate.a = _static_alpha()
+		_static.visible = _static_left > 0.0
+	if _moth == null:
+		return
+	var eyes := _moth.global_position + Vector3(0, MOTH_EYES, 0)
+	var from := world.head.global_position
+	var ahead := -world.head.global_transform.basis.z
+	var seen := ahead.angle_to(eyes - from) < deg_to_rad(MOTH_CONE_DEG)
+	if seen:
+		var ray := PhysicsRayQueryParameters3D.create(from, eyes)
+		ray.exclude = [world.player.get_rid()]
+		seen = world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	_moth_look = _moth_look + delta if seen else 0.0
+	if _moth_look >= MOTH_STARE_SEC:
+		_moth.queue_free()
+		_moth = null
+		_static_left = MOTH_STATIC_SEC
+		_static.modulate.a = 0.0
+		_static.visible = true
+		Sfx.play("cam_switch", 0.0, -4.0)
 
 
 func pause() -> void:
@@ -864,6 +1003,8 @@ func _process(delta: float) -> void:
 		_camcorder.advance(delta)
 	if watcher != null and not paused:
 		_watch()
+	if not paused and not arcade.visible and not dishes.visible:
+		_tick_moth(delta)
 	_hud.visible = not arcade.visible and not dishes.visible
 	_hud.queue_redraw()
 
@@ -881,3 +1022,5 @@ static func room(at: Vector3) -> String:
 
 func _draw_hud() -> void:
 	HudBars.stamina(_hud, stamina)
+	if playing() and not focus().is_empty():
+		HudBars.reticle(_hud)

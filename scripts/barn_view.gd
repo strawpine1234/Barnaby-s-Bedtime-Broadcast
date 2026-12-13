@@ -45,10 +45,10 @@ const BULGE := 0.1 ## The lens bend of the camera filter.
 
 const LETTER := {"ricky": "R", "sally": "S", "hank": "H", "barnaby": "B"}
 const SCARE_SOUND := {"ricky": "barn_scare_ricky", "sally": "barn_scare_sally", "hank": "barn_scare_hank",
-		"barnaby": "barn_scare_barnaby"}
+		"barnaby": "barn_scare_barnaby", "moth": "barn_scare_ricky"}
 const SCARE_SOUND_ORDER := ["barnaby", "sally", "ricky", "hank"] ## As they are listed under F2.
 const SCARE_SEC := 1.1 ## How long a jumpscare runs before the picture is lost,
-const SCARE_SECS := {"sally": BarnScare.RUN + BarnScare.LEAP, "ricky": BarnScare.PECK + 0.3} ## except hers, which goes as she reaches you, and Ricky's.
+const SCARE_SECS := {"sally": BarnScare.RUN + BarnScare.LEAP, "ricky": BarnScare.PECK + 0.3, "moth": 1.0} ## except hers, which goes as she reaches you, and Ricky's.
 const BUTTONS_AFTER := 0.5 ## Of static, so that a panicked click does not skip it.
 const STATIC := """
 shader_type canvas_item;
@@ -61,6 +61,7 @@ void fragment() {
 }
 """
 const DAWN_SEC := 5.0
+const FOV_MOTH := 70.0
 
 ## The sheet in the pause menu.
 const SHEET: Array[String] = ["Night shift",
@@ -505,6 +506,8 @@ func _process(delta: float) -> void:
 		_tick_end(delta)
 	else:
 		_run_time += delta
+		sim.torch_on = world.torch_on and world.torch.visible
+		sim.moth_lit = sim.moth_at != "" and world.moth_lit()
 		sim.tick(delta)
 		world.set_clock(sim.time)
 		world.tick_window_ricky(delta, sim.peck_countdown())
@@ -579,6 +582,7 @@ func _show_figures() -> void:
 		who[LETTER[name_]] = name_
 	for entry: Array in world.fig_groups:
 		entry[0].visible = sim.pos[who[entry[1]]] == entry[2]
+	world.place_moth(sim.moth_at)
 
 
 func ambience() -> Dictionary:
@@ -598,6 +602,10 @@ func ambience() -> Dictionary:
 
 func _on_moved(who: String, from: String, to: String) -> void:
 	_show_figures()
+	if who == "moth":
+		if sim.monitor_up and sim.cam in [from, to]:
+			_static_time = STATIC_SEC * 2.0
+		return
 	if sim.monitor_up and sim.cam in [BarnConfig.SPOT_CAM.get(from, ""), BarnConfig.SPOT_CAM.get(to, "")]:
 		_static_time = STATIC_SEC * 2.0
 	if who == "barnaby": # His noises come from where he has got to.
@@ -635,6 +643,9 @@ func _on_cue(sound: String) -> void:
 # --- The end of the night -----------------------------------------------------
 
 func _on_died(who: String) -> void:
+	if who == "moth":
+		_moth_dies()
+		return
 	let_go()
 	_killer = who
 	_end_time = 0.0
@@ -665,9 +676,52 @@ func _on_died(who: String) -> void:
 	_scream.play()
 
 
+## He is drawn in to the light: out of the dark at the glass or the door and into your face, shuddering.
+func _moth_dies() -> void:
+	let_go()
+	_killer = "moth"
+	_end_time = 0.0
+	sim.monitor_up = false
+	_look()
+	_whistle_in = -1.0
+	_slide.stop()
+	for sound: String in ["barn_rattle", "barn_gnaw", "barn_shutter"]:
+		Sfx.stop(sound)
+	world.lamps.visible = true
+	world.place_doors(0.0, 0.0, 0.0, 0.0)
+	world.look_by(world.yaw, world.pitch)
+	_dead_body = AlleyWorld.moth_model()
+	world.add_child(_dead_body)
+	world.moth.visible = false
+	_scare_lamp = OmniLight3D.new()
+	_scare_lamp.light_color = Color(1.0, 0.9, 0.82)
+	_scare_lamp.omni_range = 4.0
+	world.head.add_child(_scare_lamp)
+	_lens = world.head.global_transform
+	_lunge()
+	_scream.stream = load(Sfx.path(SCARE_SOUND["moth"]))
+	_scream.play()
+
+
+## The moth's own attack: his face is in the lens in a quarter of a second, wings shaking, and then he fills it.
+func _moth_frame() -> Dictionary:
+	var ahead := -_lens.basis.z
+	var t := _end_time
+	var rush := smoothstep(0.0, 0.28, t)
+	var shake := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * (0.02 + 0.05 * rush)
+	var dist := lerpf(3.5, 0.55, pow(rush, 1.6))
+	var drop := lerpf(0.0, 0.15, rush) # His head dips a little as he comes in.
+	var floor_y := _lens.origin.y - 2.45 + drop # His eyes at the lens: they sit about 2.45 m up the model.
+	_dead_body.position = Vector3(_lens.origin.x, floor_y, _lens.origin.z) + ahead * dist + shake
+	_dead_body.rotation = Vector3(0, atan2(-ahead.x, -ahead.z), 0)
+	var jolt := smoothstep(0.2, 0.3, t) * (1.0 - smoothstep(0.3, 0.6, t))
+	return {"look": Vector3(deg_to_rad(shake.x * 90.0), deg_to_rad(shake.y * 90.0), deg_to_rad(jolt * 6.0 * sin(t * 50.0))),
+			"fov": FOV_MOTH - 12.0 * jolt, "light": lerpf(0.3, 0.9, rush), "red": jolt}
+
+
 ## The attack, frame by frame (see BarnScare): the body, then what it does to your view.
 func _lunge() -> void:
-	var hit := BarnScare.frame(_dead_body, _killer, _end_time, _lens)
+	var hit := _moth_frame() if _killer == "moth" else BarnScare.frame(_dead_body, _killer, _end_time, _lens)
 	var look: Vector3 = hit["look"]
 	world.head.global_basis = _lens.basis * Basis.from_euler(look)
 	world.head.fov = hit["fov"]
@@ -817,6 +871,8 @@ func _draw_hud() -> void:
 		return
 	if sim.monitor_up:
 		_draw_monitor()
+	elif Settings.mouse_captured() and world.aim() != "":
+		HudBars.reticle(_hud)
 
 
 ## The floor plan: rooms as tinted blocks, then a button for each camera, the chosen one lit with the way it looks.

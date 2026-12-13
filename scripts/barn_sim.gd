@@ -28,6 +28,14 @@ var sally_mood := 1.0 ## 1 content, 0 coming to find you. Never shown.
 var hank_state := "idle" ## idle, chewing, hatch
 var chew_time := 0.0
 
+## The fifth one: "" when away, a camera number while he lurks, then "hall" or "window".
+var moth_at := ""
+var moth_charge := 0.0 ## 0 to 1: how far the light has drawn him on from here.
+var torch_on := false ## The view says whether your flashlight is lit,
+var moth_lit := false ## and whether a beam (yours, or the camera you watch) is on him.
+
+var _moth_wait := BarnConfig.MOTH_FIRST_SEC
+var _moth_dark := 0.0
 var _roll_timer := {"ricky": 0.0, "sally": 0.0, "hank": 0.0, "barnaby": 0.0}
 var _peck_timer := 0.0
 var _shut_time := 0.0
@@ -156,6 +164,7 @@ func tick(delta: float) -> void:
 	_tick_sally(delta)
 	_tick_hank(delta)
 	_tick_barnaby(delta)
+	_tick_moth(delta)
 	for who: String in _roll_timer:
 		if over:
 			return
@@ -193,7 +202,9 @@ func opportunity(who: String) -> void:
 
 func _go(who: String, spot: String) -> bool:
 	# Only one fits at the door. Elsewhere they can share a room.
-	if spot == BarnConfig.DOOR and occupant(spot) != "":
+	if spot == BarnConfig.DOOR and (occupant(spot) != "" or moth_at == BarnConfig.MOTH_HALL):
+		return false
+	if spot == BarnConfig.WINDOW and moth_at == BarnConfig.MOTH_WINDOW:
 		return false
 	# The first two nights keep a peck and a knock from landing together.
 	if night <= 2 and ((who == "ricky" and spot == BarnConfig.WINDOW and pos["sally"] == BarnConfig.DOOR) \
@@ -331,7 +342,7 @@ func _tick_hank(delta: float) -> void:
 
 # --- Barnaby: the slab door -------------------------------------------------
 
-## He only moves unwatched, and every time he does his spurs jingle and he whistles.
+## He only moves unwatched, and every time he does he either jingles his spurs or whistles, never both.
 func _move_barnaby() -> void:
 	var at: String = pos["barnaby"]
 	if at == BarnConfig.INSIDE or watching(BarnConfig.SPOT_CAM.get(at, "")):
@@ -349,8 +360,7 @@ func _move_barnaby() -> void:
 			to = BarnConfig.INSIDE
 			_inside_time = 0.0
 	if to != "" and _go("barnaby", to):
-		cue.emit("barnaby_spurs")
-		cue.emit("barnaby_whistle")
+		cue.emit("barnaby_spurs" if rng.randf() < 0.5 else "barnaby_whistle")
 
 
 func _tick_barnaby(delta: float) -> void:
@@ -361,3 +371,58 @@ func _tick_barnaby(delta: float) -> void:
 	_inside_time += delta
 	if _inside_time >= BarnConfig.BARNABY_INSIDE_SEC:
 		_die("barnaby")
+
+
+# --- The moth: drawn to light ------------------------------------------------
+
+func _moth_go(to: String) -> void:
+	var from := moth_at
+	moth_at = to
+	moth_charge = 0.0
+	_moth_dark = 0.0
+	moved.emit("moth", from, to)
+
+
+func _tick_moth(delta: float) -> void:
+	if night < BarnConfig.MOTH_FROM_NIGHT or over:
+		return
+	if moth_at == "":
+		_moth_wait -= delta
+		if _moth_wait <= 0.0:
+			_moth_go(BarnConfig.MOTH_LURKS[rng.randi() % BarnConfig.MOTH_LURKS.size()])
+		return
+	if moth_at in BarnConfig.MOTH_LURKS:
+		var secs := BarnConfig.moth_lit_secs(night) if moth_lit else BarnConfig.moth_creep_secs(night)
+		moth_charge += delta / secs
+		if moth_charge >= 1.0:
+			_moth_approach()
+		return
+	# At the door or the glass: your light is what he came for.
+	var reaches := torch_on and not monitor_up
+	if (moth_at == BarnConfig.MOTH_HALL and door_shut()) or (moth_at == BarnConfig.MOTH_WINDOW and shutter_shut()):
+		reaches = false
+	if reaches:
+		_moth_dark = 0.0
+		moth_charge += delta / BarnConfig.moth_attack_secs(night) * (2.0 if moth_lit else 1.0)
+		if moth_charge >= 1.0:
+			_die("moth")
+		return
+	moth_charge = maxf(moth_charge - delta / BarnConfig.MOTH_FADE_SEC, 0.0)
+	_moth_dark += delta
+	if _moth_dark >= BarnConfig.MOTH_LEAVE_SEC:
+		_moth_wait = rng.randf_range(BarnConfig.MOTH_AWAY_SEC.x, BarnConfig.MOTH_AWAY_SEC.y)
+		_moth_go("")
+
+
+## From the dark to your door, or to the glass: whichever is free.
+func _moth_approach() -> void:
+	var free := []
+	if occupant(BarnConfig.DOOR) == "":
+		free.append(BarnConfig.MOTH_HALL)
+	if pos["ricky"] != BarnConfig.WINDOW:
+		free.append(BarnConfig.MOTH_WINDOW)
+	if free.is_empty():
+		moth_charge = 0.9 # Both ways are taken: he waits.
+		return
+	_moth_go(free[rng.randi() % free.size()])
+	cue.emit("wings")

@@ -203,6 +203,13 @@ func _test() -> void:
 		view.use()
 		check(t["done"] and view.carried.is_empty(), "plate %d stands in the rack" % (number + 1))
 		check(t["node"].position.distance_to(view.rack_slot(number)) < 0.01, "in its own slot")
+	check(view.watcher != null and view.watcher.has_meta("gaze"), "Sally's eyes are free to follow you")
+	view._last_px = Vector2(343, 470)
+	view.world.player.global_position = AlleyWorld.at(Vector2(383, 466), 0.02)
+	view._watch()
+	check(view.watcher == null and view._sally_gone, "crossing a red line sends Sally home")
+	check(view.world.fig_groups.any(func(e: Array) -> bool: return e[1] == "S" and e[2] == "STAGE" and e[0].visible),
+			"she is back on the stage")
 	finish_at_chair(view, over)
 	view.free()
 
@@ -227,7 +234,7 @@ func _test() -> void:
 	for number: int in [4, 5]:
 		over = []
 		view = await shift(number, over)
-		check(view.targets.size() == 2, "two cabinets on night %d" % number)
+		check(view.targets.size() == 3, "three cabinets on night %d" % number)
 		for t: Dictionary in view.targets:
 			if not go(view, t["at"], is_target(t)):
 				check(false, "can reach %s" % t["label"])
