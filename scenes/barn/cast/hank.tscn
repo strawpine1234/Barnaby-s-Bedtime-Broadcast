@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/alley/cast/hank.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/alley/alley_figure.gd" id="2_figure"]
+[ext_resource type="Mesh" path="res://scenes/barn/cast/eye_dot.tres" id="3_dot"]
+
+[node name="HANK" instance=ExtResource("1_model")]
+script = ExtResource("2_figure")
+scale = Vector3(1, 1, 1)
+who = "H"
+
+[node name="Eyes" type="Node3D" parent="j_root/j_neck"]
+unique_name_in_owner = true
+visible = false
+
+[node name="Eye1" type="MeshInstance3D" parent="j_root/j_neck/Eyes"]
+transform = Transform3D(0.6004379, 0.13186973, 0.78872347, 0, 0.9863094, -0.1649049, -0.79967135, 0.099015154, 0.5922176, 0.0835, 0.0979, 0.1503)
+extra_cull_margin = 0.5
+cast_shadow = 0
+mesh = ExtResource("3_dot")

@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+albedo_color = Color(0.86, 0.85, 0.8, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_2"]
+top_radius = 0.12
+bottom_radius = 0.08
+height = 0.018
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3"]
+albedo_color = Color(0.79120004, 0.78200006, 0.736, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_4"]
+top_radius = 0.088
+bottom_radius = 0.088
+height = 0.002
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5"]
+albedo_color = Color(0.55, 0.1, 0.09, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_6"]
+top_radius = 0.116
+bottom_radius = 0.116
+height = 0.001
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7"]
+albedo_color = Color(0.86, 0.85, 0.8, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_8"]
+top_radius = 0.108
+bottom_radius = 0.108
+height = 0.001
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_9"]
+albedo_color = Color(0.42, 0.17, 0.05, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_10"]
+top_radius = 0.052
+bottom_radius = 0.052
+height = 0.003
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_11"]
+albedo_color = Color(0.62, 0.3, 0.06, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_12"]
+top_radius = 0.024
+bottom_radius = 0.024
+height = 0.003
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_13"]
+albedo_color = Color(0.42, 0.17, 0.05, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_14"]
+top_radius = 0.014
+bottom_radius = 0.014
+height = 0.003
+radial_segments = 14
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_15"]
+albedo_color = Color(0.75, 0.52, 0.22, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_16"]
+size = Vector3(0.045, 0.012, 0.018)
+
+[node name="Plate" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.009, 0)
+material_override = SubResource("StandardMaterial3D_1")
+mesh = SubResource("CylinderMesh_2")
+
+[node name="Well" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0185, 0)
+material_override = SubResource("StandardMaterial3D_3")
+mesh = SubResource("CylinderMesh_4")
+
+[node name="RimLine" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0182, 0)
+material_override = SubResource("StandardMaterial3D_5")
+mesh = SubResource("CylinderMesh_6")
+
+[node name="Centre" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0189, 0)
+material_override = SubResource("StandardMaterial3D_7")
+mesh = SubResource("CylinderMesh_8")
+
+[node name="dirt5" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.7, 0.02, 0.0205, 0.012)
+material_override = SubResource("StandardMaterial3D_9")
+mesh = SubResource("CylinderMesh_10")
+
+[node name="dirt6" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.7, -0.045, 0.0205, -0.03)
+material_override = SubResource("StandardMaterial3D_11")
+mesh = SubResource("CylinderMesh_12")
+
+[node name="dirt7" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.7, -0.03, 0.0205, 0.055)
+material_override = SubResource("StandardMaterial3D_13")
+mesh = SubResource("CylinderMesh_14")
+
+[node name="dirt_crust" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.035, 0.026, -0.015)
+material_override = SubResource("StandardMaterial3D_15")
+mesh = SubResource("BoxMesh_16")
+

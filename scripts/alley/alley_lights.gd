@@ -183,3 +183,86 @@ static func quality(view: Viewport) -> void:
 	for quadrant in 4:
 		view.set_positional_shadow_atlas_quadrant_subdiv(quadrant, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16)
 	view.msaa_3d = Viewport.MSAA_2X
+
+
+## Look try-outs for a day shift (F2 in a day shift): [name, ambient x, lamp energy x, wash energy, lamp range x, cone degrees added].
+## Each also adds a faint warm wash beside every lit lamp so the ceiling shows. A and B stretch the lamps, which also
+## lights the far end of a corridor; C and D keep their reach, so what stands down there stays in the dark.
+const LOOK_TESTS := {
+	1: ["A: soft wash", 0.25, 1.3, 0.12, 1.4, 12.0], 2: ["B: dimmer", 0.17, 1.2, 0.08, 1.4, 12.0],
+	3: ["C: darker, same reach", 0.12, 1.0, 0.06, 1.0, 6.0], 4: ["D: darkest, same reach", 0.08, 0.9, 0.05, 1.0, 6.0],
+	5: ["E: C, original cone", 0.12, 1.0, 0.06, 1.0, 0.0], 6: ["F: C, lamps 0.85", 0.12, 0.85, 0.06, 1.0, 6.0],
+	7: ["G: C, wash 0.03", 0.12, 1.0, 0.03, 1.0, 6.0], 8: ["H: C, cone 0 + lamps 0.9", 0.12, 0.9, 0.06, 1.0, 0.0],
+}
+const NORMALS_DIR := "res://assets/alley/normals/"
+
+
+## Applies LOOK_TESTS[level] on top of what set_lit just set; 0 puts nothing on. Call after night() and restrict().
+static func look_test(lamps: Node3D, env: Environment, level: int) -> void:
+	var parent := lamps.get_parent()
+	var old := parent.get_node_or_null("LampWash")
+	if old != null:
+		parent.remove_child(old)
+		old.free()
+	for light: Light3D in lamps.get_children():
+		if light is SpotLight3D:
+			var spot := light as SpotLight3D
+			if not spot.has_meta("base_range"):
+				spot.set_meta("base_range", spot.spot_range)
+				spot.set_meta("base_angle", spot.spot_angle)
+			spot.spot_range = spot.get_meta("base_range")
+			spot.spot_angle = spot.get_meta("base_angle")
+	if level == 0:
+		return
+	var d: Array = LOOK_TESTS[level]
+	env.ambient_light_energy *= d[1]
+	var wash_root := Node3D.new()
+	wash_root.name = "LampWash"
+	wash_root.visible = lamps.visible
+	parent.add_child(wash_root)
+	for light: Light3D in lamps.get_children():
+		if light.light_energy <= 0.0:
+			continue # Off: a night lamp, or one in a room that is not lit.
+		light.light_energy *= d[2]
+		if light is SpotLight3D:
+			var spot := light as SpotLight3D
+			spot.spot_range *= d[4]
+			spot.spot_angle = minf(spot.spot_angle + d[5], 85.0)
+			var wash := OmniLight3D.new()
+			wash.light_energy = d[3]
+			wash.omni_range = 3.5
+			wash.light_color = Color(1.0, 0.8, 0.6)
+			wash.shadow_enabled = false
+			wash.position = spot.position + Vector3(0, -0.35, 0)
+			wash_root.add_child(wash)
+
+
+## Normal maps (assets/alley/normals/<texture>_n.png) on every surface of the alley whose texture has one, or taken off.
+static func normal_test(alley: Node3D, on: bool) -> void:
+	var made := {}
+	for mi: MeshInstance3D in alley.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name).begins_with("al_lamp_"):
+			continue # Their own overrides are for a dead fitting.
+		for i in mi.mesh.get_surface_count():
+			var applied: bool = mi.has_meta("normal_%d" % i)
+			if not on:
+				if applied:
+					mi.set_surface_override_material(i, null)
+					mi.remove_meta("normal_%d" % i)
+				continue
+			if applied or mi.get_surface_override_material(i) != null:
+				continue
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null or m.albedo_texture == null:
+				continue
+			var path := NORMALS_DIR + m.albedo_texture.resource_path.get_file().get_basename() + "_n.png"
+			if not ResourceLoader.exists(path):
+				continue
+			if not made.has(m):
+				var copy := m.duplicate() as StandardMaterial3D
+				copy.normal_enabled = true
+				copy.normal_texture = load(path)
+				made[m] = copy
+			mi.set_surface_override_material(i, made[m])
+			mi.set_meta("normal_%d" % i, true)
+

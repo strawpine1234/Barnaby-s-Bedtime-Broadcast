@@ -204,7 +204,7 @@ var held := "" ## The item id in hand, of those in sim.bag.
 var memo_room := ""
 var over := false
 var paused := false
-var pause_menu := PauseMenu.new()
+var pause_menu := PauseMenu.create()
 var memo_text := ""
 var note_text := "" ## The sticky note, held up to read.
 var _sheet: Texture2D ## The note being read: held, or it is gone before it is drawn.
@@ -253,7 +253,7 @@ var _floor := FloorGrid.new() ## The floor Wallace finds his way across.
 var _slim := FloorGrid.new() ## And Odette's: she is narrow, and gets through tighter gaps.
 var _breath: AudioStreamPlayer3D
 var _hud := Control.new()
-var _camcorder := CamcorderLayer.new()
+var _camcorder := CamcorderLayer.create()
 var _memo_node: Node3D
 var _vent_note: Node3D
 var _vent_cover: Node3D

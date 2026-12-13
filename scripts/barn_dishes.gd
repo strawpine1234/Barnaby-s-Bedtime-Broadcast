@@ -7,6 +7,8 @@ signal washed ## The plate is clean.
 signal broke ## The time ran out: the plate slips and smashes.
 signal left ## Step away: after the sparkle, or Esc part way.
 
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/barn/barn_dishes.tscn"
 const TOP := Rect2(400, 6, 480, 348)
 const BOTTOM := Rect2(400, 366, 480, 348)
 const CENTRE := Vector2(640, 540) ## The plate's middle.
@@ -35,14 +37,12 @@ var _rubbed := 0.0 ## Since the last bubble.
 var _sound := 0.0
 var _shine := 0.0
 var _clock := 0.0
-var _font := SystemFont.new()
+var _font: SystemFont = preload("res://scenes/barn/dishes_font.tres")
 
 
-func _init() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	_font.font_names = ["Comic Sans MS", "Arial Rounded MT Bold", "Arial"]
-	_font.font_weight = 700
+## The screen is a scene; make one with this, not BarnDishes.new().
+static func create() -> BarnDishes:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func start(which: int) -> void:

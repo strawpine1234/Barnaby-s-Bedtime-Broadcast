@@ -1,0 +1,12 @@
+[gd_resource type="QuadMesh" format=3 uid="uid://ck6kawuh5sky3"]
+
+[ext_resource type="Shader" uid="uid://coxwfo56p47n7" path="res://shaders/eye_dot.gdshader" id="1"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dot"]
+render_priority = 0
+shader = ExtResource("1")
+shader_parameter/radius = 0.0016
+shader_parameter/least_pixels = 0.8
+
+[resource]
+material = SubResource("ShaderMaterial_dot")

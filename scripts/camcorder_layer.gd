@@ -1,8 +1,11 @@
 class_name CamcorderLayer
 extends Control
 ## Found-footage look for everything seen through the watchman's own eyes.
-## Add it above the picture and below the HUD.
+## Add it above the picture and below the HUD. The layers are in scenes/ui/camcorder_layer.tscn:
+## a BackBufferCopy (the picture below may already use a screen-reading effect, the flashlight), the
+## Tape with the shader, and the Marks for the REC counter.
 
+const SCENE_PATH := "res://scenes/ui/camcorder_layer.tscn"
 const VIEW := Vector2(1280, 720)
 ## The whole picture, shake included, fits inside the shader's black border.
 const ZOOM := 1.07
@@ -11,26 +14,21 @@ const SHAKE := 0.0045 ## Furthest the picture drifts, in screen widths.
 var recorded := 0.0 ## Seconds of tape used.
 
 var _sway := Vector2.ZERO
-var _tape := ColorRect.new()
-var _marks := Control.new()
-var _effect := ShaderMaterial.new()
+## Looked up on use, not in _ready: a screen may call set_clear or set_glitch before this is in the tree.
+var _tape: ColorRect:
+	get:
+		return $Tape
+var _marks: Control:
+	get:
+		return $Marks
+var _effect: ShaderMaterial:
+	get:
+		return _tape.material
 
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	# The picture below may already use a screen-reading effect (the flashlight).
-	var copy := BackBufferCopy.new()
-	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	add_child(copy)
-	_effect.shader = preload("res://shaders/camcorder.gdshader")
-	_effect.set_shader_parameter("zoom", ZOOM)
-	_tape.material = _effect
-	for layer: Control in [_tape, _marks]:
-		add_child(layer)
-		layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		layer.mouse_filter = MOUSE_FILTER_IGNORE
-	_marks.draw.connect(_draw_marks)
+## The scene, as the Tape 2 screens make it in code.
+static func create() -> CamcorderLayer:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func advance(delta: float) -> void:

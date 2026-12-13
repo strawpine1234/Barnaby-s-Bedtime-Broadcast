@@ -59,7 +59,7 @@ var buttons := load_rects("res://assets/booth_buttons.json") ## World coordinate
 var pippin_spots := load_rects("res://assets/pippin_spots.json")
 var caption := ""
 var paused := false
-var pause_menu := PauseMenu.new()
+var pause_menu := PauseMenu.create()
 
 var _caption_time := 0.0
 var _twitch_time := 0.0
@@ -76,7 +76,7 @@ var _call: Array = [] ## Subtitles of the phone call: [start, length, text].
 var _call_time := 0.0
 var _heard := {} ## Last frame's doors, lights and monitor; changes make a sound.
 var _cctv := ColorRect.new()
-var _camcorder := CamcorderLayer.new() ## The booth and jumpscares.
+var _camcorder := CamcorderLayer.create() ## The booth and jumpscares.
 var _hud := Control.new() ## Above the CCTV effect, so it stays sharp.
 
 

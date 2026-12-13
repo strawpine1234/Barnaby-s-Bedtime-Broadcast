@@ -50,16 +50,6 @@ const SCARE_SOUND_ORDER := ["barnaby", "sally", "ricky", "hank"] ## As they are 
 const SCARE_SEC := 1.1 ## How long a jumpscare runs before the picture is lost,
 const SCARE_SECS := {"sally": BarnScare.RUN + BarnScare.LEAP, "ricky": BarnScare.PECK + 0.3, "moth": 1.0} ## except hers, which goes as she reaches you, and Ricky's.
 const BUTTONS_AFTER := 0.5 ## Of static, so that a panicked click does not skip it.
-const STATIC := """
-shader_type canvas_item;
-void fragment() {
-	vec2 grain = floor(UV * vec2(426.0, 240.0));
-	float frame = mod(floor(TIME * 30.0), 89.0);
-	float n = fract(sin(dot(grain + frame * vec2(7.31, 3.17), vec2(12.9898, 78.233))) * 43758.5453);
-	float roll = 1.0 + 0.5 * smoothstep(0.12, 0.0, abs(fract(UV.y - TIME * 0.45) - 0.5));
-	COLOR = vec4(vec3(n * 0.5 * roll * (0.85 + 0.15 * sin(UV.y * 900.0))), 1.0);
-}
-"""
 const DAWN_SEC := 5.0
 const FOV_MOTH := 70.0
 
@@ -73,9 +63,10 @@ const SHEET: Array[String] = ["Night shift",
 		"T: flashlight",
 		"Esc: pause"]
 
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/barn/barn_view.tscn"
+
 var sim := BarnSim.new()
-var world := AlleyWorld.new()
-var pause_menu := PauseMenu.new()
 var paused := false
 var grabbed := "" ## "", "slab", "shutter" or "hatch": what the mouse button is holding.
 var lid_pos := 0.0
@@ -91,76 +82,54 @@ var _scare_lamp: OmniLight3D
 var _scare_red := 0.0
 var _run_time := 0.0
 var _flicker_time := 0.0
-var _crack_mesh := MeshInstance3D.new()
 var _cracks_drawn := -1.0
-var _spurs := AudioStreamPlayer3D.new()
-var _whistle := AudioStreamPlayer3D.new()
 var _whistle_in := -1.0
-var _slam := AudioStreamPlayer.new() ## Past the camcorder's little microphone, which would take all its weight.
-var _slide := AudioStreamPlayer.new() ## The door on the move, down or up; past the microphone too.
-var _scream := AudioStreamPlayer.new() ## The jumpscare, at full strength: the microphone would squash it.
 var _door_down := load(Sfx.path("barn_door")) as AudioStream
 var _door_up := load(Sfx.path("barn_door_up")) as AudioStream
 var _door_last := 0.0
-var _cctv := ColorRect.new()
-var _camcorder := CamcorderLayer.new()
-var _hud := Control.new()
-var _font := SystemFont.new()
-var _scare_menu := PanelContainer.new() ## F2: set off any jumpscare by hand, to try them out.
+var _font: SystemFont = preload("res://scenes/barn/hud_font.tres")
 var _preview := false ## The scare on screen is one of those, so the night carries on after it.
-var _lost := Control.new() ## Static and "SIGNAL LOST".
-var _lost_buttons := HBoxContainer.new()
+
+@onready var world: AlleyWorld = $World
+@onready var _spurs: AudioStreamPlayer3D = $World/Spurs
+@onready var _whistle: AudioStreamPlayer3D = $World/Whistle
+@onready var _crack_mesh: MeshInstance3D = $World/Cracks
+@onready var _slam: AudioStreamPlayer = $Slam ## Past the camcorder's little microphone, which would take all its weight.
+@onready var _slide: AudioStreamPlayer = $Slide ## The door on the move, down or up; past the microphone too.
+@onready var _scream: AudioStreamPlayer = $Scream ## The jumpscare, at full strength: the microphone would squash it.
+@onready var _cctv: ColorRect = $Cctv
+@onready var _camcorder: CamcorderLayer = $Camcorder
+@onready var _hud: Control = $Hud
+@onready var _scare_menu: PanelContainer = $ScareMenu ## F2: set off any jumpscare by hand, to try them out.
+@onready var _lost: Control = $Lost ## Static and "SIGNAL LOST".
+@onready var _lost_buttons: HBoxContainer = $Lost/Buttons
+
+## The pause menu is in the scene; main.gd wires it up before the view is in the tree, so no @onready here.
+var pause_menu: PauseMenu:
+	get:
+		return $PauseMenu
+
+
+## The view is the scene; make one with this, not BarnView.new().
+static func create() -> BarnView:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	_font.font_names = ["Consolas", "Courier New"]
-	_font.font_weight = 700
-	add_child(world)
 	world.set_night(true)
 	world.set_clock(0.0)
 	world.look_by(0.0, deg_to_rad(30.0)) # Eyes on the desk, so nothing is held until you look up at it.
-	var ears := AudioListener3D.new() # You hear from the chair, whichever camera you are looking through.
-	world.head.add_child(ears)
-	ears.make_current()
-	for pair: Array in [[_spurs, "res://assets/alley/spurs.wav"], [_whistle, Sfx.path("barn_whistle")]]:
-		var player: AudioStreamPlayer3D = pair[0]
-		player.stream = load(pair[1])
-		player.unit_size = 7.0
-		world.add_child(player)
-	_slam.stream = load(Sfx.path("barn_slam"))
-	add_child(_slam)
-	_slide.volume_db = -2.0
-	add_child(_slide)
-	_scream.volume_db = -3.0
-	add_child(_scream)
-	_build_cracks()
-
-	var effect := ShaderMaterial.new()
-	effect.shader = preload("res://shaders/cctv.gdshader")
-	effect.set_shader_parameter("bulge", BULGE)
-	effect.set_shader_parameter("gain", 1.0) # A plain camera: shadows are not lifted
-	effect.set_shader_parameter("color_left", 0.8) # and the picture is not tinted green.
-	effect.set_shader_parameter("noise", 0.035) # More grain than this swallows the eye pinpoints.
-	_cctv.material = effect
-	for layer: Control in [_cctv, _hud]:
-		layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		layer.mouse_filter = MOUSE_FILTER_IGNORE
-		add_child(layer)
-		if layer == _cctv:
-			add_child(_camcorder)
-	_hud.draw.connect(_draw_hud)
-
+	$World/Player/Head/Ears.make_current() # You hear from the chair, whichever camera you are looking through.
 	sim.rng.randomize()
 	sim.cue.connect(_on_cue)
 	sim.moved.connect(_on_moved)
 	sim.died.connect(_on_died)
 	sim.won.connect(_on_won)
-	_build_scare_menu()
-	add_child(pause_menu) # Last, so it is on top of everything.
+	for who: String in SCARE_SOUND_ORDER:
+		get_node("ScareMenu/Edge/Rows/" + who.capitalize()).pressed.connect(preview_scare.bind(who))
 	pause_menu.resumed.connect(_resume)
-	_build_lost_screen()
+	$Lost/Buttons/Retry.pressed.connect(_retry)
+	$Lost/Buttons/Menu.pressed.connect(menu_pressed.emit)
 	_show_figures()
 	_look()
 	_capture()
@@ -262,51 +231,6 @@ func _freeze(on: bool) -> void:
 
 # --- Signal lost --------------------------------------------------------------
 
-func _build_lost_screen() -> void:
-	var snow := ColorRect.new()
-	var shader := Shader.new()
-	shader.code = STATIC
-	var paint := ShaderMaterial.new()
-	paint.shader = shader
-	snow.material = paint
-	snow.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_lost.add_child(snow)
-	var title := Label.new()
-	title.text = "SIGNAL LOST"
-	title.add_theme_font_override("font", _font)
-	title.add_theme_font_size_override("font_size", 84)
-	title.add_theme_color_override("font_color", CREAM)
-	title.add_theme_color_override("font_outline_color", Color.BLACK)
-	title.add_theme_constant_override("outline_size", 18)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 250)
-	title.size = Vector2(VIEW.x, 100)
-	_lost.add_child(title)
-	_lost_buttons.add_theme_constant_override("separation", 40)
-	_lost_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lost_buttons.position = Vector2(0, 440)
-	_lost_buttons.size = Vector2(VIEW.x, 60)
-	for pair: Array in [["RETRY", _retry], ["BACK TO MENU", menu_pressed.emit]]:
-		var button := Button.new()
-		button.text = pair[0]
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(280, 60)
-		button.add_theme_font_override("font", _font)
-		button.add_theme_font_size_override("font_size", 28)
-		for state: String in ["normal", "hover", "pressed"]:
-			var box := StyleBoxFlat.new()
-			box.bg_color = Color(0.45, 0.1, 0.08) if state != "normal" else Color(0.04, 0.04, 0.05, 0.96)
-			box.border_color = CREAM
-			box.set_border_width_all(3)
-			button.add_theme_stylebox_override(state, box)
-		button.pressed.connect(pair[1])
-		_lost_buttons.add_child(button)
-	_lost.add_child(_lost_buttons)
-	_lost.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_lost.visible = false
-	add_child(_lost)
-
-
 ## Cuts from the jumpscare to the static.
 func _lose_signal() -> void:
 	_scream.stop()
@@ -320,40 +244,11 @@ func _retry() -> void:
 	if _preview:
 		_end_preview() # Back to the night you were trying them in.
 	else:
+		Log.info("Retrying the night from the signal-lost screen")
 		retry_pressed.emit()
 
 
 # --- Trying the jumpscares ----------------------------------------------------
-
-func _build_scare_menu() -> void:
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	var title := Label.new()
-	title.text = "JUMPSCARES"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(title)
-	var number := 1
-	for who: String in SCARE_SOUND_ORDER:
-		var button := Button.new()
-		button.text = "%d   %s" % [number, who.capitalize()]
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(240, 44)
-		button.pressed.connect(preview_scare.bind(who))
-		rows.add_child(button)
-		number += 1
-	var hint := Label.new()
-	hint.text = "F2 or Esc to close"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(hint)
-	var edge := MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		edge.add_theme_constant_override("margin_" + side, 18)
-	edge.add_child(rows)
-	_scare_menu.add_child(edge)
-	_scare_menu.position = Vector2(502, 190)
-	_scare_menu.visible = false
-	add_child(_scare_menu)
-
 
 func toggle_scare_menu() -> void:
 	if _scare_menu.visible:
@@ -646,6 +541,7 @@ func _on_died(who: String) -> void:
 	if who == "moth":
 		_moth_dies()
 		return
+	Log.debug("Jumpscare: %s" % who)
 	let_go()
 	_killer = who
 	_end_time = 0.0
@@ -762,18 +658,7 @@ func _tick_end(delta: float) -> void:
 
 # --- Drawing ------------------------------------------------------------------
 
-## Cracks in the one-way glass, spreading from where he pecks. They sit on the far side of the shutter.
-func _build_cracks() -> void:
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.75, 0.8, 0.85)
-	paint.emission_enabled = true
-	paint.emission = Color(0.45, 0.5, 0.55)
-	_crack_mesh.mesh = ImmediateMesh.new()
-	_crack_mesh.material_override = paint
-	_crack_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(_crack_mesh)
-
-
+## Cracks in the one-way glass, spreading from where he pecks (the Cracks mesh in the scene, on the far side of the shutter).
 ## The whole crack network, made once, like shattered glass: cracks fan out from the beak, each in a wedge of its own
 ## (so none cross), and short rings join neighbouring cracks at about the same distance out, closing the shards.
 ## Segments are [from, to, width, appears_at]; appears_at is the share of the pecks (0 to 1) at which that bit gives way.

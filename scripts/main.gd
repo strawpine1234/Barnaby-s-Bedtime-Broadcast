@@ -1,6 +1,8 @@
 extends Control
 ## Switches between the title, a night and the result screens.
 
+const MENU := preload("res://scenes/menu/menu.tscn")
+const TEST_MENU := preload("res://scenes/menu/test_menu.tscn")
 const MUSIC := {"music_loop": -14.0}
 const TITLE_LOOPS := {"music_loop": -12.0, "static_loop": -24.0, "mic_loop": -22.0}
 const NO_TAPE_LOOPS := {"static_loop": -18.0, "mic_loop": -22.0}
@@ -37,23 +39,14 @@ func _swap(next: Control) -> void:
 
 func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void:
 	_menu_loops = loops
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	center.add_child(box)
-	var label := Label.new()
-	label.text = heading
-	label.add_theme_font_size_override("font_size", 44)
-	label.add_theme_color_override("font_color", Color(0.75, 0.66, 0.38))
-	box.add_child(label)
+	var center: CenterContainer = MENU.instantiate()
+	var box: VBoxContainer = center.get_node("Box")
+	center.get_node("Box/Heading").text = heading
+	var text: Label = center.get_node("Box/Story")
 	if story != "":
-		var text := Label.new()
 		text.text = story
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(760, 0)
-		text.add_theme_font_size_override("font_size", 20)
-		box.add_child(text)
+	else:
+		text.free()
 	for entry: Array in buttons:
 		var button := Button.new()
 		button.text = entry[0]
@@ -88,43 +81,25 @@ func _test_menu(tab := 0) -> void:
 			func() -> void:
 				NightView.always_poster = not NightView.always_poster
 				_test_menu(1)])
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	center.add_child(box)
-	var label := Label.new()
-	label.text = "Test menu"
-	label.add_theme_font_size_override("font_size", 44)
-	label.add_theme_color_override("font_color", Color(0.75, 0.66, 0.38))
-	box.add_child(label)
-	var tabs := TabContainer.new()
-	tabs.name = "Tapes"
-	tabs.custom_minimum_size = Vector2(620, 0)
-	box.add_child(tabs)
-	for page: Array in [["Tape 1: Bowling Barn", barn], ["Tape 2: Tristful", tristful]]:
-		var list := VBoxContainer.new()
-		list.name = "Tape%d" % (tabs.get_tab_count() + 1)
-		list.add_theme_constant_override("separation", 8)
+	var center: CenterContainer = TEST_MENU.instantiate()
+	var tabs: TabContainer = center.get_node("Box/Tapes")
+	for page: Array in [[tabs.get_node("Tape1"), barn], [tabs.get_node("Tape2"), tristful]]:
 		for entry: Array in page[1]:
 			var button := Button.new()
 			button.text = entry[0]
 			button.pressed.connect(entry[1])
 			button.pressed.connect(Sfx.play.bind("click"))
-			list.add_child(button)
-		tabs.add_child(list)
-		tabs.set_tab_title(tabs.get_tab_count() - 1, page[0])
+			page[0].add_child(button)
 	tabs.current_tab = tab
-	var back := Button.new()
-	back.text = "Back"
+	var back: Button = center.get_node("Box/Back")
 	back.pressed.connect(show_title)
 	back.pressed.connect(Sfx.play.bind("click"))
-	box.add_child(back)
 	_swap(center)
 
 
 func show_title() -> void:
-	var view := TitleView.new()
+	Log.info("Screen: title")
+	var view := TitleView.create()
 	view.night_chosen.connect(start_night)
 	view.barn_night_chosen.connect(start_barn_shift)
 	view.objective_chosen.connect(start_objective)
@@ -169,6 +144,7 @@ func _game_over(buttons: Array) -> void:
 
 
 func start_night(night: int) -> void:
+	Log.info("Screen: Tape 2 desk night %d" % night)
 	var view := NightView.new()
 	view.sim.start(night)
 	view.with_call = true
@@ -180,6 +156,7 @@ func start_night(night: int) -> void:
 
 
 func _on_night_finished(survived: bool, night: int) -> void:
+	Log.info("Tape 2 desk night %d %s" % [night, "survived" if survived else "lost"])
 	if not survived:
 		_game_over([["Retry night %d" % night, start_night.bind(night)], ["Title", show_title]])
 		return
@@ -192,7 +169,8 @@ func start_barn_shift(night: int) -> void:
 	if not BarnDay.JOBS.has(night):
 		start_barn_night(night)
 		return
-	var view := BarnDay.new()
+	Log.info("Screen: Tape 1 day shift %d (job: %s)" % [night, BarnDay.JOBS[night]])
+	var view := BarnDay.create()
 	view.start(night)
 	view.finished.connect(start_barn_night.bind(night))
 	view.pause_menu.quit_pressed.connect(show_title)
@@ -200,7 +178,8 @@ func start_barn_shift(night: int) -> void:
 
 
 func start_barn_night(night: int) -> void:
-	var view := BarnView.new()
+	Log.info("Screen: Tape 1 night %d" % night)
+	var view := BarnView.create()
 	view.start(night)
 	view.finished.connect(_on_barn_night_finished.bind(night))
 	view.retry_pressed.connect(start_barn_night.bind(night))
@@ -210,6 +189,7 @@ func start_barn_night(night: int) -> void:
 
 
 func _on_barn_night_finished(survived: bool, night: int) -> void:
+	Log.info("Tape 1 night %d %s" % [night, "survived" if survived else "lost"])
 	if not survived:
 		return # The view stays up with its own "signal lost" screen.
 	SaveData.complete_barn_night(night)
@@ -224,6 +204,7 @@ TAPE 1 COMPLETE")
 
 
 func start_objective(number: int) -> void:
+	Log.info("Screen: Tape 2 after-hours job %d (%s)" % [number, ObjectiveData.job(number)["title"]])
 	# Every after-hours job is played in 3D.
 	var walk := Objective3D.new()
 	walk.number = number
@@ -233,6 +214,7 @@ func start_objective(number: int) -> void:
 
 
 func _on_objective_finished(survived: bool, number: int) -> void:
+	Log.info("Tape 2 job %d %s" % [number, "completed" if survived else "failed"])
 	if not survived:
 		_game_over([["Try again: %s" % ObjectiveData.job(number)["title"],
 				start_objective.bind(number)], ["Title", show_title]])

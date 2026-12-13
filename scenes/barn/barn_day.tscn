@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/barn_day.gd" id="1_day"]
+[ext_resource type="PackedScene" path="res://scenes/barn/alley_world.tscn" id="2_world"]
+[ext_resource type="PackedScene" path="res://scenes/ui/camcorder_layer.tscn" id="3_cam"]
+[ext_resource type="Shader" path="res://shaders/tv_static.gdshader" id="4_static"]
+[ext_resource type="PackedScene" path="res://scenes/barn/barn_arcade.tscn" id="5_arcade"]
+[ext_resource type="PackedScene" path="res://scenes/barn/barn_dishes.tscn" id="6_dishes"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="7_pause"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_static"]
+shader = ExtResource("4_static")
+
+[node name="BarnDay" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("1_day")
+
+[node name="World" parent="." instance=ExtResource("2_world")]
+
+[node name="Camcorder" parent="." instance=ExtResource("3_cam")]
+
+[node name="Hud" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Static" type="ColorRect" parent="."]
+visible = false
+modulate = Color(1, 1, 1, 0)
+material = SubResource("ShaderMaterial_static")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Arcade" parent="." instance=ExtResource("5_arcade")]
+visible = false
+
+[node name="Dishes" parent="." instance=ExtResource("6_dishes")]
+visible = false
+
+[node name="PauseMenu" parent="." instance=ExtResource("7_pause")]
+
+[connection signal="draw" from="Hud" to="." method="_draw_hud"]

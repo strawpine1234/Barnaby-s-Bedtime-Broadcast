@@ -10,6 +10,8 @@ signal glitched ## The secret medal.
 signal finished ## A game has ended, with or without a medal.
 signal left ## Esc: step away from the cabinet.
 
+## Loaded when needed: a preload here would make the script and its scene wait on each other.
+const SCENE_PATH := "res://scenes/barn/barn_arcade.tscn"
 const FIELD := ArcadeGame.FIELD
 const AT := Vector2(320, 120) ## The picture's corner on the 1280 x 720 screen.
 const TITLES := {"star": "STAR RANCH", "cactus": "CACTUS HOP", "pins": "PIN BLASTER", "truck": "MOON TRUCKER",
@@ -37,19 +39,15 @@ var score: int:
 	get: return game.score if game != null else 0
 var _fire_was := false
 var _t := 0.0
-var _screen := Control.new()
+## The picture's own layer, in the scene; a getter so the cabinet also works before it is in the tree.
+var _screen: Control:
+	get:
+		return $Screen
 
 
-func _init() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	texture_filter = TEXTURE_FILTER_NEAREST
-	_screen.position = AT
-	_screen.size = FIELD
-	_screen.clip_contents = true
-	_screen.mouse_filter = MOUSE_FILTER_IGNORE
-	_screen.draw.connect(_draw_screen)
-	add_child(_screen)
+## The cabinet is a scene; make one with this, not BarnArcade.new().
+static func create() -> BarnArcade:
+	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
 func start(which: String) -> void:

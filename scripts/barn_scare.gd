@@ -106,7 +106,7 @@ static func frame(body: Node3D, who: String, time: float, head: Transform3D) -> 
 	lurch.z += worry * 12.0
 	body.rotation = Vector3(deg_to_rad(lurch.x), atan2(-ahead.x, -ahead.z) + deg_to_rad(lurch.y), deg_to_rad(lurch.z + lean))
 	body.position = Vector3.ZERO
-	var eyes: Node3D = body.get_meta("eyes")
+	var eyes: Node3D = (body as AlleyFigure).eyes
 	var face := Vector3.ZERO
 	for dot: Node3D in eyes.get_children():
 		face += dot.global_position / eyes.get_child_count()
@@ -245,7 +245,7 @@ static func _charge(body: Node3D, time: float, head: Transform3D) -> Dictionary:
 			joint.basis = AlleyPoses._turn((running[part] as Vector3).lerp(flying[part], flung))
 	body.rotation = Vector3(deg_to_rad(lerpf(20.0, 56.0, flung)), atan2(-ahead.x, -ahead.z), 0)
 	body.position = Vector3.ZERO
-	var eyes: Node3D = body.get_meta("eyes")
+	var eyes: Node3D = (body as AlleyFigure).eyes
 	var face := Vector3.ZERO
 	for dot: Node3D in eyes.get_children():
 		face += dot.global_position / eyes.get_child_count()
@@ -288,7 +288,7 @@ static func _peck(body: Node3D, who: String, time: float, head: Transform3D) -> 
 	neck_joint.basis = AlleyPoses._turn(Vector3(8, 0, 0))
 	body.rotation = Vector3(0, atan2(-ahead.x, -ahead.z), deg_to_rad(lean))
 	body.position = Vector3.ZERO
-	var eyes: Node3D = body.get_meta("eyes")
+	var eyes: Node3D = (body as AlleyFigure).eyes
 	var face := Vector3.ZERO
 	for dot: Node3D in eyes.get_children():
 		face += dot.global_position / eyes.get_child_count()

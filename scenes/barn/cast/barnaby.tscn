@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://dnwufvx7jhl5t"]
+
+[ext_resource type="PackedScene" uid="uid://bhleyc1g2gkim" path="res://assets/alley/cast/barnaby.glb" id="1_model"]
+[ext_resource type="Script" uid="uid://kjah4nwasslg" path="res://scripts/alley/alley_figure.gd" id="2_figure"]
+[ext_resource type="QuadMesh" uid="uid://ck6kawuh5sky3" path="res://scenes/barn/cast/eye_dot.tres" id="3_dot"]
+
+[node name="BARNABY" unique_id=1721023780 instance=ExtResource("1_model")]
+transform = Transform3D(1.35, 0, 0, 0, 1.35, 0, 0, 0, 1.35, 0, 0, 0)
+script = ExtResource("2_figure")
+who = "B"
+
+[node name="Eyes" type="Node3D" parent="j_root/j_neck" parent_id_path=PackedInt32Array(646046300) index="4" unique_id=1596682247]
+unique_name_in_owner = true
+visible = false
+
+[node name="Eye1" type="MeshInstance3D" parent="j_root/j_neck/Eyes" index="0" unique_id=1525365317]
+transform = Transform3D(0.99630564, 0.003684126, 0.08579901, 0, 0.99907947, -0.042899504, -0.08587806, 0.04274102, 0.9953885, -0.0565, 0.1673, 0.1524)
+cast_shadow = 0
+extra_cull_margin = 0.5
+mesh = ExtResource("3_dot")
+
+[node name="Eye2" type="MeshInstance3D" parent="j_root/j_neck/Eyes" index="1" unique_id=1887449625]
+transform = Transform3D(0.99630564, -0.003684126, -0.08579901, 0, 0.99907947, -0.042899504, 0.08587806, 0.04274102, 0.9953885, 0.0565, 0.1673, 0.1524)
+cast_shadow = 0
+extra_cull_margin = 0.5
+mesh = ExtResource("3_dot")

@@ -21,6 +21,7 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 		return save
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
+		Log.warn("Save file %s is not readable, using defaults" % path)
 		return save
 	if data.get("unlocked") is float:
 		save["unlocked"] = clampi(int(data["unlocked"]), 1, NightConfig.NIGHT_COUNT)
@@ -50,6 +51,7 @@ static func load_all(path := DEFAULT_PATH) -> Dictionary:
 
 ## The erase-save book: progress goes back to the start (nights, objective, memos, notice); the options stay as they are.
 static func erase_progress(path := DEFAULT_PATH) -> void:
+	Log.info("Erasing saved progress in %s" % path)
 	var save := load_all(path)
 	var fresh := load_all("user://no_such_save_file.json")
 	for key: String in ["unlocked", "pending", "memos", "notice", "barn_unlocked"]:
@@ -60,7 +62,7 @@ static func erase_progress(path := DEFAULT_PATH) -> void:
 static func _store(save: Dictionary, path: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		push_error("Could not write save: %s" % path)
+		Log.error("Could not write save: %s" % path)
 		return
 	file.store_string(JSON.stringify(save))
 
@@ -73,6 +75,7 @@ static func load_unlocked(path := DEFAULT_PATH) -> int:
 static func reach_objective(night: int, path := DEFAULT_PATH) -> void:
 	var save := load_all(path)
 	save["pending"] = night
+	Log.info("Save: Tape 2 job %d reached" % night)
 	_store(save, path)
 
 
@@ -80,6 +83,7 @@ static func complete_night(night: int, path := DEFAULT_PATH) -> void:
 	var save := load_all(path)
 	save["unlocked"] = maxi(save["unlocked"], mini(night + 1, NightConfig.NIGHT_COUNT))
 	save["pending"] = 0
+	Log.info("Save: Tape 2 night %d complete, %d unlocked" % [night, save["unlocked"]])
 	_store(save, path)
 
 
@@ -87,6 +91,7 @@ static func complete_night(night: int, path := DEFAULT_PATH) -> void:
 static func complete_barn_night(night: int, path := DEFAULT_PATH) -> void:
 	var save := load_all(path)
 	save["barn_unlocked"] = maxi(save["barn_unlocked"], mini(night + 1, BarnConfig.NIGHT_COUNT))
+	Log.info("Save: Tape 1 night %d complete, %d unlocked" % [night, save["barn_unlocked"]])
 	_store(save, path)
 
 
