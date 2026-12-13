@@ -6,7 +6,6 @@ extends RefCounted
 signal moved(who: String, from: String, to: String)
 signal cue(sound: String) ## A sound id for the view to play; never shown as text.
 signal pecked(count: int)
-signal repaired
 signal died(who: String)
 signal won
 
@@ -35,6 +34,7 @@ var _shut_time := 0.0
 var _knock_timer := 0.0
 var _mood_sec := 0.0 ## How long this spell of being ignored takes to use a full mood up.
 var _hank_cooldown := 0.0
+var _dark := false ## The lights went out when he chewed through; they stay out until he is sent home.
 var _lid_timer := 0.0
 var _inside_time := 0.0
 var _door_time := 0.0 ## How long Barnaby has stood at the door.
@@ -83,6 +83,11 @@ func flicker() -> float:
 	if hank_state == "chewing":
 		return clampf(chew_time / BarnConfig.chew_seconds(level("hank")), 0.0, 1.0)
 	return 1.0 if hank_state == "hatch" else 0.0
+
+
+## True once Hank has chewed on the wires long enough: the lights are out and the door will not come down.
+func lights_out() -> bool:
+	return _dark
 
 
 ## How far the window glass has cracked, 0 for whole to 1 just before it shatters.
@@ -164,7 +169,7 @@ func tick(delta: float) -> void:
 
 
 func _move_parts(delta: float) -> void:
-	var door_to := 1.0 if held == "door" else 0.0
+	var door_to := 1.0 if held == "door" and not _dark else 0.0 # No power, no door.
 	var shutter_to := 1.0 if held == "shutter" else 0.0
 	door_pos = move_toward(door_pos, door_to,
 			(BarnConfig.DOOR_DROP_PER_SEC if door_to > door_pos else BarnConfig.DOOR_LIFT_PER_SEC) * delta)
@@ -214,9 +219,8 @@ func peck_countdown() -> float:
 func _move_ricky() -> void:
 	var to := next_spot("ricky")
 	if to != "" and _go("ricky", to) and to == BarnConfig.WINDOW:
-		pecks = 0
-		_shut_time = 0.0
-		_peck_timer = 1.5
+		_shut_time = 0.0 # The glass stays as cracked as he left it: pecks carries over between visits.
+		_peck_timer = 3.0
 		cue.emit("wings")
 
 
@@ -226,9 +230,6 @@ func _tick_ricky(delta: float) -> void:
 	if shutter_shut():
 		_shut_time += delta
 		if _shut_time >= BarnConfig.RICKY_RETREAT_SEC:
-			if pecks >= BarnConfig.CRACKS_FROM_PECK:
-				repaired.emit()
-			pecks = 0
 			_go("ricky", BarnConfig.RETREAT["ricky"])
 			cue.emit("wings")
 		return
@@ -305,6 +306,7 @@ func _move_hank() -> void:
 func _send_hank_home() -> void:
 	hank_state = "idle"
 	chew_time = 0.0
+	_dark = false
 	_hank_cooldown = 15.0
 	_go("hank", BarnConfig.RETREAT["hank"])
 
@@ -314,6 +316,9 @@ func _tick_hank(delta: float) -> void:
 	match hank_state:
 		"chewing":
 			chew_time += delta
+			if not _dark and chew_time >= BarnConfig.HANK_BLACKOUT_SEC:
+				_dark = true
+				cue.emit("power_down")
 			if chew_time >= BarnConfig.chew_seconds(level("hank")):
 				hank_state = "hatch"
 				_lid_timer = BarnConfig.LID_WINDOW_SEC

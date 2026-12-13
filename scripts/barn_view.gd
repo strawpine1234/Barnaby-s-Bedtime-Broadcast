@@ -563,7 +563,7 @@ func _tick_post(delta: float) -> void:
 			_flicker_time = 0.05 + randf() * 0.12 * bad
 			if randf() < 0.3:
 				Sfx.play("flicker", 0.0, -14.0)
-	out = _flicker_time > 0.0
+	out = _flicker_time > 0.0 or sim.lights_out()
 	world.lamps.visible = not out
 	world.torch.light_energy = AlleyWorld.TORCH_LIGHT * (0.3 if out else 1.0)
 
@@ -625,6 +625,7 @@ func _on_cue(sound: String) -> void:
 		"glass": Sfx.play("barn_glass", -0.5)
 		"knock": Sfx.play("barn_knock")
 		"giggle": Sfx.play("barn_giggle")
+		"power_down": Sfx.play("power_down", 0.0, -3.0)
 		"gnaw": Sfx.play("barn_gnaw", 0.3, -3.0)
 		"hatch_rattle": Sfx.play("barn_rattle", 0.8)
 		"lid_shut": Sfx.stop("barn_rattle")

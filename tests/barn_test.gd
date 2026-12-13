@@ -72,23 +72,28 @@ func test_ricky() -> void:
 	sim.pecked.connect(func(n: int) -> void: counts.append(n))
 	sim.pos["ricky"] = BarnConfig.WINDOW
 	sim._peck_timer = 0.1
-	run(sim, 60.0)
+	run(sim, 120.0)
 	check(dead == ["ricky"], "unchecked pecks shatter the glass")
 	check(counts.size() == BarnConfig.PECKS_TO_SHATTER, "about fifteen pecks")
 	check(sim.cracks() > 0.0, "the pane is cracked at the end")
 
 	sim = quiet(3)
 	dead = killer_of(sim)
-	var fixed := []
-	sim.repaired.connect(func() -> void: fixed.append(true))
 	sim.pos["ricky"] = BarnConfig.WINDOW
 	sim._peck_timer = 0.1
-	run(sim, 14.0)
+	run(sim, 45.0)
 	check(sim.pecks >= BarnConfig.CRACKS_FROM_PECK and sim.cracks() > 0.0, "cracks start after the 7th peck")
 	sim.hold("shutter")
 	run(sim, 3.0)
 	check(sim.pos["ricky"] == BarnConfig.PERCH and dead.is_empty(), "a held shutter sends him away")
-	check(fixed.size() == 1 and sim.cracks() == 0.0, "the cracks are repaired when he leaves")
+	var kept := sim.pecks
+	check(kept >= BarnConfig.CRACKS_FROM_PECK and sim.cracks() > 0.0, "the cracks stay after he leaves")
+	sim.release()
+	sim._go("ricky", BarnConfig.WINDOW)
+	sim._shut_time = 0.0
+	sim._peck_timer = 0.1
+	run(sim, 25.0)
+	check(sim.pecks > kept, "back at the glass, his pecks add to the old cracks")
 
 
 func test_sally() -> void:
@@ -214,7 +219,15 @@ func test_hank() -> void:
 	check(sim.pos["hank"] == "H1" and sim.hank_state == "idle", "he sets off from the doghouse")
 	to_tunnel(sim)
 	check(sim.pos["hank"] == BarnConfig.TUNNEL and sim.hank_state == "chewing", "in the tunnel he starts chewing")
-	run(sim, 10.0)
+	run(sim, 3.0)
+	check(not sim.lights_out(), "the lights are still on before five seconds of chewing")
+	run(sim, 3.0)
+	check(sim.lights_out(), "after five seconds of chewing the lights go out")
+	sim.hold("door")
+	run(sim, 3.0)
+	check(sim.door_pos == 0.0 and not sim.door_shut(), "and the door will not close")
+	sim.release()
+	run(sim, 4.0)
 	check(sim.flicker() > 0.0, "the lights flicker while he chews")
 	sim.toggle_monitor()
 	sim.select_cam("14")
@@ -223,6 +236,11 @@ func test_hank() -> void:
 	sim.select_cam("13")
 	sim.whistle()
 	check(sim.hank_state == "idle" and sim.flicker() == 0.0 and sim.pos["hank"] == BarnConfig.KENNEL, "the whistle on camera 13 sends him home")
+	check(not sim.lights_out(), "the lights come back when he goes")
+	sim.toggle_monitor()
+	sim.hold("door")
+	run(sim, 3.0)
+	check(sim.door_shut(), "and the door works again")
 
 	sim = quiet(3)
 	dead = killer_of(sim)

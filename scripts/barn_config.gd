@@ -70,6 +70,7 @@ const SALLY_MOOD_LAST := Vector2(5.0, 8.0)
 const SALLY_CHEER_SEC := 3.0 ## Watching her lifts it from empty to full in this long.
 const SALLY_HALL := ["S6", DOOR] ## The hall outside your door: shutting it while she is here sends her home.
 const SALLY_MOOD_SENT_HOME := 0.75
+const HANK_BLACKOUT_SEC := 5.0 ## Chewing this long puts the lights out and keeps the door from closing, until he is sent home.
 const HANK_CHEW_SEC := 30.0 ## Chewing time before the out hatch rattles, at level 0.
 const LID_WINDOW_SEC := 2.5 ## Time to shut the out hatch lid.
 const BARNABY_INSIDE_SEC := 20.0
@@ -97,14 +98,14 @@ static func level_for(who: String, night: int, hour: int) -> int:
 	return mini(base + clampi(hour - 1, 0, 3), MAX_LEVEL)
 
 
-## Seconds between pecks: slower early, faster late.
 ## The shortest and longest an ignored Sally stays content on a night.
 static func sally_mood_secs(night: int) -> Vector2:
 	return SALLY_MOOD_FIRST.lerp(SALLY_MOOD_LAST, clampf((night - 1) / float(NIGHT_COUNT - 1), 0.0, 1.0))
 
 
+## Seconds between pecks: slower early, faster late, and twice as slow as the first version of him.
 static func peck_gap(level: int) -> float:
-	return maxf(2.6 - 0.1 * level, 1.0)
+	return 2.0 * maxf(2.6 - 0.1 * level, 1.0)
 
 
 static func chew_seconds(level: int) -> float:
