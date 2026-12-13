@@ -113,7 +113,7 @@ static func night(lamps: Node3D, alley: Node3D, env: Environment, on: bool, own 
 
 static func _in_rooms(p: Vector3, rooms: Array) -> bool:
 	var px := Vector2(p.x / 0.035 + 584.0, p.z / 0.035 + 307.0)
-	return rooms.any(func(room: String) -> bool: return (ROOMS[room] as Rect2).has_point(px))
+	return rooms.any(func(room: String) -> bool: return ROOMS.has(room) and (ROOMS[room] as Rect2).has_point(px))
 
 
 ## A day shift with only some rooms lit (names from ROOMS): every other fitting is out, and its sign. Call after night(..., false).
@@ -193,7 +193,30 @@ const LOOK_TESTS := {
 	3: ["C: darker, same reach", 0.12, 1.0, 0.06, 1.0, 6.0], 4: ["D: darkest, same reach", 0.08, 0.9, 0.05, 1.0, 6.0],
 	5: ["E: C, original cone", 0.12, 1.0, 0.06, 1.0, 0.0], 6: ["F: C, lamps 0.85", 0.12, 0.85, 0.06, 1.0, 6.0],
 	7: ["G: C, wash 0.03", 0.12, 1.0, 0.03, 1.0, 6.0], 8: ["H: C, cone 0 + lamps 0.9", 0.12, 0.9, 0.06, 1.0, 0.0],
+	## I and J add the height falloff: the ceiling and the top of the walls go dark. The 7th entry is the light left at the
+	## top (1 = none taken off); the 8th is where the falloff starts and the 9th where it is complete, metres.
+	9: ["I: H, tighter cones, top 0.45", 0.12, 0.9, 0.04, 1.0, -12.0, 0.45, 1.9, 3.0],
+	10: ["J: I, darker top 0.25", 0.1, 0.9, 0.03, 1.0, -16.0, 0.25, 1.7, 2.8],
+	## K and L fall off instead of cutting: the cones keep their width (a narrow cone leaves a hard edge on the wall),
+	## the lamps are dimmer, and the 10th and 11th entries raise how hard the light fades with distance and toward the cone's edge.
+	11: ["K: dim, soft falloff", 0.12, 0.7, 0.04, 1.0, 6.0, 0.4, 1.6, 3.2, 2.0, 2.5],
+	12: ["L: dimmer, steeper falloff", 0.1, 0.55, 0.03, 1.0, 10.0, 0.3, 1.4, 3.2, 2.6, 3.5],
+	13: ["M: K with brighter lamps", 0.14, 1.1, 0.05, 1.0, 6.0, 0.4, 1.6, 3.2, 2.0, 2.5],
+	15: ["O: I's cones and falloff, N's ambient", 0.14, 0.9, 0.05, 1.0, -12.0, 0.4, 1.9, 3.0],
+	16: ["P: halfway between I and N", 0.14, 1.1, 0.05, 1.0, -4.0, 0.4, 1.7, 3.1, 1.5, 2.5],
+	14: ["N: M, steeper", 0.14, 1.4, 0.05, 1.0, 8.0, 0.4, 1.6, 3.2, 2.6, 3.0],
 }
+const TOP_SHADER := """shader_type spatial;
+render_mode blend_mul, unshaded, depth_draw_never;
+uniform float keep = 0.45;
+uniform float from_y = 1.9;
+uniform float to_y = 3.0;
+varying float wy;
+void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+void fragment() { ALBEDO = vec3(mix(1.0, keep, smoothstep(from_y, to_y, wy))); }
+"""
+## The levels F2 steps through, in order (0 is off): P first, the one picked so far.
+const LOOK_CYCLE := [0, 16, 15, 14, 9, 8]
 const NORMALS_DIR := "res://assets/alley/normals/"
 
 
@@ -210,11 +233,18 @@ static func look_test(lamps: Node3D, env: Environment, level: int) -> void:
 			if not spot.has_meta("base_range"):
 				spot.set_meta("base_range", spot.spot_range)
 				spot.set_meta("base_angle", spot.spot_angle)
+				spot.set_meta("base_att", spot.spot_attenuation)
+				spot.set_meta("base_angle_att", spot.spot_angle_attenuation)
 			spot.spot_range = spot.get_meta("base_range")
 			spot.spot_angle = spot.get_meta("base_angle")
+			spot.spot_attenuation = spot.get_meta("base_att")
+			spot.spot_angle_attenuation = spot.get_meta("base_angle_att")
+	_top_dark(parent, 1.0, 0.0, 0.0)
 	if level == 0:
 		return
 	var d: Array = LOOK_TESTS[level]
+	if d.size() > 6:
+		_top_dark(parent, d[6], d[7], d[8])
 	env.ambient_light_energy *= d[1]
 	var wash_root := Node3D.new()
 	wash_root.name = "LampWash"
@@ -227,7 +257,10 @@ static func look_test(lamps: Node3D, env: Environment, level: int) -> void:
 		if light is SpotLight3D:
 			var spot := light as SpotLight3D
 			spot.spot_range *= d[4]
-			spot.spot_angle = minf(spot.spot_angle + d[5], 85.0)
+			spot.spot_angle = clampf(spot.spot_angle + d[5], 20.0, 85.0)
+			if d.size() > 10:
+				spot.spot_attenuation = d[9]
+				spot.spot_angle_attenuation = d[10]
 			var wash := OmniLight3D.new()
 			wash.light_energy = d[3]
 			wash.omni_range = 3.5
@@ -266,3 +299,24 @@ static func normal_test(alley: Node3D, on: bool) -> void:
 			mi.set_surface_override_material(i, made[m])
 			mi.set_meta("normal_%d" % i, true)
 
+
+
+## Multiplies everything above `from_y` down to `keep` of its light by `to_y` (a material overlay, so it sits on top of the
+## normal-map and dead-fitting overrides). keep >= 1 takes it off. `world` is the node the alley hangs under.
+static func _top_dark(world: Node, keep: float, from_y: float, to_y: float) -> void:
+	var alley := world.get_node_or_null("Alley")
+	if alley == null:
+		alley = world
+	var mat: ShaderMaterial = null
+	if keep < 1.0:
+		var sh := Shader.new()
+		sh.code = TOP_SHADER
+		mat = ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("keep", keep)
+		mat.set_shader_parameter("from_y", from_y)
+		mat.set_shader_parameter("to_y", to_y)
+	for mi: MeshInstance3D in alley.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name).begins_with("al_lamp_"):
+			continue
+		mi.material_overlay = mat
