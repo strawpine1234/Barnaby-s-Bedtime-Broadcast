@@ -1,3 +1,4 @@
+@tool
 class_name BarnConfig
 extends RefCounted
 ## Tuning for Tape 1, Barnaby's Bowling Barn. No power: the pressure is your hands.

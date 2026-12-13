@@ -50,6 +50,8 @@ var _door_time := 0.0 ## How long Barnaby has stood at the door.
 
 func start(which_night: int) -> void:
 	night = which_night
+	Log.info("Barn night %d begins (Ricky %d, Sally %d, Hank %d, Barnaby %d at 12 AM)" % [night,
+			level("ricky"), level("sally"), level("hank"), level("barnaby")])
 
 
 func hour() -> int:
@@ -111,6 +113,8 @@ func cracks() -> float:
 func hold(what: String) -> void:
 	if over or monitor_up or what not in ["door", "shutter"]:
 		return
+	if held != what:
+		Log.debug("t=%.1f holding the %s" % [time, what])
 	held = what
 
 
@@ -122,6 +126,7 @@ func toggle_monitor() -> void:
 	if over:
 		return
 	monitor_up = not monitor_up
+	Log.debug("t=%.1f monitor %s" % [time, "up" if monitor_up else "down"])
 	if monitor_up:
 		held = "" # Your hands are on the monitor.
 	elif pos["barnaby"] == BarnConfig.INSIDE:
@@ -137,6 +142,7 @@ func select_cam(id: String) -> void:
 func whistle() -> void:
 	if over or not watching(BarnConfig.WHISTLE_CAM) or hank_state != "chewing":
 		return
+	Log.debug("t=%.1f dog whistle used" % time)
 	_send_hank_home()
 	cue.emit("dog_whistle")
 
@@ -145,6 +151,7 @@ func whistle() -> void:
 func shut_lid() -> void:
 	if over or hank_state != "hatch":
 		return
+	Log.debug("t=%.1f out hatch lid shut" % time)
 	_send_hank_home()
 	cue.emit("lid_shut")
 
@@ -157,6 +164,7 @@ func tick(delta: float) -> void:
 	time += delta
 	if time >= BarnConfig.NIGHT_LENGTH_SEC:
 		over = true
+		Log.info("Barn night %d survived to 6 AM" % night)
 		won.emit()
 		return
 	_move_parts(delta)
@@ -189,6 +197,7 @@ func _move_parts(delta: float) -> void:
 func _die(who: String) -> void:
 	if not over:
 		over = true
+		Log.info("Barn night %d lost at t=%.1fs (%d AM): %s got in" % [night, time, 12 if hour() == 0 else hour(), who])
 		died.emit(who)
 
 
@@ -214,6 +223,7 @@ func _go(who: String, spot: String) -> bool:
 	if who == "barnaby" and spot == BarnConfig.DOOR:
 		_door_time = 0.0
 	pos[who] = spot
+	Log.debug("t=%.1f %s %s -> %s" % [time, who, from, spot])
 	moved.emit(who, from, spot)
 	if who == "sally" and spot == BarnConfig.SALLY_HALL[0]:
 		cue.emit("giggle") # She has reached your hallway.
@@ -380,6 +390,7 @@ func _moth_go(to: String) -> void:
 	moth_at = to
 	moth_charge = 0.0
 	_moth_dark = 0.0
+	Log.debug("t=%.1f moth %s -> %s" % [time, from, to])
 	moved.emit("moth", from, to)
 
 

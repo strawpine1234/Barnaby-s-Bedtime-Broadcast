@@ -1,0 +1,538 @@
+[gd_scene format=3 uid="uid://dj1mcnuyvf7lo"]
+
+[ext_resource type="Script" uid="uid://d0abagn7kq103" path="res://scripts/alley/alley_world.gd" id="1_5wqf0"]
+[ext_resource type="PackedScene" uid="uid://b25mtagl27yeo" path="res://assets/alley/alley.glb" id="2_gcu2v"]
+[ext_resource type="Texture2D" uid="uid://l23f1luprnf8" path="res://assets/alley/alley_floor_counter_wood.png" id="3_p4nom"]
+[ext_resource type="PackedScene" uid="uid://dnwufvx7jhl5t" path="res://scenes/barn/cast/barnaby.tscn" id="cast_B"]
+[ext_resource type="PackedScene" path="res://scenes/barn/cast/hank.tscn" id="cast_H"]
+[ext_resource type="PackedScene" path="res://scenes/barn/cast/moth.tscn" id="cast_moth"]
+[ext_resource type="PackedScene" path="res://scenes/barn/cast/ricky.tscn" id="cast_R"]
+[ext_resource type="PackedScene" path="res://scenes/barn/cast/sally.tscn" id="cast_S"]
+[ext_resource type="Script" uid="uid://6xupf4p5ud3c" path="res://scripts/alley/alley_stop.gd" id="stop_script"]
+
+[sub_resource type="Environment" id="Environment_8o3e2"]
+resource_local_to_scene = true
+background_mode = 1
+background_color = Color(0.02, 0.02, 0.025, 1)
+ambient_light_source = 2
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_xhf2c"]
+radius = 0.25
+height = 1.7
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mja4y"]
+albedo_color = Color(0.1, 0.1, 0.11, 1)
+roughness = 0.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_7k1kp"]
+material = SubResource("StandardMaterial3D_mja4y")
+size = Vector3(0.15, 0.055, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8i13v"]
+albedo_color = Color(0.02, 0.05, 0.03, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stovr"]
+material = SubResource("StandardMaterial3D_8i13v")
+size = Vector3(0.125, 0.032, 0.004)
+
+[sub_resource type="BoxMesh" id="BoxMesh_f5hhp"]
+material = SubResource("StandardMaterial3D_mja4y")
+size = Vector3(0.02, 0.006, 0.05)
+
+[sub_resource type="BoxMesh" id="BoxMesh_squcb"]
+material = SubResource("StandardMaterial3D_mja4y")
+size = Vector3(0.02, 0.006, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_75dk2"]
+albedo_color = Color(1, 0.9, 0.8, 1)
+albedo_texture = ExtResource("3_p4nom")
+roughness = 0.65
+
+[sub_resource type="BoxMesh" id="BoxMesh_1k16q"]
+material = SubResource("StandardMaterial3D_75dk2")
+size = Vector3(0.17, 0.014, 3.3250003)
+
+[sub_resource type="BoxMesh" id="BoxMesh_nt3ej"]
+material = SubResource("StandardMaterial3D_75dk2")
+size = Vector3(0.12, 0.012, 3.3250003)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_dg5v3"]
+material = SubResource("StandardMaterial3D_75dk2")
+top_radius = 0.013
+bottom_radius = 0.013
+height = 3.3250003
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_n485c"]
+material = SubResource("StandardMaterial3D_75dk2")
+top_radius = 0.013
+bottom_radius = 0.013
+height = 3.3250003
+radial_segments = 8
+
+[node name="AlleyWorld" type="Node3D" unique_id=222223497]
+script = ExtResource("1_5wqf0")
+
+[node name="Alley" parent="." unique_id=1273107318 instance=ExtResource("2_gcu2v")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1413151247]
+environment = SubResource("Environment_8o3e2")
+
+[node name="FlatLight" type="Node3D" parent="." unique_id=1187460718]
+
+[node name="SunWest" type="DirectionalLight3D" parent="FlatLight" unique_id=1608774445]
+transform = Transform3D(0.81915206, -0.46984634, 0.32898995, 0, 0.57357645, 0.81915206, -0.57357645, -0.6710101, 0.46984634, 0, 0, 0)
+light_energy = 0.55
+
+[node name="SunEast" type="DirectionalLight3D" parent="FlatLight" unique_id=1391015820]
+transform = Transform3D(-0.76604444, 0.32139382, -0.5566704, 0, 0.8660254, 0.5, 0.64278764, 0.38302222, -0.66341394, 0, 0, 0)
+light_energy = 0.25
+
+[node name="CamLight" type="SpotLight3D" parent="." unique_id=1132678232]
+visible = false
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 0.18
+light_specular = 0.2
+shadow_enabled = true
+spot_range = 45.0
+spot_attenuation = 0.35
+spot_angle = 11.0
+spot_angle_attenuation = 1.2
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=1436191938]
+floor_snap_length = 0.4
+
+[node name="Shape" type="CollisionShape3D" parent="Player" unique_id=1102799574]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("CapsuleShape3D_xhf2c")
+
+[node name="Head" type="Camera3D" parent="Player" unique_id=427252718]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+current = true
+fov = 70.0
+
+[node name="Torch" type="SpotLight3D" parent="Player/Head" unique_id=345742857]
+transform = Transform3D(0.9997015, 0.0005116689, 0.02442682, 0, 0.99978065, -0.02094242, -0.024432179, 0.020936169, 0.9994822, 0.2, -0.2, -0.05)
+visible = false
+light_color = Color(1, 0.95, 0.84, 1)
+light_energy = 0.25
+shadow_enabled = true
+spot_range = 14.0
+spot_attenuation = 0.8
+spot_angle = 27.0
+spot_angle_attenuation = 1.4
+
+[node name="Ears" type="AudioListener3D" parent="Player/Head" unique_id=1125632012]
+
+[node name="Clicker" type="AudioStreamPlayer" parent="." unique_id=358692416]
+volume_db = -6.0
+
+[node name="Cameras" type="Node3D" parent="." unique_id=700919014]
+
+[node name="Cam1" type="Camera3D" parent="Cameras" unique_id=1811575916]
+transform = Transform3D(-0.7356406, 0.29244176, -0.6109916, 0, 0.90200293, 0.43172988, 0.67737204, 0.31759802, -0.66355, -15.645, 2.9, -8.155)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam2" type="Camera3D" parent="Cameras" unique_id=99418519]
+transform = Transform3D(-0.97741413, 0.12731293, -0.16868003, 0, 0.7981726, 0.60242873, 0.21133275, 0.58882236, -0.7801452, -3.78, 2.9, -7.175)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam3" type="Camera3D" parent="Cameras" unique_id=1932517996]
+transform = Transform3D(-0.6977007, -0.29123625, 0.6545191, 0, 0.9136359, 0.40653345, -0.7163894, 0.28363866, -0.6374444, 26.11, 2.9, -8.19)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam4" type="Camera3D" parent="Cameras" unique_id=1169184113]
+transform = Transform3D(-0.5578749, 0.19823322, -0.8059027, 0, 0.9710548, 0.23885678, 0.829925, 0.1332522, -0.5417271, 16.1, 3, -4.865)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam5" type="Camera3D" parent="Cameras" unique_id=1867899767]
+transform = Transform3D(-0.60827583, 0.3477942, -0.71347016, 0, 0.8988875, 0.4381793, 0.7937257, 0.26653388, -0.5467715, -1.26, 2.9, -4.865)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam6" type="Camera3D" parent="Cameras" unique_id=154277168]
+transform = Transform3D(0.99970984, -0.016062787, 0.017952286, 0, 0.7452369, 0.66679984, -0.024089368, -0.66660637, 0.7450206, -3.71, 2.9, 3.43)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam7" type="Camera3D" parent="Cameras" unique_id=1773665986]
+transform = Transform3D(0.89215714, 0.2360971, -0.38511533, 0, 0.8525434, 0.5226565, 0.45172518, -0.46629173, 0.7606027, -1.19, 2.8, 3.395)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam8" type="Camera3D" parent="Cameras" unique_id=1381317929]
+transform = Transform3D(0.79543173, 0.26055217, -0.5471753, 0, 0.90286523, 0.4299235, 0.6060431, -0.3419748, 0.7181677, 1.61, 2.9, 3.255)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam9" type="Camera3D" parent="Cameras" unique_id=722233740]
+transform = Transform3D(0.76012135, 0.242792, -0.6027168, 0, 0.9275689, 0.37365195, 0.64978117, -0.2840208, 0.70506495, -15.75, 2.9, 8.295)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam10" type="Camera3D" parent="Cameras" unique_id=1720919119]
+transform = Transform3D(-0.55848503, 0.4070512, -0.7227751, 0, 0.871323, 0.4907101, 0.8295146, 0.27405426, -0.4866208, 3.15, 2.8, 5.775)
+keep_aspect = 0
+fov = 78.57881
+
+[node name="Cam11" type="Camera3D" parent="Cameras" unique_id=229031242]
+transform = Transform3D(0.6516707, -0.589711, 0.47703904, 0, 0.6289226, 0.7774679, -0.75850207, -0.5066531, 0.4098504, 26.18, 2.9, 8.225)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam12" type="Camera3D" parent="Cameras" unique_id=217019365]
+transform = Transform3D(-0.7255594, 0.32428953, -0.6069595, 0, 0.882004, 0.4712418, 0.6881595, 0.34191394, -0.63994634, -8.435, 2.9, -4.97)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="Cam13" type="Camera3D" parent="Cameras" unique_id=640815873]
+transform = Transform3D(0.34336427, -0.5494591, 0.7617057, 0, 0.81101346, 0.5850274, -0.93920237, -0.2008775, 0.27847302, 8.085, 2.8, 5.075)
+keep_aspect = 0
+fov = 83.97443
+
+[node name="Cam14" type="Camera3D" parent="Cameras" unique_id=1107814988]
+transform = Transform3D(-1, 0, 0, 0, 0.9058824, 0.42352933, 0, 0.42352933, -0.9058824, -2.205, -0.28, 4.095)
+keep_aspect = 0
+fov = 93.273155
+
+[node name="al_deskclock" type="Node3D" parent="." unique_id=2020178825]
+transform = Transform3D(1.1919793, 0, 0.6337866, 0, 1.35, 0, -0.6337866, 0, 1.1919793, -1.0429996, 0.76, 5.6875)
+visible = false
+
+[node name="Case" type="MeshInstance3D" parent="al_deskclock" unique_id=1013549941]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0275, 0)
+mesh = SubResource("BoxMesh_7k1kp")
+
+[node name="Window" type="MeshInstance3D" parent="al_deskclock" unique_id=829171300]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0285, 0.0355)
+mesh = SubResource("BoxMesh_stovr")
+
+[node name="FootLeft" type="MeshInstance3D" parent="al_deskclock" unique_id=1642141210]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.055, -0.002, 0)
+mesh = SubResource("BoxMesh_f5hhp")
+
+[node name="FootRight" type="MeshInstance3D" parent="al_deskclock" unique_id=1053743344]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.055, -0.002, 0)
+mesh = SubResource("BoxMesh_squcb")
+
+[node name="Digits" type="Label3D" parent="al_deskclock" unique_id=1901845004]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0285, 0.0382)
+pixel_size = 0.00042
+modulate = Color(0.45, 1, 0.55, 1)
+font_size = 64
+outline_size = 0
+
+[node name="al_threshold" type="Node3D" parent="." unique_id=467465479]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.82, 0, -6.8424997)
+
+[node name="Strip" type="MeshInstance3D" parent="al_threshold" unique_id=1551885553]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.007, 0)
+mesh = SubResource("BoxMesh_1k16q")
+
+[node name="StripTop" type="MeshInstance3D" parent="al_threshold" unique_id=1620647004]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+mesh = SubResource("BoxMesh_nt3ej")
+
+[node name="NosingLeft" type="MeshInstance3D" parent="al_threshold" unique_id=359231042]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.06, 0.026, 0)
+mesh = SubResource("CylinderMesh_dg5v3")
+
+[node name="NosingRight" type="MeshInstance3D" parent="al_threshold" unique_id=1453169797]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0.06, 0.026, 0)
+mesh = SubResource("CylinderMesh_n485c")
+
+[node name="Figures" type="Node3D" parent="." unique_id=1847720092]
+
+[node name="STAGE_Barnaby" type="Node3D" parent="Figures" unique_id=65359259]
+script = ExtResource("stop_script")
+who = "B"
+spot = "STAGE"
+
+[node name="Body" parent="Figures/STAGE_Barnaby" unique_id=1217460747 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/STAGE_Barnaby" unique_id=1339939311]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="STAGE_Sally" type="Node3D" parent="Figures" unique_id=247345961]
+script = ExtResource("stop_script")
+who = "S"
+spot = "STAGE"
+
+[node name="Body" parent="Figures/STAGE_Sally" unique_id=1015437562 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/STAGE_Sally" unique_id=737254150]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="PERCH_Ricky" type="Node3D" parent="Figures" unique_id=939884841]
+script = ExtResource("stop_script")
+who = "R"
+spot = "PERCH"
+
+[node name="Body" parent="Figures/PERCH_Ricky" unique_id=616471530 instance=ExtResource("cast_R")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/PERCH_Ricky" unique_id=526094395]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="KENNEL_Hank" type="Node3D" parent="Figures" unique_id=865642125]
+script = ExtResource("stop_script")
+who = "H"
+spot = "KENNEL"
+
+[node name="Body" parent="Figures/KENNEL_Hank" unique_id=1314779275 instance=ExtResource("cast_H")]
+
+[node name="Tag" type="Label3D" parent="Figures/KENNEL_Hank" unique_id=1688088431]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="DOOR_Barnaby" type="Node3D" parent="Figures" unique_id=1167604735]
+script = ExtResource("stop_script")
+who = "B"
+spot = "DOOR"
+
+[node name="Body" parent="Figures/DOOR_Barnaby" unique_id=142576748 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/DOOR_Barnaby" unique_id=2031066888]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="B1" type="Node3D" parent="Figures" unique_id=1567216691]
+script = ExtResource("stop_script")
+who = "B"
+spot = "B1"
+
+[node name="Body" parent="Figures/B1" unique_id=814012330 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/B1" unique_id=424988259]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="B2" type="Node3D" parent="Figures" unique_id=374229470]
+script = ExtResource("stop_script")
+who = "B"
+spot = "B2"
+
+[node name="Body" parent="Figures/B2" unique_id=1998308548 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/B2" unique_id=955606106]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="B3" type="Node3D" parent="Figures" unique_id=1644256221]
+script = ExtResource("stop_script")
+who = "B"
+spot = "B3"
+
+[node name="Body" parent="Figures/B3" unique_id=1563136071 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/B3" unique_id=556868508]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="B4" type="Node3D" parent="Figures" unique_id=1844844287]
+script = ExtResource("stop_script")
+who = "B"
+spot = "B4"
+
+[node name="Body" parent="Figures/B4" unique_id=968090636 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/B4" unique_id=1918275951]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="B5" type="Node3D" parent="Figures" unique_id=1760725901]
+script = ExtResource("stop_script")
+who = "B"
+spot = "B5"
+
+[node name="Body" parent="Figures/B5" unique_id=811250319 instance=ExtResource("cast_B")]
+
+[node name="Tag" type="Label3D" parent="Figures/B5" unique_id=2138595106]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S1" type="Node3D" parent="Figures" unique_id=625701689]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S1"
+
+[node name="Body" parent="Figures/S1" unique_id=2098320316 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S1" unique_id=1200215403]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S2" type="Node3D" parent="Figures" unique_id=872404050]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S2"
+
+[node name="Body" parent="Figures/S2" unique_id=882623872 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S2" unique_id=354211430]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S3" type="Node3D" parent="Figures" unique_id=890041055]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S3"
+
+[node name="Body" parent="Figures/S3" unique_id=848237136 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S3" unique_id=1317211047]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S4" type="Node3D" parent="Figures" unique_id=453876670]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S4"
+
+[node name="Body" parent="Figures/S4" unique_id=974205429 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S4" unique_id=1064442064]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S5" type="Node3D" parent="Figures" unique_id=154354631]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S5"
+
+[node name="Body" parent="Figures/S5" unique_id=498196279 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S5" unique_id=1318219920]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="S6" type="Node3D" parent="Figures" unique_id=185309932]
+script = ExtResource("stop_script")
+who = "S"
+spot = "S6"
+
+[node name="Body" parent="Figures/S6" unique_id=479871051 instance=ExtResource("cast_S")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/S6" unique_id=140277505]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="R1" type="Node3D" parent="Figures" unique_id=1984842463]
+script = ExtResource("stop_script")
+who = "R"
+spot = "R1"
+
+[node name="Body" parent="Figures/R1" unique_id=618716308 instance=ExtResource("cast_R")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/R1" unique_id=270983897]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="R2" type="Node3D" parent="Figures" unique_id=679944273]
+script = ExtResource("stop_script")
+who = "R"
+spot = "R2"
+
+[node name="Body" parent="Figures/R2" unique_id=460430883 instance=ExtResource("cast_R")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/R2" unique_id=1934859685]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="R3" type="Node3D" parent="Figures" unique_id=64344658]
+script = ExtResource("stop_script")
+who = "R"
+spot = "R3"
+
+[node name="Body" parent="Figures/R3" unique_id=581672171 instance=ExtResource("cast_R")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+
+[node name="Tag" type="Label3D" parent="Figures/R3" unique_id=1209598381]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="H1" type="Node3D" parent="Figures" unique_id=150310158]
+script = ExtResource("stop_script")
+who = "H"
+spot = "H1"
+
+[node name="Body" parent="Figures/H1" unique_id=898926924 instance=ExtResource("cast_H")]
+
+[node name="Tag" type="Label3D" parent="Figures/H1" unique_id=1211091844]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="H2" type="Node3D" parent="Figures" unique_id=1588074891]
+script = ExtResource("stop_script")
+who = "H"
+spot = "H2"
+
+[node name="Body" parent="Figures/H2" unique_id=1865977017 instance=ExtResource("cast_H")]
+
+[node name="Tag" type="Label3D" parent="Figures/H2" unique_id=809943526]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="H3" type="Node3D" parent="Figures" unique_id=879987583]
+script = ExtResource("stop_script")
+who = "H"
+spot = "H3"
+
+[node name="Body" parent="Figures/H3" unique_id=1005471878 instance=ExtResource("cast_H")]
+
+[node name="Tag" type="Label3D" parent="Figures/H3" unique_id=1028960024]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="H4" type="Node3D" parent="Figures" unique_id=348052555]
+script = ExtResource("stop_script")
+who = "H"
+spot = "H4"
+
+[node name="Body" parent="Figures/H4" unique_id=1801928141 instance=ExtResource("cast_H")]
+
+[node name="Tag" type="Label3D" parent="Figures/H4" unique_id=1105235831]
+pixel_size = 0.004
+billboard = 1
+font_size = 48
+
+[node name="Moth" parent="Figures" unique_id=1082586858 instance=ExtResource("cast_moth")]
+visible = false

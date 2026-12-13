@@ -1,0 +1,209 @@
+[gd_scene format=3 uid="uid://8pemaiklx4rp"]
+
+[ext_resource type="Script" uid="uid://c5l6ksps2l7p5" path="res://scripts/barn_view.gd" id="1_et6ea"]
+[ext_resource type="PackedScene" path="res://scenes/barn/alley_world.tscn" id="1_t5ygg"]
+[ext_resource type="AudioStream" uid="uid://cf1x2m56vvcmc" path="res://assets/alley/spurs.wav" id="3_nw2rq"]
+[ext_resource type="AudioStream" uid="uid://b8vuoxmb7qgde" path="res://assets/audio/barn_whistle.wav" id="4_yeeyx"]
+[ext_resource type="AudioStream" uid="uid://dirseall4wdcw" path="res://assets/audio/barn_slam.wav" id="5_f7nr8"]
+[ext_resource type="Shader" uid="uid://bjfo1y36rk2ro" path="res://shaders/cctv.gdshader" id="6_o185b"]
+[ext_resource type="Script" uid="uid://c45ps1yof4okn" path="res://scripts/camcorder_layer.gd" id="7_o0w2v"]
+[ext_resource type="Script" uid="uid://c0psafg8xku14" path="res://scripts/pause_menu.gd" id="8_2yc3s"]
+[ext_resource type="Shader" uid="uid://qqmf5876qmju" path="res://shaders/signal_lost.gdshader" id="9_jfuhg"]
+[ext_resource type="SystemFont" path="res://scenes/barn/hud_font.tres" id="10_4rdqo"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nw2rq"]
+albedo_color = Color(0.75, 0.8, 0.85, 1)
+emission_enabled = true
+emission = Color(0.45, 0.5, 0.55, 1)
+
+[sub_resource type="ImmediateMesh" id="ImmediateMesh_yeeyx"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_f7nr8"]
+shader = ExtResource("6_o185b")
+shader_parameter/bulge = 0.1
+shader_parameter/gain = 1.0
+shader_parameter/color_left = 0.8
+shader_parameter/blood = 0.0
+shader_parameter/noise = 0.035
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_o185b"]
+shader = ExtResource("9_jfuhg")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_o0w2v"]
+bg_color = Color(0.04, 0.04, 0.05, 0.96)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.94, 0.76, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_2yc3s"]
+bg_color = Color(0.45, 0.1, 0.08, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.94, 0.76, 1)
+
+[node name="BarnView" type="Control" unique_id=1467394221]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("1_et6ea")
+
+[node name="World" parent="." unique_id=222223497 instance=ExtResource("1_t5ygg")]
+
+[node name="Spurs" type="AudioStreamPlayer3D" parent="World" unique_id=371144263]
+stream = ExtResource("3_nw2rq")
+unit_size = 7.0
+
+[node name="Whistle" type="AudioStreamPlayer3D" parent="World" unique_id=432003178]
+stream = ExtResource("4_yeeyx")
+unit_size = 7.0
+
+[node name="Cracks" type="MeshInstance3D" parent="World" unique_id=1398724037]
+material_override = SubResource("StandardMaterial3D_nw2rq")
+cast_shadow = 0
+mesh = SubResource("ImmediateMesh_yeeyx")
+
+[node name="Slam" type="AudioStreamPlayer" parent="." unique_id=1096784937]
+stream = ExtResource("5_f7nr8")
+
+[node name="Slide" type="AudioStreamPlayer" parent="." unique_id=617348159]
+volume_db = -2.0
+
+[node name="Scream" type="AudioStreamPlayer" parent="." unique_id=1273832024]
+volume_db = -3.0
+
+[node name="Cctv" type="ColorRect" parent="." unique_id=542460531]
+material = SubResource("ShaderMaterial_f7nr8")
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Camcorder" type="Control" parent="." unique_id=1428220819]
+anchors_preset = 0
+script = ExtResource("7_o0w2v")
+
+[node name="Hud" type="Control" parent="." unique_id=257957815]
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="ScareMenu" type="PanelContainer" parent="." unique_id=1665592380]
+visible = false
+layout_mode = 0
+offset_left = 502.0
+offset_top = 190.0
+offset_right = 502.0
+offset_bottom = 190.0
+
+[node name="Edge" type="MarginContainer" parent="ScareMenu" unique_id=1949341206]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="Rows" type="VBoxContainer" parent="ScareMenu/Edge" unique_id=831267439]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="ScareMenu/Edge/Rows" unique_id=1619243219]
+layout_mode = 2
+text = "JUMPSCARES"
+horizontal_alignment = 1
+
+[node name="Barnaby" type="Button" parent="ScareMenu/Edge/Rows" unique_id=857165124]
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+focus_mode = 0
+text = "1   Barnaby"
+
+[node name="Sally" type="Button" parent="ScareMenu/Edge/Rows" unique_id=1681828907]
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+focus_mode = 0
+text = "2   Sally"
+
+[node name="Ricky" type="Button" parent="ScareMenu/Edge/Rows" unique_id=503949301]
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+focus_mode = 0
+text = "3   Ricky"
+
+[node name="Hank" type="Button" parent="ScareMenu/Edge/Rows" unique_id=1768714229]
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+focus_mode = 0
+text = "4   Hank"
+
+[node name="Hint" type="Label" parent="ScareMenu/Edge/Rows" unique_id=1178056405]
+layout_mode = 2
+text = "F2 or Esc to close"
+horizontal_alignment = 1
+
+[node name="PauseMenu" type="Control" parent="." unique_id=1575824333]
+anchors_preset = 0
+script = ExtResource("8_2yc3s")
+
+[node name="Lost" type="Control" parent="." unique_id=1557626664]
+visible = false
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Snow" type="ColorRect" parent="Lost" unique_id=368479607]
+material = SubResource("ShaderMaterial_o185b")
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Title" type="Label" parent="Lost" unique_id=1482577744]
+layout_mode = 0
+offset_top = 250.0
+offset_right = 1280.0
+offset_bottom = 350.0
+theme_override_colors/font_color = Color(1, 0.94, 0.76, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 18
+theme_override_fonts/font = ExtResource("10_4rdqo")
+theme_override_font_sizes/font_size = 84
+text = "SIGNAL LOST"
+horizontal_alignment = 1
+
+[node name="Buttons" type="HBoxContainer" parent="Lost" unique_id=1429424608]
+layout_mode = 0
+offset_top = 440.0
+offset_right = 1280.0
+offset_bottom = 500.0
+theme_override_constants/separation = 40
+alignment = 1
+
+[node name="Retry" type="Button" parent="Lost/Buttons" unique_id=999694605]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+focus_mode = 0
+theme_override_fonts/font = ExtResource("10_4rdqo")
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("StyleBoxFlat_o0w2v")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_2yc3s")
+theme_override_styles/hover = SubResource("StyleBoxFlat_2yc3s")
+text = "RETRY"
+
+[node name="Menu" type="Button" parent="Lost/Buttons" unique_id=1534740740]
+custom_minimum_size = Vector2(280, 60)
+layout_mode = 2
+focus_mode = 0
+theme_override_fonts/font = ExtResource("10_4rdqo")
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("StyleBoxFlat_o0w2v")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_2yc3s")
+theme_override_styles/hover = SubResource("StyleBoxFlat_2yc3s")
+text = "BACK TO MENU"
+
+[connection signal="draw" from="Hud" to="." method="_draw_hud"]

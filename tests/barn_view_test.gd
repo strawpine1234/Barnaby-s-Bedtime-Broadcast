@@ -20,7 +20,7 @@ func frames(count: int) -> void:
 
 ## A night with nobody moving unless the test moves them.
 func night(number: int, results: Array) -> BarnView:
-	var view := BarnView.new()
+	var view := BarnView.create()
 	view.start(number)
 	view.finished.connect(func(survived: bool) -> void: results.append(survived))
 	root.add_child(view)

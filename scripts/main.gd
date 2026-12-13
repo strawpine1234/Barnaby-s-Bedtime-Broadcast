@@ -124,6 +124,7 @@ func _test_menu(tab := 0) -> void:
 
 
 func show_title() -> void:
+	Log.info("Screen: title")
 	var view := TitleView.new()
 	view.night_chosen.connect(start_night)
 	view.barn_night_chosen.connect(start_barn_shift)
@@ -169,6 +170,7 @@ func _game_over(buttons: Array) -> void:
 
 
 func start_night(night: int) -> void:
+	Log.info("Screen: Tape 2 desk night %d" % night)
 	var view := NightView.new()
 	view.sim.start(night)
 	view.with_call = true
@@ -180,6 +182,7 @@ func start_night(night: int) -> void:
 
 
 func _on_night_finished(survived: bool, night: int) -> void:
+	Log.info("Tape 2 desk night %d %s" % [night, "survived" if survived else "lost"])
 	if not survived:
 		_game_over([["Retry night %d" % night, start_night.bind(night)], ["Title", show_title]])
 		return
@@ -192,6 +195,7 @@ func start_barn_shift(night: int) -> void:
 	if not BarnDay.JOBS.has(night):
 		start_barn_night(night)
 		return
+	Log.info("Screen: Tape 1 day shift %d (job: %s)" % [night, BarnDay.JOBS[night]])
 	var view := BarnDay.new()
 	view.start(night)
 	view.finished.connect(start_barn_night.bind(night))
@@ -200,7 +204,8 @@ func start_barn_shift(night: int) -> void:
 
 
 func start_barn_night(night: int) -> void:
-	var view := BarnView.new()
+	Log.info("Screen: Tape 1 night %d" % night)
+	var view := BarnView.create()
 	view.start(night)
 	view.finished.connect(_on_barn_night_finished.bind(night))
 	view.retry_pressed.connect(start_barn_night.bind(night))
@@ -210,6 +215,7 @@ func start_barn_night(night: int) -> void:
 
 
 func _on_barn_night_finished(survived: bool, night: int) -> void:
+	Log.info("Tape 1 night %d %s" % [night, "survived" if survived else "lost"])
 	if not survived:
 		return # The view stays up with its own "signal lost" screen.
 	SaveData.complete_barn_night(night)
@@ -224,6 +230,7 @@ TAPE 1 COMPLETE")
 
 
 func start_objective(number: int) -> void:
+	Log.info("Screen: Tape 2 after-hours job %d (%s)" % [number, ObjectiveData.job(number)["title"]])
 	# Every after-hours job is played in 3D.
 	var walk := Objective3D.new()
 	walk.number = number
@@ -233,6 +240,7 @@ func start_objective(number: int) -> void:
 
 
 func _on_objective_finished(survived: bool, number: int) -> void:
+	Log.info("Tape 2 job %d %s" % [number, "completed" if survived else "failed"])
 	if not survived:
 		_game_over([["Try again: %s" % ObjectiveData.job(number)["title"],
 				start_objective.bind(number)], ["Title", show_title]])

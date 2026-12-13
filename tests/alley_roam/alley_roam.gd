@@ -117,7 +117,7 @@ func _tick_hank(delta: float) -> void:
 
 
 ## The walkthrough also labels each camera and has a map view from above.
-func _build_cameras() -> void:
+func _collect_cameras() -> void:
 	super()
 	for n: String in CAMS:
 		var d: Array = CAMS[n]

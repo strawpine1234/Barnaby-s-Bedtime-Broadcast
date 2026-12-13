@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/alley/cast/ricky.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/alley/alley_figure.gd" id="2_figure"]
+[ext_resource type="Mesh" path="res://scenes/barn/cast/eye_dot.tres" id="3_dot"]
+
+[node name="RICKY" instance=ExtResource("1_model")]
+script = ExtResource("2_figure")
+scale = Vector3(1.2, 1.2, 1.2)
+who = "R"
+
+[node name="Eyes" type="Node3D" parent="j_root/j_neck"]
+unique_name_in_owner = true
+visible = false
+
+[node name="Eye1" type="MeshInstance3D" parent="j_root/j_neck/Eyes"]
+transform = Transform3D(0.92049664, 0.020437064, -0.3902156, 0, 0.99863136, 0.052302092, 0.3907504, -0.0481439, 0.91923684, -0.0572, 0.0974, 0.0995)
+extra_cull_margin = 0.5
+cast_shadow = 0
+mesh = ExtResource("3_dot")
+
+[node name="Eye2" type="MeshInstance3D" parent="j_root/j_neck/Eyes"]
+transform = Transform3D(0.92049664, -0.020437064, 0.3902156, 0, 0.99863136, 0.052302092, -0.3907504, -0.0481439, 0.91923684, 0.0572, 0.0974, 0.0995)
+extra_cull_margin = 0.5
+cast_shadow = 0
+mesh = ExtResource("3_dot")

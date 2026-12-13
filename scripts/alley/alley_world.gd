@@ -7,9 +7,9 @@ extends Node3D
 
 ## Walk around the grey Tape 1 alley to test the layout. Not part of the game (tests/ is left out of builds).
 ## alley.glb comes from blender/barn/alley_export.py. Positions here are in the floor sketch's pixels.
-const S := 0.035 ## Metres per sketch pixel, as in alley_blockout.py.
-const EYE := 1.55
-const START := Vector2(590, 486) ## The guard's chair.
+const S := AlleySpots.S ## Metres per sketch pixel, as in alley_blockout.py.
+const EYE := AlleySpots.EYE
+const START := AlleySpots.START ## The guard's chair.
 ## Camera number: [point, looks at, height, aim height, lens mm], copied from alley_blockout.py.
 const CAMS := {
 	"1": [Vector2(137, 74), Vector2(230, 175), 2.9, 0.6, 17], "2": [Vector2(476, 102), Vector2(492, 176), 2.9, 0.9, 17],
@@ -20,17 +20,7 @@ const CAMS := {
 	"11": [Vector2(1332, 542), Vector2(1190, 420), 2.9, -5.2, 17], "12": [Vector2(343, 165), Vector2(435, 262), 2.9, 0.4, 17],
 	"13": [Vector2(815, 452), Vector2(722, 418), 2.8, 0.3, 20], "14": [Vector2(521, 424), Vector2(521, 468), -0.28, -1.0, 17],
 }
-## Every spot: [point, floor height]. STOPS in alley_routes.py, plus the four homes.
-const SPOTS := {
-	"STAGE": [Vector2(1313, 330), 0.6], "PERCH": [Vector2(491, 174), 0.4], "KENNEL": [Vector2(1219, 524), 0.05],
-	"DOOR": [Vector2(584, 390.4), 0.0], # Right outside the drop door.
-	"B1": [Vector2(1297, 146), 0.0], "B2": [Vector2(1135, 253), 0.12], "B3": [Vector2(677, 272), 0.0],
-	"B4": [Vector2(702, 236), 0.0], "B5": [Vector2(477, 240), 0.0],
-	"S1": [Vector2(1230, 128), 0.0], "S2": [Vector2(189, 212), 0.0], "S3": [Vector2(298, 428), 0.0],
-	"S4": [Vector2(510, 350), 0.0], "S5": [Vector2(399, 259), 0.0], "S6": [Vector2(606, 350), 0.0],
-	"R1": [Vector2(241, 126), 0.0], "R2": [Vector2(162, 441), 0.0], "R3": [Vector2(488.6, 464.5), 0.0],
-	"H1": [Vector2(848, 532), 0.0], "H2": [Vector2(886, 447), 0.0], "H3": [Vector2(771, 404), 0.0], "H4": [Vector2(521, 465), -1.4],
-}
+const SPOTS := AlleySpots.SPOTS ## Every spot: [point, floor height]. Where the stops are is in alley_spots.gd.
 ## Office mode: the things you shut by clicking and holding on them, by the name of the model the crosshair is on.
 ## Area names for the screen, first match wins.
 const AREAS := [
@@ -54,23 +44,26 @@ const MOTH_AT := {"5": Vector2(635, 250), "6": Vector2(501, 353), "9": Vector2(3
 const HATCH_OPEN_DEG := 17.0 ## How far the out hatch's lid stands open in alley.glb.
 const LOOK_YAW := Vector2(-140.0, 100.0) ## Degrees right and left of straight ahead you can turn in the office.
 const LOOK_PITCH := Vector2(-50.0, 35.0)
-var player: CharacterBody3D
-var head: Camera3D
-var cams := {}
-var figures := Node3D.new()
+## Everything below marked "scene" is placed in the editor (scenes/barn/alley_world.tscn); change it there, not here.
+@onready var player: CharacterBody3D = $Player # scene
+@onready var head: Camera3D = $Player/Head # scene
+@onready var torch: SpotLight3D = $Player/Head/Torch ## The flashlight, carried in night mode. Scene.
+@onready var figures: Node3D = $Figures ## An AlleyStop for every stop, and the moth. Scene.
+@onready var world: Node3D = $Alley # scene: alley.glb
+@onready var env: Environment = $WorldEnvironment.environment # scene
+@onready var flat: Node3D = $FlatLight # scene
+@onready var cam_light: SpotLight3D = $CamLight # scene
+@onready var clicker: AudioStreamPlayer = $Clicker ## The flashlight's switch. Scene.
+@onready var desk_clock: Node3D = $al_deskclock # scene
+@onready var _clock_text: Label3D = $al_deskclock/Digits # scene
+var cams := {} ## Camera number (as text) to the Camera3D named Cam<number> under $Cameras in the scene.
 var ceiling: Array[Node] = []
 var view := "walk" ## walk, cams, map
 var cam := "1"
-var env: Environment
 var lamps: Node3D
-var flat: Node3D
 var lit := true
-var cam_light: SpotLight3D
 var night := false ## Every light turned down to AlleyLights.NIGHT.
-var world: Node3D
-var torch: SpotLight3D ## The flashlight, carried in night mode.
 var torch_on := true
-var clicker: AudioStreamPlayer ## The flashlight's switch.
 var slab: Node3D
 var shutter: Node3D
 var lid: Node3D ## The out hatch's lid, in the guard post.
@@ -85,14 +78,14 @@ var fig_groups: Array = [] ## [group, who letter, spot, model, name tag] for eve
 
 ## Sketch pixels and a height to world metres (Blender's north, +Y, is -Z here).
 static func at(p: Vector2, y := 0.0) -> Vector3:
-	return Vector3((p.x - 584.0) * S, y, (p.y - 307.0) * S)
+	return AlleySpots.at(p, y)
 
 
 func _ready() -> void:
+	_collect_cameras()
 	_build_world()
-	_build_player()
-	_build_cameras()
-	_build_figures()
+	go_to_post()
+	_collect_figures()
 
 
 func _paint(color: Color, unshaded := false) -> StandardMaterial3D:
@@ -180,53 +173,6 @@ func tick_window_ricky(delta: float, timer: float) -> void:
 ## A small digital clock on the guard's desk, at its left end, left of the keyboard and turned to face the chair: its green
 ## digits show the time of the night (12:00 AM to 6:00 AM). set_clock() updates it; until then it stays hidden.
 const CLOCK_AT := Vector2(554.2, 469.5)
-var desk_clock: Node3D
-var _clock_text: Label3D
-
-func _build_desk_clock() -> void:
-	desk_clock = Node3D.new()
-	desk_clock.name = "al_deskclock"
-	desk_clock.position = at(CLOCK_AT, 0.76)
-	desk_clock.rotation.y = deg_to_rad(28.0)
-	desk_clock.scale = Vector3.ONE * 1.35
-	desk_clock.visible = false
-	add_child(desk_clock)
-	var case := StandardMaterial3D.new()
-	case.albedo_color = Color(0.1, 0.1, 0.11)
-	case.roughness = 0.5
-	var body := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.15, 0.055, 0.07)
-	box.material = case
-	body.mesh = box
-	body.position.y = 0.0275
-	desk_clock.add_child(body)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.02, 0.05, 0.03)
-	var window := MeshInstance3D.new()
-	var pane := BoxMesh.new()
-	pane.size = Vector3(0.125, 0.032, 0.004)
-	pane.material = glass
-	window.mesh = pane
-	window.position = Vector3(0, 0.0285, 0.0355)
-	desk_clock.add_child(window)
-	for x: float in [-0.055, 0.055]: # Two little feet.
-		var foot := MeshInstance3D.new()
-		var peg := BoxMesh.new()
-		peg.size = Vector3(0.02, 0.006, 0.05)
-		peg.material = case
-		foot.mesh = peg
-		foot.position = Vector3(x, -0.002, 0.0)
-		desk_clock.add_child(foot)
-	_clock_text = Label3D.new()
-	_clock_text.pixel_size = 0.00042
-	_clock_text.font_size = 64
-	_clock_text.outline_size = 0
-	_clock_text.modulate = Color(0.45, 1.0, 0.55)
-	_clock_text.shaded = false
-	_clock_text.position = Vector3(0, 0.0285, 0.0382)
-	desk_clock.add_child(_clock_text)
-
 
 ## Show the clock at this many seconds into the night (an hour is BarnConfig.HOUR_LENGTH_SEC long).
 func set_clock(seconds: float) -> void:
@@ -239,41 +185,6 @@ func set_clock(seconds: float) -> void:
 	_clock_text.text = "%d:%02d AM" % [12 if h == 0 else h, m]
 
 
-## A wooden cover strip over the join where the arcade's planks meet the carpet of the corridor north of the
-## maintenance room (sketch x = 332, y 64 to 159), with a rounded edge each side so nothing catches the eye.
-func _build_threshold() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_texture = load("res://assets/alley/alley_floor_counter_wood.png")
-	wood.albedo_color = Color(1.0, 0.9, 0.8)
-	wood.roughness = 0.65
-	var from := at(Vector2(332, 64), 0.0)
-	var to := at(Vector2(332, 159), 0.0)
-	var length := absf(to.z - from.z)
-	var mid := (from + to) / 2.0
-	var holder := Node3D.new()
-	holder.name = "al_threshold"
-	holder.position = mid
-	add_child(holder)
-	for part: Array in [[0.17, 0.014, 0.0], [0.12, 0.012, 0.014]]: # width, height, bottom
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(part[0], part[1], length)
-		mesh.material = wood
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.position.y = part[2] + part[1] / 2.0
-		holder.add_child(mi)
-	for k in [-1, 1]: # A rounded nosing down each long edge.
-		var round_ := CylinderMesh.new()
-		round_.top_radius = 0.013
-		round_.bottom_radius = 0.013
-		round_.height = length
-		round_.radial_segments = 8
-		round_.material = wood
-		var rod := MeshInstance3D.new()
-		rod.mesh = round_
-		rod.rotation_degrees = Vector3(90, 0, 0)
-		rod.position = Vector3(0.06 * k, 0.026, 0.0)
-		holder.add_child(rod)
 
 
 ## The window's dirt, on one flat sheet filling the opening. Unlit, so it can't glare.
@@ -338,56 +249,33 @@ static func _grime_picture() -> Image:
 	return img
 
 
+## The cameras are Cam1 to Cam14 under $Cameras in the scene (their poses are placed there; CAMS above only
+## feeds the map's button positions and must agree with them).
+func _collect_cameras() -> void:
+	for c: Camera3D in $Cameras.get_children():
+		cams[c.name.trim_prefix("Cam")] = c
+
+
+## What the scene cannot hold: things read off the imported alley.glb and the lamps built from it.
 func _build_world() -> void:
-	var alley: Node3D = load("res://assets/alley/alley.glb").instantiate()
-	add_child(alley)
-	world = alley
-	for mi: MeshInstance3D in alley.find_children("*", "MeshInstance3D", true, false):
+	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		if mi.name.begins_with("al_ceilcov"):
 			ceiling.append(mi) # Hidden on the map; nothing to bump into.
 		elif not mi.name.begins_with("al_floorcov") and not mi.name.begins_with("al_doorcurtain") and not mi.name.begins_with("al_lamp_"): # Floor coverings, cloth you brush past, light fittings.
 			mi.create_convex_collision()
 	# The office window is nearly clear, and unlit: your flashlight would otherwise turn the pane into a wall of glare.
-	var pane: MeshInstance3D = alley.find_child("al_oneway_glass", true, false)
+	var pane: MeshInstance3D = world.find_child("al_oneway_glass", true, false)
 	pane.visible = false # Its box has no useful UVs, so a flat grimy sheet stands in for it.
 	_build_grime(pane.global_transform * pane.get_aabb())
-	slab = alley.find_child("al_drop_door", true, false)
-	shutter = alley.find_child("al_shutter", true, false) # Both slide straight down: the door 2.15 m, the shutter 1.5 m.
+	slab = world.find_child("al_drop_door", true, false)
+	shutter = world.find_child("al_shutter", true, false) # Both slide straight down: the door 2.15 m, the shutter 1.5 m.
 	# The lid turns about the hinge pin, which is its node's origin; Blender's +Y is -Z here.
-	lid = alley.find_child("al_hatch_out_lid", true, false)
+	lid = world.find_child("al_hatch_out_lid", true, false)
 	lid_open = lid.transform.basis
 	lid_shut = Basis((lid_open * Vector3(0, 0, -1)).normalized(), deg_to_rad(HATCH_OPEN_DEG)) * lid_open
 
-	_build_threshold()
-	_build_desk_clock()
 	AlleyLights.quality(get_viewport())
-	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.02, 0.025)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	lamps = AlleyLights.build(self, alley, at(SPOTS["STAGE"][0], 0.9))
-	flat = Node3D.new() # The old even light, to compare against with L.
-	add_child(flat)
-	for turn: Vector3 in [Vector3(-55, 35, 0), Vector3(-30, -140, 0)]:
-		var sun := DirectionalLight3D.new()
-		sun.rotation_degrees = turn
-		sun.light_energy = 0.55 if turn.y > 0 else 0.25
-		flat.add_child(sun)
-	cam_light = SpotLight3D.new()
-	cam_light.light_energy = CAM_LIGHT
-	cam_light.light_color = Color(1.0, 0.93, 0.8)
-	cam_light.light_specular = 0.2
-	cam_light.spot_range = 45.0 # To the far end of the lanes, faintly.
-	cam_light.spot_attenuation = 0.35
-	cam_light.spot_angle = 11.0
-	cam_light.spot_angle_attenuation = 1.2
-	cam_light.shadow_enabled = true
-	cam_light.shadow_bias = 0.03
-	cam_light.visible = false
-	add_child(cam_light)
+	lamps = AlleyLights.build(self, world, at(SPOTS["STAGE"][0], 0.9))
 	set_lit(true)
 
 
@@ -434,42 +322,6 @@ func set_night(on: bool) -> void:
 	set_lit(true)
 
 
-func _build_player() -> void:
-	player = CharacterBody3D.new()
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.25
-	capsule.height = 1.7
-	shape.shape = capsule
-	shape.position.y = 0.85
-	player.add_child(shape)
-	player.floor_snap_length = 0.4
-	head = Camera3D.new()
-	head.position.y = EYE
-	head.fov = 70
-	head.near = 0.05
-	player.add_child(head)
-	torch = SpotLight3D.new()
-	torch.position = Vector3(0.2, -0.2, -0.05) # Held low on the right, so its shadows show.
-	torch.rotation_degrees = Vector3(1.2, 1.4, 0) # Aimed back to the middle of the view.
-	torch.light_color = Color(1.0, 0.95, 0.84)
-	torch.light_energy = TORCH_LIGHT
-	torch.spot_range = 14.0
-	torch.spot_angle = 27.0
-	torch.spot_angle_attenuation = 1.4
-	torch.spot_attenuation = 0.8
-	torch.shadow_enabled = true
-	torch.shadow_bias = 0.03
-	torch.visible = false
-	head.add_child(torch)
-	clicker = AudioStreamPlayer.new()
-	clicker.volume_db = -6.0
-	add_child(clicker)
-	add_child(player)
-	go_to_post()
-	head.make_current()
-
-
 ## Only while walking at night: it is in your hand, not on the cameras or the map.
 func _show_torch() -> void:
 	if torch:
@@ -509,51 +361,20 @@ func aim() -> String:
 	return ""
 
 
-func _build_cameras() -> void:
-	for n: String in CAMS:
-		var d: Array = CAMS[n]
-		var c := Camera3D.new()
-		c.keep_aspect = Camera3D.KEEP_WIDTH
-		c.fov = rad_to_deg(2.0 * atan(18.0 / d[4]))
-		c.near = 0.05
-		add_child(c)
-		c.look_at_from_position(at(d[0], d[2]), at(d[1], d[3]))
-		cams[n] = c
-
-
-func _build_figures() -> void:
-	add_child(figures)
-	var heights := {"B": 1.56, "S": 1.10, "R": 1.07, "H": 0.93}
-	var homes := {"STAGE": [["B", Vector2(1313, 330)], ["S", Vector2(1313, 292)]], "PERCH": [["R", Vector2(491, 174)]], "KENNEL": [["H", Vector2(1219, 524)]], "DOOR": [["B", Vector2(584, 390.4)]]}
-	for spot: String in SPOTS:
-		var floor_y: float = SPOTS[spot][1]
-		for entry: Array in homes.get(spot, [[spot[0], SPOTS[spot][0]]]):
-			var who: String = entry[0]
-			var base := at(entry[1], floor_y)
-			var group := Node3D.new()
-			figures.add_child(group)
-			var body := AlleyCast.figure(who)
-			group.add_child(body)
-			_pose(body, who, spot, base)
-			var tag := Label3D.new()
-			tag.text = spot if spot.length() == 2 else {"B": "Barnaby", "S": "Sally", "R": "Ricky", "H": "Hank"}[who]
-			tag.pixel_size = 0.004
-			tag.font_size = 48
-			tag.outline_size = 12
-			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			var tall: float = 1.0 if spot == "B3" else heights[who] * AlleyCast.SIZE[who] + 0.2 # At B3 he is right under the camera.
-			tag.position = Vector3(body.position.x, base.y + tall, body.position.z)
-			group.add_child(tag)
-			fig_groups.append([group, who, spot, body, tag])
+## The figures are in the scene: an AlleyStop for each stop, which places and poses its own figure. This gathers them
+## for the rules as [stop, who letter, spot, model, name tag].
+func _collect_figures() -> void:
+	for node: Node in figures.get_children():
+		if node is AlleyStop:
+			var stop := node as AlleyStop
+			fig_groups.append([stop, stop.who, stop.spot, stop.body, stop.tag])
 	_show_eyes()
-	moth = moth_model()
-	moth.visible = false
-	figures.add_child(moth)
+	moth = $Figures/Moth
 
 
 ## The moth, wings folded, standing at the origin facing +Z.
 static func moth_model() -> Node3D:
-	return (load("res://assets/alley/cast/moth.glb") as PackedScene).instantiate()
+	return AlleyCast.MOTH.instantiate()
 
 
 ## Stands him at one of MOTH_AT's places (a camera number, "hall" or "window") facing whoever sees him there, or hides him.
@@ -574,25 +395,6 @@ func moth_lit() -> bool:
 	return _beam_hits([moth.global_position + Vector3(0, 1.5, 0), moth.global_position + Vector3(0, 2.4, 0)])
 
 
-## Puts a figure in its spot's pose (AlleyPoses), resting on whatever is under it and staring into its camera
-## (outside the door, where there is no camera, at the guard).
-func _pose(body: Node3D, who: String, spot: String, base: Vector3) -> void:
-	var d: Array = AlleyPoses.SPOTS.get(who + "/" + spot, AlleyPoses.SPOTS[spot])
-	base += Vector3(d[1].x, 0, d[1].y)
-	if d[2] != null:
-		base.y = d[2]
-	var yaw_to := 0.0
-	if d[3] != "":
-		var to: Vector3 = cams[d[3]].global_position - base
-		yaw_to = atan2(to.x, to.z)
-	AlleyPoses.apply(body, who, d[0])
-	body.position = base
-	body.rotation.y = yaw_to + deg_to_rad(d[4])
-	body.position.y += base.y - AlleyPoses.lowest(body)
-	var seen: Vector3 = cams[BarnConfig.SPOT_CAM[spot]].global_position if BarnConfig.SPOT_CAM.has(spot) and spot != "R3" else at(START, EYE) # At the window he looks in at the guard.
-	AlleyPoses.stare(body, who, d[0], seen)
-
-
 ## Eye pinpoints only in the dark: at night, and not while your flashlight is on that character.
 ## The name tags are the other way about, as they would glow.
 func _show_eyes() -> void:
@@ -600,14 +402,14 @@ func _show_eyes() -> void:
 	for entry: Array in fig_groups:
 		var body: Node3D = entry[3]
 		entry[4].visible = not (night and lit)
-		AlleyCast.set_dark(body, dark and not _torch_on_figure(body))
+		(body as AlleyFigure).set_dark(dark and not _torch_on_figure(body))
 
 
 ## Whether your flashlight, or the beam of the camera you are watching, is on that character.
 func _torch_on_figure(body: Node3D) -> bool:
 	if not body.is_visible_in_tree():
 		return false
-	var eyes: Node3D = body.get_meta("eyes")
+	var eyes: Node3D = (body as AlleyFigure).eyes
 	var face: Vector3 = eyes.get_child(0).global_position
 	return _beam_hits([face, body.global_position.lerp(face, 0.6)])
 

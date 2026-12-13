@@ -1,3 +1,4 @@
+@tool
 class_name AlleyPoses
 ## How each animatronic holds itself at each of its spots: peeking through curtains, leaning over tables,
 ## perched on counters and so on. Angles are degrees about the model's own axes (it faces +Z, so +x tips
@@ -90,7 +91,7 @@ static func stare(body: Node3D, who: String, pose: String, point: Vector3) -> vo
 	var angles: Dictionary = (HOUND if who == "H" else BIPED)[pose]
 	var tilt := deg_to_rad((angles.get("neck", Vector3.ZERO) as Vector3).z)
 	var neck: Node3D = body.find_child("j_neck", true, false)
-	var eyes: Node3D = body.get_meta("eyes")
+	var eyes: Node3D = (body as AlleyFigure).eyes
 	var reach := deg_to_rad(NECK_REACH.get(pose, NECK_TURN))
 	for pass_no in 4: # The eyes move as the neck turns, so aim again from where they end up.
 		var face := Vector3.ZERO

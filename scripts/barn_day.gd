@@ -121,7 +121,7 @@ const HIDING := [
 
 var night := 1
 var job := "kitchen"
-var world := AlleyWorld.new()
+var world: AlleyWorld = preload("res://scenes/barn/alley_world.tscn").instantiate()
 var arcade := BarnArcade.new()
 var dishes := BarnDishes.new()
 var _camcorder := CamcorderLayer.new() ## The same tape look as the night.
@@ -168,6 +168,7 @@ const LIT_ROOMS := {
 func start(number: int) -> void:
 	night = number
 	job = JOBS[number]
+	Log.info("Day shift %d begins, job: %s" % [night, job])
 
 
 func _ready() -> void:
@@ -653,6 +654,7 @@ func use() -> void:
 	if what.is_empty():
 		return
 	if what.has("chair"):
+		Log.info("Day shift %d done (%s), sitting down for the night" % [night, job])
 		finished.emit()
 		return
 	match job:
@@ -726,6 +728,7 @@ func _put_down(station: String) -> void:
 
 
 func _on_washed() -> void:
+	Log.debug("Day shift: plate washed")
 	carried["washed"] = true
 	carried["label"] = "a clean plate"
 	for mi: MeshInstance3D in carried["node"].get_children():
@@ -737,6 +740,7 @@ func _on_washed() -> void:
 
 ## Out of time: the plate smashes. It is still the plate to stand in the rack, but now in pieces.
 func _on_broke() -> void:
+	Log.info("Day shift: a plate was dropped (time ran out)")
 	carried["washed"] = true
 	carried["broken"] = true
 	carried["label"] = "a broken plate"
@@ -807,6 +811,7 @@ func _close_dishes() -> void:
 
 func _finish(t: Dictionary) -> void:
 	t["done"] = true
+	Log.debug("Day shift %d (%s): task done" % [night, job])
 	if done():
 		Sfx.play("done", 0.0, -6.0)
 
@@ -834,6 +839,7 @@ func wipe(delta: float, held: bool) -> void:
 
 
 func _on_passed() -> void:
+	Log.info("Day shift %d: cabinet %s tested" % [night, arcade.kind])
 	for t: Dictionary in targets:
 		if t.get("game", "") == arcade.kind and not t["done"]:
 			_finish(t)
