@@ -101,9 +101,7 @@ slab("oneway_glass", 493, 428, 495, 505, 0.9, 2.4, GLASS)
 # ---------------- pin and ball storage ----------------
 wall((668, 464), (875, 464))
 wall((875, 464), (875, 488)); doorway("d_storage", (875, 488), (875, 538)); wall((875, 538), (875, 550))
-for i, x in enumerate((690, 733, 776)):
-    slab(f"rack{i}", x, 530, x + 32, 544, 0, 1.9, PROP)
-    for j in range(3): cyl(f"rackball{i}{j}", P(x + 8 + j * 10, 524, 0.14), 0.13, 0.24, STAND, 0.09)
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_storage.py").read())   # shelving, ball racks, bench, pallet, cart
 
 # ---------------- prize counter, arcade with skee-ball ----------------
 prize_case(173, 424, 192, 546, 1.1)

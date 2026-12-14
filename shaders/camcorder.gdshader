@@ -2,7 +2,7 @@ shader_type canvas_item;
 // A many-times-copied VHS tape, laid over everything seen in first person:
 // detail melts into soft blobs with halos, colour bleeds, blacks turn navy.
 
-uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform vec2 sway = vec2(0.0); // Hand shake in UV, set by CamcorderLayer.
 uniform float zoom = 1.07; // Set by CamcorderLayer; fits the picture inside the border.
 uniform float fuzz = 0.31; // How far detail melts: 0 is sharp, 2 is a ruined tape.
@@ -89,13 +89,15 @@ void fragment() {
 		melted = mix(melted, soft / total, 0.8);
 
 		// The recorder's sharpening leaves halos beside every edge.
+		// Sampled from blurred mip levels, so a bright edge gets one soft halo instead of a ring of echoes.
 		vec3 wide = vec3(0.0);
 		vec3 glow = vec3(0.0);
-		for (int i = 0; i < 12; i++) {
-			float a = float(i) * 0.5236;
-			vec3 c = texture(screen, uv + vec2(cos(a) * 0.5625, sin(a)) * (i % 2 == 0 ? 0.026 : 0.016)).rgb;
-			wide += c / 12.0;
-			glow += max(texture(screen, uv + vec2(cos(a) * 0.5625, sin(a)) * 0.02).rgb - 0.55, 0.0) / 12.0;
+		for (int i = 0; i < 8; i++) {
+			float r = sqrt((float(i) + 0.5) / 8.0);
+			float a = float(i) * 2.39996;
+			vec2 off = vec2(cos(a) * 0.5625, sin(a)) * r;
+			wide += textureLod(screen, uv + off * 0.026, 3.5).rgb / 8.0;
+			glow += max(textureLod(screen, uv + off * 0.02, 4.0).rgb - 0.55, 0.0) / 8.0;
 		}
 		float luma = dot(melted, LUMA);
 		luma += clamp(luma - dot(wide, LUMA), -0.1, 0.12) * 0.8;

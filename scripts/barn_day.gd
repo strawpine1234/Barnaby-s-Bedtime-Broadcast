@@ -39,10 +39,10 @@ const MOTH_HALL_AT := Vector2(772, 112)
 const MOTH_STOPS := [772.0, 531.0, 440.0] ## Where he stands along the hallway (sketch x) on each visit; the second is the start of Ricky's stage.
 const MOTH_DARKENED := 3 ## and this many more hallway lights go out.
 const MOTH_EYES := 2.45 ## Metres up the model.
-const MOTH_STARE_SEC := 0.5 ## Eye contact this long and he is gone,
-const MOTH_STATIC_SEC := 2.0 ## and the screen is static, fading out over this long.
-const MOTH_STATIC_IN := 0.3 ## Of those, the fade in.
-const MOTH_CONE_DEG := 9.0
+const MOTH_STARE_SEC := 1.5 ## Static fades in over this long while he is on screen; full static and he is gone,
+const MOTH_STATIC_DELAY := 0.5 ## No static until he has been on screen this long.
+const MOTH_DRAIN := 2.0 ## and it drains this many times faster once he is out of sight.
+const MOTH_STATIC_SEC := 2.0 ## then the screen stays static, fading out over this long.
 const SALLY_POSE := "grip" ## Hands out onto the counter.
 
 const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "plushes"}
@@ -65,10 +65,10 @@ They're greasy, so scrub them well.",
 The bowling room tables took a beating over the weekend. Please wipe down every one of them, the diner tables and the score tables.
 Then head back to the guard post.",
 	4: "Hello again,
-Star Ranch and Cactus Hop have been acting up. Please play each one through and make sure it hands out a medal.
+Gold Rush, Cactus Hop and Pin Blaster have been acting up. Please play each one through and make sure it hands out a medal.
 Then head back to your post.",
 	5: "Hi,
-The other two cabinets are due: Pin Blaster and Moon Trucker. Please play each one through and make sure it hands out a medal.
+The other cabinets are due: Moon Trucker, Cactus Hop and Comet Chase. Please play each one through and make sure it hands out a medal.
 Then head back to your post.",
 	6: "Hi,
 Some of the plushes from the prize counter went missing during the move. Please look around the building and put every one you find back on the counter.
@@ -83,8 +83,10 @@ const GAME_KEYS := {"star": "Star Ranch: A / D move, Space fire",
 			"comet": "Comet Chase: A / D steer, Space climb"}
 const TABLES := ["al_dinertable0", "al_dinertable1", "al_dinertable2", "al_dinertable3", "al_dinertable4",
 		"al_scoretable0", "al_scoretable1", "al_scoretable2", "al_scoretable3"]
-const CABINETS := {4: {"al_cab_n0": "gold", "al_cab_n2": "cactus", "al_cab_n1": "pins"},
-		5: {"al_cab_n1": "comet", "al_cab_n3": "truck", "al_cab_n2": "cactus"}}
+## Each game on the cabinet whose marquee names it: the north row faces south (n0 Star Ranch, n1 Pin Blaster, n2 Cactus Hop,
+## n3 Moon Trucker); the west wall faces east (w0 Gold Rush, w1 Comet Chase, w2 Lasso Loop).
+const CABINETS := {4: {"al_cab_w0": "gold", "al_cab_n2": "cactus", "al_cab_n1": "pins"},
+		5: {"al_cab_w1": "comet", "al_cab_n3": "truck", "al_cab_n2": "cactus"}}
 
 ## The dirty plates, stacked on the centre table: [sketch px, how many].
 const STACKS := [[Vector2(455.4, 345.3), 3], [Vector2(464.0, 346.0), 2], [Vector2(455.8, 355.0), 2],
@@ -412,7 +414,7 @@ func _set_arcade() -> void:
 	for name_: String in CABINETS[night]:
 		var mi: MeshInstance3D = world.world.find_child(name_, true, false)
 		var mid: Vector3 = (mi.global_transform * mi.get_aabb()).get_center()
-		var front := Vector3(mid.x, 1.2, mid.z + 0.4) # The north wall's cabinets face south.
+		var front := Vector3(mid.x + 0.4, 1.2, mid.z) if name_.begins_with("al_cab_w") else Vector3(mid.x, 1.2, mid.z + 0.4)
 		var game: String = CABINETS[night][name_]
 		_target(mi, front, BarnArcade.TITLES[game], {"game": game, "wide": 0.45})
 
@@ -731,10 +733,9 @@ func _close_arcade() -> void:
 		_moth_look = 0.0
 
 
-## Fades in over its first moments, then out over the rest.
+## Picks up at full static when he vanishes and fades out over the rest, with no dip in between.
 func _static_alpha() -> float:
-	var gone := MOTH_STATIC_SEC - _static_left
-	return minf(gone / MOTH_STATIC_IN, _static_left / (MOTH_STATIC_SEC - MOTH_STATIC_IN))
+	return _static_left / MOTH_STATIC_SEC
 
 
 ## Meeting his eyes for half a second makes him vanish, and the screen fills with static that fades.
@@ -745,20 +746,27 @@ func _tick_moth(delta: float) -> void:
 		_static.visible = _static_left > 0.0
 	if _moth == null:
 		return
-	var eyes := _moth.global_position + Vector3(0, MOTH_EYES, 0)
+	# Any part of him on screen and unblocked counts; the static swells while he is, and drains once he is not.
 	var from := world.head.global_position
-	var ahead := -world.head.global_transform.basis.z
-	var seen := ahead.angle_to(eyes - from) < deg_to_rad(MOTH_CONE_DEG)
-	if seen:
-		var ray := PhysicsRayQueryParameters3D.create(from, eyes)
+	var seen := false
+	for up: float in [MOTH_EYES, MOTH_EYES * 0.5, 0.3]:
+		var spot := _moth.global_position + Vector3(0, up, 0)
+		if not world.head.is_position_in_frustum(spot):
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(from, spot)
 		ray.exclude = [world.player.get_rid()]
-		seen = world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
-	_moth_look = _moth_look + delta if seen else 0.0
+		if world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			seen = true
+			break
+	_moth_look = _moth_look + delta if seen else maxf(_moth_look - delta * MOTH_DRAIN, 0.0)
+	if _static_left <= 0.0:
+		_static.modulate.a = clampf((_moth_look - MOTH_STATIC_DELAY) / (MOTH_STARE_SEC - MOTH_STATIC_DELAY), 0.0, 1.0)
+		_static.visible = _static.modulate.a > 0.0
 	if _moth_look >= MOTH_STARE_SEC:
 		_moth.queue_free()
 		_moth = null
 		_static_left = MOTH_STATIC_SEC
-		_static.modulate.a = 0.0
+		_static.modulate.a = 1.0
 		_static.visible = true
 		Sfx.play("cam_switch", 0.0, -4.0)
 

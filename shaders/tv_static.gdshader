@@ -6,6 +6,7 @@ float hash(vec2 p, float t) {
 	return fract((q.x + q.y) * q.z);
 }
 void fragment() {
+	float fade = COLOR.a; // The node's modulate alpha, so the static can fade in and out.
 	float t = floor(TIME * 60.0);
 	float strip = floor(UV.y * 48.0);
 	float torn = step(0.82, hash(vec2(strip, 7.0), t)); // Some strips slide sideways.
@@ -14,5 +15,5 @@ void fragment() {
 	float n = hash(cell, t);
 	n = pow(n, 0.8) * (0.55 + 0.65 * hash(cell + 91.0, t + 5.0));
 	n += step(0.985, hash(cell + 17.0, t + 11.0)) * 0.6; // White flecks.
-	COLOR = vec4(vec3(clamp(n, 0.0, 1.0)), 1.0);
+	COLOR = vec4(vec3(clamp(n, 0.0, 1.0)), fade);
 }
