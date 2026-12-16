@@ -1,6 +1,7 @@
 class_name BarnDay
 extends Control
-## The shift before a Tape 1 night: the alley with its lights on and the hosts switched off at home. You come in
+## The shift before a Tape 1 night: the alley with its lights on and the hosts switched off at home. It starts at dusk
+## outside the building: walk up to the front doors and press E to go in. You come in
 ## at the main entrance, and on all but night 1 do one job (night 2 the washing up, 3 the tables, 4 and 5 the arcade,
 ## 6 finding the missing plushes), then go to your chair in the guard post to begin the night.
 
@@ -24,6 +25,14 @@ const REACH := 2.2
 const WIPE_SEC := 2.0
 const CHAIR_REACH := 1.5
 const CROUCHED := 0.8 ## Eye height ducked down.
+const EXTERIOR_SCENE := "res://scenes/barn/alley_exterior.tscn"
+const EXTERIOR_AT := Vector2(734, 307) ## The outside's origin, the middle of the building, in sketch pixels.
+const OUTSIDE_START := Vector3(AlleyExterior.ROAD_X, 0.02, 44.0) ## Where a shift starts, on the road, in the outside's own metres.
+const DOOR_WIDE := 1.6 ## How far from the middle of the doors you can still reach them.
+const FADE_SEC := 0.6
+const OUTDOOR_FADE_SEC := 1.6 ## The crickets and wind die away over this long once you go in.
+const CRICKETS_DB := -13.0
+const WIND_DB := -15.0
 const ENTRANCE := Vector2(421, 515) ## Where a shift starts, just inside the main doors, facing in.
 const RACK_AT := Vector2(334.5, 329) ## The dish rack, on the wooden counter along the kitchen's west wall.
 const PLATE_LEAN := 0.3 ## Radians the racked plates tip over to the right, seen from the kitchen.
@@ -111,6 +120,13 @@ const HIDING := [
 
 var night := 1
 var job := "kitchen"
+var begin_outside := true ## Start at dusk outside the doors. The tests turn this off to start at the entrance.
+var outside := false ## Still outside, with the building's inside hidden.
+var _exterior: AlleyExterior
+var _indoor_env: Environment
+var _hidden: Array[Node3D] = []
+var _entering := false ## The doors have been used: fading to the inside.
+var _outdoor := 1.0 ## 0 to 1, how loud the crickets and wind are: full outside, fading out from the moment you go in.
 @onready var world: AlleyWorld = $World
 @onready var arcade: BarnArcade = $Arcade
 @onready var dishes: BarnDishes = $Dishes
@@ -152,14 +168,14 @@ var stamina := 1.0 ## 0 to 1; running uses it.
 var winded := false ## Ran dry: no running until some is back.
 
 
-## The rooms whose lights are on in each day shift; every other light is out.
+## The rooms whose lights are on in each day shift; every other light is out. An empty list leaves them all on.
 const LIT_ROOMS := {
-	1: ["kitchen", "maintenance", "hallway", "office"],
-	2: ["kitchen", "maintenance", "hallway", "office"],
-	3: ["lanes", "breakroom", "hallway", "office"],
-	4: ["arcade", "ricky", "breakroom", "hallway", "office"],
-	5: ["arcade", "ricky", "breakroom", "hallway", "office"],
-	6: ["kitchen", "maintenance", "breakroom", "lanes", "arcade", "ricky"], ## All but the office and the hallway.
+	1: ["kitchen", "maintenance", "hallway", "office", "lobby"],
+	2: ["kitchen", "maintenance", "hallway", "office", "lobby"],
+	3: ["lanes", "breakroom", "hallway", "office", "lobby"],
+	4: ["arcade", "ricky", "breakroom", "hallway", "office", "lobby"],
+	5: ["arcade", "ricky", "breakroom", "hallway", "office", "lobby"],
+	6: [], ## Empty: no restriction, every light in the alley is on.
 }
 
 
@@ -184,7 +200,6 @@ func _ready() -> void:
 		if not mi.name.begins_with("al_ceilcov"):
 			_meshes.append(mi)
 	rng.randomize()
-	_hang_note()
 	match job:
 		"kitchen": _set_kitchen()
 		"tables": _set_tables()
@@ -203,19 +218,90 @@ func _ready() -> void:
 	world.player.position = AlleyWorld.at(ENTRANCE, 0.02)
 	world.player.rotation.y = 0.0
 	world.head.rotation.x = 0.0
+	if begin_outside:
+		_go_outside()
+	_hang_note()
 	_capture()
+
+
+# --- Outside, then through the doors -----------------------------------------------
+
+## Dusk outside the front doors: the building's inside is hidden and the sky and fog are swapped for the outside's.
+func _go_outside() -> void:
+	outside = true
+	_exterior = (load(EXTERIOR_SCENE) as PackedScene).instantiate()
+	_exterior.own_environment = false
+	_exterior.hero_camera = false
+	_exterior.colliders = true
+	_exterior.dusk = true
+	_exterior.night = night # the car park lights go out one by one as the nights pass
+	_exterior.wilt = clampf(float(night - 1) / 5.0, 0.0, 1.0) # flowers by the building, a bit more wilted every night
+	_exterior.position = AlleyWorld.at(EXTERIOR_AT)
+	world.add_child(_exterior)
+	for c: Node in world.get_children():
+		if c is Node3D and c != world.player and c != _exterior and (c as Node3D).visible:
+			(c as Node3D).visible = false
+			_hidden.append(c)
+	var we: WorldEnvironment = world.get_node("WorldEnvironment")
+	_indoor_env = we.environment
+	we.environment = _exterior.make_environment()
+	world.player.position = _exterior.to_global(OUTSIDE_START)
+	world.player.rotation.y = 0.0
+	world.player.velocity = Vector3.ZERO
+
+
+## E on the doors: a fade to black, the inside, a fade back.
+func _enter() -> void:
+	_entering = true
+	Sfx.play("door_open", 0.0, -4.0)
+	var fade := ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(fade)
+	var tween := create_tween()
+	tween.tween_property(fade, "color:a", 1.0, FADE_SEC)
+	tween.tween_callback(_go_inside)
+	tween.tween_property(fade, "color:a", 0.0, FADE_SEC)
+	tween.tween_callback(func() -> void:
+		fade.queue_free()
+		_entering = false)
+
+
+func _go_inside() -> void:
+	if not outside:
+		return
+	outside = false
+	var we: WorldEnvironment = world.get_node("WorldEnvironment")
+	we.environment = _indoor_env
+	_exterior.get_parent().remove_child(_exterior)
+	_exterior.free()
+	_exterior = null
+	for c: Node3D in _hidden:
+		c.visible = true
+	_hidden.clear()
+	world.player.position = AlleyWorld.at(ENTRANCE, 0.02)
+	world.player.rotation.y = 0.0
+	world.player.velocity = Vector3.ZERO
+	world.head.rotation.x = 0.0
+	Log.info("Day shift %d: through the front doors" % night)
 
 
 # --- Setting the job out ------------------------------------------------------
 
-## A yellow sticky note taped to the entrance glass, listing what each day shift from night 2 on asks of you.
-## Tonight's line is marked with an arrow.
+## A yellow sticky note from Will, listing what this day shift asks of you. Outside (the normal start) it is taped to the
+## wall beside the front doors, facing the car park; with the tests' start at the entrance, it is on the entrance glass.
 func _hang_note() -> void:
 	if not NOTES.has(night):
 		return
-	var note: Node3D = STICKY_NOTE.instantiate() # Faces west, toward the entrance; hung a little crooked.
-	note.position = AlleyWorld.at(NOTE_AT, 1.6)
+	var note: Node3D = STICKY_NOTE.instantiate()
 	(note.get_node("Text") as Label3D).text = NOTES[night] + "\n\n- Will"
+	if outside and _exterior != null:
+		note.transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.0, 0.05)) * Basis.from_scale(Vector3.ONE * 1.7),
+				Vector3(AlleyExterior.BAY_X + 3.0, 1.55, AlleyExterior.BAY_FRONT + 0.12))
+		_exterior.add_child(note)
+		return
+	note.position = AlleyWorld.at(NOTE_AT, 1.6) # Faces west, toward the entrance; hung a little crooked.
 	world.world.add_child(note)
 
 
@@ -474,7 +560,7 @@ func done() -> bool:
 
 
 func playing() -> bool:
-	return not paused and not arcade.visible and not dishes.visible
+	return not paused and not _entering and not arcade.visible and not dishes.visible
 
 
 ## Whether you could put a hand on a point: near enough, looked at, and nothing in the way.
@@ -491,8 +577,10 @@ func _can_reach(at: Vector3, wide: float, solid := true) -> bool:
 	return _hit(eye, at) > (far - 0.12 - wide * 0.6) / far
 
 
-## What E would act on now: a target, {"station": name}, {"chair": true} or nothing.
+## What E would act on now: a target, {"station": name}, {"chair": true}, {"door": true} or nothing.
 func focus() -> Dictionary:
+	if outside:
+		return {"door": true} if _can_reach(_exterior.door_point(), DOOR_WIDE, false) else {}
 	if not carried.is_empty():
 		if job == "plushes":
 			return {"station": "counter"} if _can_reach(_counter_slot(), 0.9, false) else {}
@@ -525,6 +613,9 @@ func use() -> void:
 		return
 	var what := focus()
 	if what.is_empty():
+		return
+	if what.has("door"):
+		_enter()
 		return
 	if what.has("chair"):
 		Log.info("Day shift %d done (%s), sitting down for the night" % [night, job])
@@ -945,11 +1036,30 @@ func _dev_say(text: String) -> void:
 	Log.info("Dev: " + text)
 
 
+## Slight static on the picture while the player stares straight at the tall figure outside.
+func _tick_stare(delta: float) -> void:
+	var want := 0.0
+	var cam := get_viewport().get_camera_3d()
+	if outside and _exterior != null and cam != null:
+		var head := _exterior.to_global(AlleyExterior.FIGURE_AT + Vector3(0.0, 8.0, 0.0))
+		var to := head - cam.global_position
+		if to.length() < 140.0 and (-cam.global_basis.z).dot(to.normalized()) > 0.992:
+			want = 1.0
+	_camcorder.stare = move_toward(_camcorder.stare, want, delta * (2.0 if want > 0.0 else 1.2))
+
+
 func _process(delta: float) -> void:
 	_dev_note_left = maxf(_dev_note_left - delta, 0.0)
-	Sfx.ambience({"booth_loop": -18.0} if not paused else {})
+	var wanted := {"booth_loop": -18.0}
+	_outdoor = move_toward(_outdoor, 0.0 if (_entering or not outside) else 1.0, delta / OUTDOOR_FADE_SEC)
+	if _outdoor > 0.0:
+		var gain := linear_to_db(maxf(_outdoor, 0.001))
+		wanted["crickets_loop"] = CRICKETS_DB + gain
+		wanted["wind_loop"] = WIND_DB + gain
+	Sfx.ambience(wanted if not paused else {})
 	dishes.held_still = paused
 	if not paused:
+		_tick_stare(delta)
 		_camcorder.advance(delta)
 	if watcher != null and not paused:
 		_watch()

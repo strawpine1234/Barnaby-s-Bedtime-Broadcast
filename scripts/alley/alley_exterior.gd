@@ -1,0 +1,1589 @@
+class_name AlleyExterior
+extends Node3D
+## The outside of Barnaby's Bowling Barn at night: a red barn-board bowling alley with a gambrel roof, a gabled
+## entrance bay, a porch, a silo, a big roadside sign, a lit car park, and nothing else for miles: just forest.
+## The geometry is built here in code (no models), in metres, and baked into scenes/barn/alley_exterior.tscn by
+## tools/bake_exterior.gd: the scene is what the game and the editor use, so edit it there, or change the code and re-bake. The building is centred on the origin, its long front
+## (the entrance side) faces +Z, and the road comes in from +Z. Open scenes/barn/alley_exterior.tscn to look at it.
+
+const RYE: Font = preload("res://assets/fonts/Rye-Regular.ttf")
+const W := 42.0 ## Building width (x), as in the floor sketch: 1212 px * 0.035.
+const D := 17.0 ## Depth (z).
+const WALL_H := 6.0
+const BAY_X := -10.9 ## The entrance bay's centre: the doors sit at sketch x 370-475.
+const BAY_W := 13.6
+const BAY_FRONT := 12.0 ## z of the bay's front wall.
+const BAY_H := 7.3
+const PORCH_X := Vector2(-4.4, 21.3)
+const ROAD_X := 4.0
+const SIGN_AT := Vector3(16.0, 0.0, 36.0)
+const SIGN_SIZE := Vector2(12.0, 7.6)
+const SIGN_POST_H := 15.0 ## Height of the two posts: the board sits on top of them.
+const FIGURE_AT := Vector3(-70.0, 0.0, 102.0) ## A tall dark figure far out in the woods to the south-west, seen down an opening cut through the trees from the car park.
+const BEETLE_AT := Vector3(-6.3, 0.0, 29.5) ## The player's car, nose to the barn, in the second row of spaces by the road.
+const FREEWAY_Z := 175.0 ## The freeway crossing the far end of the road.
+const PORCH_DECK := 0.3 ## Low enough to step onto.
+const PLANTER_X: Array[float] = [-15.4, -13.9, -7.9, -6.4] ## Centres of the planter boxes either side of the front doors.
+const PLANTER_Z := 12.5
+const SIREN_SCALE := 2.85 ## The figure's model is about 3.6 m tall (head and horns included): this makes it about 10 m, like the pines.
+const LAMP_ENERGY := 2.2
+const LAMP_DEAD_ORDER: Array[int] = [4, 5, 3, 0, 2, 1] ## Which car park lights die first: the far back ones, then the sides, the two by the doors last.
+const PLANTER_H := 0.5 ## Height of a box above the deck.
+const LAMP_POSTS: Array[Vector2] = [Vector2(-24.0, 17.0), Vector2(-8.0, 19.0), Vector2(8.0, 19.0), Vector2(24.0, 17.0), Vector2(-24.0, 33.0), Vector2(-4.0, 33.0)]
+const SIGN_Y := 13.2 ## Centre of the sign board.
+const BARN_RED := Color(0.5, 0.09, 0.07)
+const TRIM := Color(0.88, 0.84, 0.74)
+const ROOF := Color(0.18, 0.16, 0.17)
+const WARM := Color(1.0, 0.76, 0.38)
+const GOLD := Color(1.0, 0.8, 0.32)
+const LOFT_Y := 8.5 ## Centre of the hayloft window in the entrance gable, where Barnaby waves.
+const LOFT_SIZE := 1.9 ## The glass, square.
+const LOFT_BODY: Texture2D = preload("res://assets/alley/window_barnaby_body.png")
+const LOFT_ARM: Texture2D = preload("res://assets/alley/window_barnaby_arm.png")
+## The art's canvas is 610 x 600 units, the shoulder (the arm's pivot) at (232, 548) on it, the middle at (255, 320).
+const LOFT_PIVOT := Vector2(-23.0, -228.0)
+const WAVE_RAD := 0.38 ## How far the arm swings either way.
+const WAVE_HZ := 1.7
+
+@export var own_environment := true ## Adds a WorldEnvironment with the sky and fog. Off if a scene supplies its own (see make_environment).
+@export var dusk := false ## Sunset instead of night: orange horizon, low warm sun, no stars.
+@export var colliders := false ## Ground, walls and a fence round the clearing, so the player can walk about.
+@export var hero_camera := true ## A camera on the road looking at the front, made current.
+@export var seed_value := 7
+@export var night := 0 ## Which night's state the car park lights are in (1 to 6: that many are dead, the rest flicker). 0 leaves them all on.
+@export var wilt := -1.0 ## Flowers round the building, made at run time (never baked): 0 fresh, 1 dead. Below 0 there are none.
+@export var prebuilt := false ## The scene already holds the geometry (baked): only the sky, collision and camera are made at run time.
+@export var sky_lights := true ## The sun or moon light, the moon and the stars. Off while baking, so they are not saved into the scene.
+
+var _rng := RandomNumberGenerator.new()
+var _cache := {}
+var _wave_arm: Node3D
+var _wave_body: Node3D
+var _wave_t := 0.0
+var _lamps_state: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	_rng.seed = seed_value
+	if own_environment:
+		var we := WorldEnvironment.new()
+		we.environment = make_environment()
+		add_child(we)
+	if sky_lights:
+		_celestial()
+	if prebuilt:
+		_wave_body = get_node_or_null("Building/WaveBody")
+		_wave_arm = get_node_or_null("Building/WaveBody/WaveArm")
+	else:
+		_ground()
+		_building()
+		_porch()
+		_silo()
+		_sign()
+		_lamps()
+		_forest()
+		_freeway()
+		_beetle()
+		_figure()
+	if wilt >= 0.0:
+		_flowers(clampf(wilt, 0.0, 1.0))
+	if night > 0:
+		_setup_lamps()
+		_siren_sound()
+	if colliders:
+		_colliders()
+	if hero_camera:
+		var cam := Camera3D.new()
+		cam.fov = 58.0
+		cam.far = 900.0
+		add_child(cam)
+		cam.look_at_from_position(Vector3(ROAD_X - 1.0, 2.2, 82.0), Vector3(-2.0, 5.4, 8.0))
+		cam.current = true
+
+
+# ------------------------------------------------------------------ small helpers
+
+func _mat(color: Color, rough := 0.9, tex: Texture2D = null, tile := 0.4) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	if tex != null:
+		m.albedo_texture = tex
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(tile, tile, tile)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+func _glow(color: Color, energy := 2.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	return m
+
+
+func _box(parent: Node, centre: Vector3, size: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = centre
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func _cyl(parent: Node, centre: Vector3, radius: float, height: float, mat: Material, top_radius := -1.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.bottom_radius = radius
+	cm.top_radius = radius if top_radius < 0.0 else top_radius
+	cm.height = height
+	cm.radial_segments = 20
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.position = centre
+	parent.add_child(mi)
+	return mi
+
+
+## Lettering in the western font, `width` metres wide.
+func _label(text: String, color: Color, width: float, outline := Color(0.06, 0.02, 0.02)) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = RYE
+	l.font_size = 96
+	l.modulate = color
+	l.outline_modulate = outline
+	l.outline_size = 14
+	l.shaded = false
+	l.double_sided = false
+	l.pixel_size = width / RYE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x
+	return l
+
+
+## A triangle wound the way Godot calls front-facing (clockwise from outside), with its normal `n` pointing out.
+func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col := Color.WHITE) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		var t := b
+		b = c
+		c = t
+	for v: Vector3 in [a, b, c]:
+		st.set_color(col)
+		st.set_normal(n)
+		st.add_vertex(v)
+
+
+## A convex profile (x = across, y = up) extruded along local X by `length`: side faces with `side_mat`, the two
+## end plates with `cap_mat`. A profile's across axis becomes local Z.
+func _prism(profile: PackedVector2Array, length: float, side_mat: Material, cap_mat: Material) -> MeshInstance3D:
+	var centre := Vector2.ZERO
+	for p in profile:
+		centre += p
+	centre /= float(profile.size())
+	var c3 := Vector3(0.0, centre.y, centre.x)
+	var h := length / 2.0
+	var mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in profile.size():
+		var a := profile[i]
+		var b := profile[(i + 1) % profile.size()]
+		var p0 := Vector3(-h, a.y, a.x)
+		var p1 := Vector3(h, a.y, a.x)
+		var p2 := Vector3(h, b.y, b.x)
+		var p3 := Vector3(-h, b.y, b.x)
+		var n := (p1 - p0).cross(p3 - p0).normalized()
+		if n.dot((p0 + p2) / 2.0 - c3) < 0.0:
+			n = -n
+		_tri(st, p0, p1, p2, n)
+		_tri(st, p0, p2, p3, n)
+	st.set_material(side_mat)
+	st.commit(mesh)
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sx: float in [-1.0, 1.0]:
+		var hub := Vector3(sx * h, centre.y, centre.x)
+		for i in profile.size():
+			var a := profile[i]
+			var b := profile[(i + 1) % profile.size()]
+			_tri(st, hub, Vector3(sx * h, a.y, a.x), Vector3(sx * h, b.y, b.x), Vector3(sx, 0.0, 0.0))
+	st.set_material(cap_mat)
+	st.commit(mesh)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	return mi
+
+
+## Vertical or horizontal boards, in grey, for tinting with the material's colour. Cached.
+func _planks(horizontal: bool) -> ImageTexture:
+	var key := "planks%s" % horizontal
+	if _cache.has(key):
+		return _cache[key]
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.05
+	noise.seed = 3
+	var img := Image.create(256, 256, true, Image.FORMAT_RGBA8)
+	for y in 256:
+		for x in 256:
+			var across := y if horizontal else x
+			var along := x if horizontal else y
+			var plank := across / 16
+			var seam := across % 16
+			var tint := 0.62 + 0.38 * fposmod(sin(float(plank) * 12.9898) * 43758.5453, 1.0)
+			var grain := 0.88 + 0.24 * noise.get_noise_2d(float(along) * 0.12 + float(plank) * 40.0, float(across) * 1.8)
+			var k := tint * grain
+			if seam == 0:
+				k *= 0.4
+			elif seam == 1:
+				k *= 0.75
+			img.set_pixel(x, y, Color(k, k, k, 1.0))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+## Mottled colour between a and b, for grass, asphalt and gravel. Cached.
+func _speckle(a: Color, b: Color, freq: float) -> ImageTexture:
+	var key := "speckle%s%s%s" % [a, b, freq]
+	if _cache.has(key):
+		return _cache[key]
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = freq
+	noise.fractal_octaves = 4
+	var fine := FastNoiseLite.new()
+	fine.frequency = 0.6
+	fine.seed = 9
+	var img := Image.create(256, 256, true, Image.FORMAT_RGBA8)
+	for y in 256:
+		for x in 256:
+			var t := clampf(0.5 + noise.get_noise_2d(x, y) * 0.9 + fine.get_noise_2d(x, y) * 0.25, 0.0, 1.0)
+			img.set_pixel(x, y, a.lerp(b, t))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+# ------------------------------------------------------------------ sky and ground
+
+## The sky and fog for this look (night or dusk), for a WorldEnvironment to use.
+func make_environment() -> Environment:
+	var sky_mat := ProceduralSkyMaterial.new()
+	if dusk:
+		sky_mat.sky_top_color = Color(0.012, 0.016, 0.07)
+		sky_mat.sky_horizon_color = Color(0.26, 0.09, 0.08)
+		sky_mat.ground_horizon_color = Color(0.09, 0.045, 0.06)
+		sky_mat.ground_bottom_color = Color(0.04, 0.03, 0.05)
+	else:
+		sky_mat.sky_top_color = Color(0.012, 0.025, 0.08)
+		sky_mat.sky_horizon_color = Color(0.1, 0.14, 0.27)
+		sky_mat.ground_horizon_color = Color(0.07, 0.1, 0.17)
+		sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.2, 0.17, 0.3) if dusk else Color(0.22, 0.29, 0.46)
+	env.ambient_light_energy = 0.32 if dusk else 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.1, 0.055, 0.08) if dusk else Color(0.08, 0.11, 0.2)
+	env.fog_density = 0.007 if dusk else 0.009
+	env.glow_enabled = true
+	env.glow_bloom = 0.04
+	return env
+
+
+## The light from the sky, the moon, and the stars.
+func _celestial() -> void:
+	var light := DirectionalLight3D.new()
+	light.light_color = Color(1.0, 0.5, 0.3) if dusk else Color(0.58, 0.68, 1.0)
+	light.light_energy = 0.22 if dusk else 0.7
+	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 140.0
+	add_child(light)
+	# A low sun in the south-west at dusk, grazing the front; the moon high on the left at night.
+	light.rotation_degrees = Vector3(-9.0, -62.0, 0.0) if dusk else Vector3(-34.0, -28.0, 0.0)
+	var moon := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 16.0
+	sm.height = 32.0
+	moon.mesh = sm
+	var mm := _glow(Color(0.92, 0.95, 1.0), 1.0 if dusk else 1.4)
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.disable_fog = true
+	moon.material_override = mm
+	moon.position = Vector3(-120.0, 110.0 if dusk else 150.0, -420.0)
+	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(moon)
+	var star_mesh := SphereMesh.new()
+	star_mesh.radius = 0.6
+	star_mesh.height = 1.2
+	star_mesh.radial_segments = 4
+	star_mesh.rings = 2
+	var star_mat := _mat(Color(1.0, 1.0, 1.0))
+	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_mat.disable_fog = true
+	star_mesh.material = star_mat
+	var stars := MultiMesh.new()
+	stars.transform_format = MultiMesh.TRANSFORM_3D
+	stars.mesh = star_mesh
+	stars.instance_count = 70 if dusk else 420
+	for i in stars.instance_count:
+		var dir := Vector3(_rng.randfn(), absf(_rng.randfn()) * 0.7 + 0.5 if dusk else absf(_rng.randfn()) * 0.7 + 0.12, _rng.randfn()).normalized()
+		var s := _rng.randf_range(0.5, 1.5)
+		stars.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), dir * 520.0))
+	var star_node := MultiMeshInstance3D.new()
+	star_node.multimesh = stars
+	star_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(star_node)
+
+
+## Where the front doors are, for a hand to reach for (the point between the two leaves).
+func door_point() -> Vector3:
+	return to_global(Vector3(BAY_X, 1.9, BAY_FRONT))
+
+
+## Invisible solids: the ground, the building, silo, sign and lamp posts, and a fence round the clearing and the
+## stretch of road the player starts on.
+func _colliders() -> void:
+	var body := StaticBody3D.new()
+	body.name = "Collision"
+	add_child(body)
+	var solid := func(centre: Vector3, size: Vector3) -> void:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		cs.position = centre
+		body.add_child(cs)
+	solid.call(Vector3(0.0, -0.5, 0.0), Vector3(900.0, 1.0, 900.0))
+	solid.call(Vector3(0.0, 4.0, 0.0), Vector3(W + 0.8, 8.0, D + 0.8))
+	var bay_depth := BAY_FRONT - (D / 2.0 - 0.3)
+	solid.call(Vector3(BAY_X, 4.0, BAY_FRONT - bay_depth / 2.0), Vector3(BAY_W + 0.4, 8.0, bay_depth + 0.3))
+	solid.call(Vector3(mid_porch(), PORCH_DECK / 2.0, D / 2.0 + 1.3), Vector3(PORCH_X.y - PORCH_X.x, PORCH_DECK, 2.6))
+	solid.call(Vector3(BAY_X, PORCH_DECK / 2.0, BAY_FRONT + 0.9), Vector3(BAY_W - 3.0, PORCH_DECK, 1.8))
+	var silo := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 2.8
+	cyl.height = 12.0
+	silo.shape = cyl
+	silo.position = Vector3(W / 2.0 + 2.6, 6.0, 3.0)
+	body.add_child(silo)
+	for px: float in [-4.6, 4.6]:
+		solid.call(SIGN_AT + Vector3(px, SIGN_POST_H / 2.0, 0.0), Vector3(0.9, SIGN_POST_H, 0.9))
+	solid.call(SIGN_AT + Vector3(0.0, 0.5, 0.0), Vector3(12.8, 1.0, 1.6))
+	solid.call(BEETLE_AT + Vector3(0.0, 0.75, 0.0), Vector3(1.9, 1.5, 4.1))
+	for p: Vector2 in LAMP_POSTS:
+		solid.call(Vector3(p.x, 3.0, p.y), Vector3(0.4, 6.0, 0.4))
+	# The fence: the clearing's edges, and the road out to where the player starts.
+	var h := 12.0
+	solid.call(Vector3(-36.0, h / 2.0, 12.0), Vector3(1.0, h, 70.0))
+	solid.call(Vector3(36.0, h / 2.0, 12.0), Vector3(1.0, h, 70.0))
+	solid.call(Vector3(0.0, h / 2.0, -23.0), Vector3(74.0, h, 1.0))
+	solid.call(Vector3(-21.5, h / 2.0, 47.0), Vector3(29.0, h, 1.0)) # either side of the road mouth, x -36..-7 and 15..36
+	solid.call(Vector3(25.5, h / 2.0, 47.0), Vector3(21.0, h, 1.0))
+	solid.call(Vector3(-7.0, h / 2.0, 58.0), Vector3(1.0, h, 22.0))
+	solid.call(Vector3(15.0, h / 2.0, 58.0), Vector3(1.0, h, 22.0))
+	solid.call(Vector3(ROAD_X, h / 2.0, 69.0), Vector3(23.0, h, 1.0))
+
+
+func mid_porch() -> float:
+	return (PORCH_X.x + PORCH_X.y) / 2.0
+
+
+func _ground() -> void:
+	var grass := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(900.0, 900.0)
+	grass.mesh = pm
+	grass.material_override = _mat(Color(1, 1, 1), 1.0, _speckle(Color(0.06, 0.14, 0.05), Color(0.14, 0.26, 0.08), 0.03), 0.12)
+	add_child(grass)
+	var asphalt := _mat(Color(0.5, 0.5, 0.55), 0.85, _speckle(Color(0.08, 0.08, 0.09), Color(0.17, 0.17, 0.19), 0.08), 0.2)
+	_box(self, Vector3(0.0, 0.03, 26.0), Vector3(54.0, 0.06, 25.0), asphalt)
+	_box(self, Vector3(ROAD_X, 0.03, 112.5), Vector3(9.0, 0.06, 165.0), asphalt)
+	var gravel := _mat(Color(0.6, 0.55, 0.45), 1.0, _speckle(Color(0.22, 0.2, 0.16), Color(0.36, 0.33, 0.27), 0.12), 0.25)
+	_box(self, Vector3(0.0, 0.02, -2.0), Vector3(52.0, 0.04, 30.0), gravel) # worn ground round the building
+	_gravel_edge(gravel)
+	var paint := _mat(Color(0.85, 0.85, 0.8), 0.9)
+	for i in 13:
+		_box(self, Vector3(-25.2 + 4.2 * float(i), 0.07, 17.5), Vector3(0.14, 0.02, 4.6), paint)
+	for i in 13: # a second row of spaces further out, leaving the road mouth open
+		var px := -25.2 + 4.2 * float(i)
+		if px > -1.5 and px < 9.5:
+			continue
+		_box(self, Vector3(px, 0.07, 29.5), Vector3(0.14, 0.02, 4.6), paint)
+	var yellow := _mat(Color(0.9, 0.7, 0.15), 0.9)
+	for i in 25:
+		_box(self, Vector3(ROAD_X, 0.07, 42.0 + 6.0 * float(i)), Vector3(0.18, 0.02, 2.6), yellow)
+
+
+# ------------------------------------------------------------------ the building
+
+func _lantern(parent: Node, at_pos: Vector3) -> void:
+	_box(parent, at_pos + Vector3(0.0, 0.0, -0.25), Vector3(0.08, 0.08, 0.5), _mat(Color(0.05, 0.05, 0.05)))
+	var shade := _cyl(parent, at_pos + Vector3(0.0, 0.0, 0.05), 0.32, 0.22, _mat(Color(0.06, 0.07, 0.06), 0.5), 0.1)
+	shade.rotation.x = 0.0
+	_box(parent, at_pos + Vector3(0.0, -0.15, 0.05), Vector3(0.16, 0.1, 0.16), _glow(WARM, 4.0))
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.5)
+	light.light_energy = 2.6
+	light.omni_range = 15.0
+	light.position = at_pos + Vector3(0.0, -0.4, 0.8)
+	parent.add_child(light)
+
+
+func _building() -> void:
+	var siding := _mat(BARN_RED, 0.85, _planks(false), 0.4)
+	var trim := _mat(TRIM, 0.8)
+	var roof := _mat(ROOF, 0.9, _planks(true), 0.3)
+	var stone := _mat(Color(0.32, 0.31, 0.3), 0.95, _speckle(Color(0.2, 0.2, 0.2), Color(0.45, 0.44, 0.42), 0.1), 0.3)
+	var b := Node3D.new()
+	b.name = "Building"
+	add_child(b)
+	_box(b, Vector3(0.0, 0.3, 0.0), Vector3(W + 0.6, 0.7, D + 0.6), stone)
+	_box(b, Vector3(0.0, WALL_H / 2.0, 0.0), Vector3(W, WALL_H, D), siding)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(b, Vector3(sx * (W / 2.0 + 0.1), WALL_H / 2.0, sz * (D / 2.0 + 0.1)), Vector3(0.4, WALL_H, 0.4), trim)
+	# Gambrel roof over the whole length.
+	var gambrel := _prism(PackedVector2Array([Vector2(-9.2, 5.7), Vector2(9.2, 5.7), Vector2(9.2, 6.0), Vector2(5.4, 9.4),
+			Vector2(0.0, 11.4), Vector2(-5.4, 9.4), Vector2(-9.2, 6.0)]), W, roof, siding)
+	b.add_child(gambrel)
+	# Thick roof slabs over each slope, overhanging the walls and the ends.
+	var pts: Array[Vector2] = [Vector2(9.2, 5.9), Vector2(5.4, 9.5), Vector2(0.0, 11.5), Vector2(-5.4, 9.5), Vector2(-9.2, 5.9)]
+	for i in pts.size() - 1:
+		var lo := pts[i]
+		var hi := pts[i + 1]
+		var dir := (hi - lo).normalized()
+		if i == 0:
+			lo -= dir * 0.8 # eave overhang
+		if i == pts.size() - 2:
+			hi += dir * 0.8
+		var d2 := hi - lo
+		var n2 := Vector2(-d2.y, d2.x).normalized()
+		if d2.x < 0.0:
+			n2 = -n2
+		if n2.y < 0.0:
+			n2 = -n2
+		var mid2 := (lo + hi) / 2.0 + n2 * 0.3
+		var slab := _box(b, Vector3(0.0, mid2.y, mid2.x), Vector3(W + 1.6, 0.6, d2.length() + 0.3), roof)
+		slab.rotation.x = -atan2(d2.y, d2.x) if d2.x > 0.0 else -atan2(-d2.y, -d2.x)
+	_box(b, Vector3(0.0, 11.9, 0.0), Vector3(W + 1.7, 0.35, 1.2), roof) # ridge cap
+	# The entrance bay: a taller gabled block pushed out at the front, where the doors are.
+	var bay_depth := BAY_FRONT - (D / 2.0 - 0.3)
+	_box(b, Vector3(BAY_X, BAY_H / 2.0, BAY_FRONT - bay_depth / 2.0), Vector3(BAY_W, BAY_H, bay_depth), siding)
+	var gable := _prism(PackedVector2Array([Vector2(-7.0, BAY_H), Vector2(7.0, BAY_H), Vector2(0.0, 10.7)]), bay_depth, roof, siding)
+	gable.position = Vector3(BAY_X, 0.0, BAY_FRONT - bay_depth / 2.0)
+	gable.rotation.y = PI / 2.0
+	b.add_child(gable)
+	for sx: float in [-1.0, 1.0]:
+		var lo := Vector2(sx * 7.0, BAY_H - 0.1)
+		var hi := Vector2(0.0, 10.8)
+		var d2 := hi - lo
+		var n2 := Vector2(-d2.y, d2.x).normalized()
+		if n2.y < 0.0:
+			n2 = -n2
+		lo -= (hi - lo).normalized() * 0.8
+		d2 = hi - lo
+		var mid2 := (lo + hi) / 2.0 + n2 * 0.3
+		var slab := _box(b, Vector3(BAY_X + mid2.x, mid2.y, BAY_FRONT - bay_depth / 2.0 + 0.4), Vector3(d2.length() + 0.3, 0.6, bay_depth + 0.8), roof)
+		slab.rotation.z = atan2(d2.y, d2.x) if d2.x > 0.0 else atan2(-d2.y, -d2.x)
+	_box(b, Vector3(BAY_X, 11.1, BAY_FRONT - bay_depth / 2.0 + 0.4), Vector3(1.2, 0.35, bay_depth + 0.9), roof) # bay ridge cap
+	for sx: float in [-1.0, 1.0]: # corner boards of the bay
+		_box(b, Vector3(BAY_X + sx * (BAY_W / 2.0 + 0.1), BAY_H / 2.0, BAY_FRONT - 0.1), Vector3(0.36, BAY_H, 0.36), trim)
+	# The big doors with their white X braces.
+	var wood := _mat(Color(0.2, 0.1, 0.06), 0.9, _planks(false), 0.5)
+	var fz := BAY_FRONT + 0.02
+	for sx: float in [-1.0, 1.0]:
+		var cx := BAY_X + sx * 1.05
+		_box(b, Vector3(cx, 1.9, fz), Vector3(2.0, 3.8, 0.16), wood)
+		var ang := atan2(3.3, 1.7)
+		for sgn: float in [-1.0, 1.0]:
+			_box(b, Vector3(cx, 1.9, fz + 0.1), Vector3(0.14, 3.7, 0.06), trim, Vector3(0.0, 0.0, sgn * (PI / 2.0 - ang)))
+	_box(b, Vector3(BAY_X, 3.95, fz), Vector3(4.6, 0.3, 0.2), trim) # header
+	_box(b, Vector3(BAY_X - 2.2, 1.9, fz), Vector3(0.24, 3.8, 0.2), trim)
+	_box(b, Vector3(BAY_X + 2.2, 1.9, fz), Vector3(0.24, 3.8, 0.2), trim)
+	_lantern(b, Vector3(BAY_X - 3.3, 4.1, fz + 0.1))
+	_lantern(b, Vector3(BAY_X + 3.3, 4.1, fz + 0.1))
+	_hayloft(b, trim)
+	# The sign board over the doors.
+	_box(b, Vector3(BAY_X, 5.7, fz), Vector3(9.4, 1.5, 0.14), _mat(Color(0.1, 0.06, 0.05), 0.8))
+	_box(b, Vector3(BAY_X, 5.7, fz - 0.01), Vector3(9.7, 1.8, 0.1), trim)
+	var over := _label("BOWLING", GOLD, 8.2)
+	over.position = Vector3(BAY_X, 5.7, fz + 0.1)
+	b.add_child(over)
+	# The back: a loading door and a lamp over it.
+	_box(b, Vector3(6.0, 1.6, -D / 2.0 - 0.04), Vector3(2.6, 3.2, 0.1), wood)
+	var back := Node3D.new()
+	back.position = Vector3(6.0, 0.0, -D / 2.0)
+	back.rotation.y = PI
+	b.add_child(back)
+	_lantern(back, Vector3(0.0, 3.8, -0.1))
+	# Weathervane on the ridge: a pole and an arrow.
+	var iron := _mat(Color(0.04, 0.04, 0.05), 0.5)
+	_cyl(b, Vector3(-4.0, 12.6, 0.0), 0.05, 2.4, iron)
+	_box(b, Vector3(-4.0, 13.5, 0.0), Vector3(1.6, 0.12, 0.05), iron)
+	_box(b, Vector3(-4.8, 13.5, 0.0), Vector3(0.5, 0.5, 0.05), iron, Vector3(0.0, 0.0, PI / 4.0))
+
+
+## The window high in the entrance gable, with a cartoon Barnaby behind the glass waving at the car park.
+func _hayloft(parent: Node, trim: Material) -> void:
+	var c := Vector3(BAY_X, LOFT_Y, BAY_FRONT)
+	var half := LOFT_SIZE / 2.0
+	for sx: float in [-1.0, 1.0]:
+		_box(parent, c + Vector3(sx * (half + 0.15), 0.0, 0.05), Vector3(0.3, LOFT_SIZE + 0.6, 0.2), trim)
+		_box(parent, c + Vector3(0.0, sx * (half + 0.15), 0.05), Vector3(LOFT_SIZE + 0.6, 0.3, 0.2), trim)
+	_box(parent, c + Vector3(0.0, -half - 0.35, 0.12), Vector3(LOFT_SIZE + 1.0, 0.12, 0.4), trim) # sill
+	_box(parent, c + Vector3(0.0, 0.0, 0.02), Vector3(LOFT_SIZE, LOFT_SIZE, 0.06), _glow(Color(1.0, 0.72, 0.36), 0.9))
+	var k := LOFT_SIZE / 610.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2(610.0, 600.0) * k
+	_wave_body = Node3D.new()
+	_wave_body.name = "WaveBody"
+	_wave_body.position = c + Vector3(0.0, 0.0, 0.07)
+	parent.add_child(_wave_body)
+	var body := MeshInstance3D.new()
+	body.mesh = quad
+	body.material_override = _cutout(LOFT_BODY)
+	_wave_body.add_child(body)
+	var pivot := Vector3(LOFT_PIVOT.x * k, LOFT_PIVOT.y * k, 0.03)
+	_wave_arm = Node3D.new()
+	_wave_arm.name = "WaveArm"
+	_wave_arm.position = pivot
+	_wave_body.add_child(_wave_arm)
+	var arm := MeshInstance3D.new()
+	arm.mesh = quad
+	arm.material_override = _cutout(LOFT_ARM)
+	arm.position = Vector3(-pivot.x, -pivot.y, 0.0)
+	_wave_arm.add_child(arm)
+	var glass := MeshInstance3D.new()
+	var gq := QuadMesh.new()
+	gq.size = Vector2(LOFT_SIZE, LOFT_SIZE)
+	glass.mesh = gq
+	var gm := StandardMaterial3D.new()
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.albedo_color = Color(0.75, 0.85, 1.0, 0.1)
+	gm.roughness = 0.1
+	glass.material_override = gm
+	glass.position = c + Vector3(0.0, 0.0, 0.15)
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(glass)
+	var lamp := OmniLight3D.new() # the room's light, spilling out onto the gable
+	lamp.light_color = Color(1.0, 0.75, 0.45)
+	lamp.light_energy = 1.0
+	lamp.omni_range = 5.0
+	lamp.position = c + Vector3(0.0, 0.0, 1.3)
+	parent.add_child(lamp)
+
+
+## A picture with see-through edges that also glows a little, so it reads in the dark.
+func _cutout(tex: Texture2D) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.emission_enabled = true
+	m.emission_texture = tex
+	m.emission_energy_multiplier = 0.8
+	m.roughness = 1.0
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+func _process(delta: float) -> void:
+	_tick_lamps(delta)
+	if _wave_arm == null:
+		return
+	_wave_t += delta
+	_wave_arm.rotation.z = sin(_wave_t * TAU * WAVE_HZ) * WAVE_RAD
+	_wave_body.rotation.z = sin(_wave_t * 1.6) * 0.02
+
+
+func _porch() -> void:
+	var wood := _mat(Color(0.34, 0.21, 0.12), 0.9, _planks(true), 0.5)
+	var roof := _mat(ROOF, 0.9, _planks(true), 0.3)
+	var p := Node3D.new()
+	p.name = "Porch"
+	add_child(p)
+	var len := PORCH_X.y - PORCH_X.x
+	var mid := (PORCH_X.x + PORCH_X.y) / 2.0
+	_box(p, Vector3(mid, PORCH_DECK / 2.0, D / 2.0 + 1.3), Vector3(len, PORCH_DECK, 2.6), wood)
+	_box(p, Vector3(BAY_X, PORCH_DECK / 2.0, BAY_FRONT + 0.9), Vector3(BAY_W - 3.0, PORCH_DECK, 1.8), wood)
+	_box(p, Vector3(BAY_X, 0.09, BAY_FRONT + 2.0), Vector3(5.0, 0.18, 0.7), wood) # a step
+	_box(p, Vector3(mid, 4.35, D / 2.0 + 1.4), Vector3(len, 0.18, 3.0), roof, Vector3(0.1, 0.0, 0.0))
+	var post := _mat(TRIM, 0.8)
+	var x := PORCH_X.x + 0.5
+	while x < PORCH_X.y:
+		_box(p, Vector3(x, 2.0, D / 2.0 + 2.4), Vector3(0.22, 3.8, 0.22), post)
+		x += 3.9
+	_box(p, Vector3(mid, 1.0, D / 2.0 + 2.5), Vector3(len, 0.1, 0.1), post) # rail
+	# Planter boxes on the deck either side of the doors, filled with soil (the flowers are added at run time).
+	var box_wood := _mat(Color(0.3, 0.17, 0.09), 0.9, _planks(true), 0.8)
+	var soil := _mat(Color(0.1, 0.07, 0.05), 1.0)
+	for bx: float in PLANTER_X:
+		_box(p, Vector3(bx, PORCH_DECK + PLANTER_H / 2.0 - 0.02, PLANTER_Z), Vector3(1.4, PLANTER_H, 0.55), box_wood)
+		_box(p, Vector3(bx, PORCH_DECK + PLANTER_H - 0.03, PLANTER_Z), Vector3(1.28, 0.04, 0.43), soil)
+		for lx: float in [-0.66, 0.66]: # corner posts and a rim, so it reads as a box
+			_box(p, Vector3(bx + lx, PORCH_DECK + PLANTER_H / 2.0, PLANTER_Z), Vector3(0.1, PLANTER_H + 0.05, 0.6), box_wood)
+		_box(p, Vector3(bx, PORCH_DECK + PLANTER_H + 0.01, PLANTER_Z + 0.27), Vector3(1.4, 0.06, 0.06), box_wood)
+		_box(p, Vector3(bx, PORCH_DECK + PLANTER_H + 0.01, PLANTER_Z - 0.27), Vector3(1.4, 0.06, 0.06), box_wood)
+	# A pair of benches and a bowling pin planter, so it looks lived-in.
+	var bench := _mat(Color(0.3, 0.18, 0.1), 0.9)
+	for bx: float in [2.0, 12.0]:
+		_box(p, Vector3(bx, 0.6, D / 2.0 + 0.7), Vector3(2.4, 0.1, 0.6), bench)
+		_box(p, Vector3(bx, 0.95, D / 2.0 + 0.45), Vector3(2.4, 0.5, 0.08), bench)
+
+
+func _silo() -> void:
+	var metal := _mat(Color(0.5, 0.55, 0.58), 0.45)
+	var s := Node3D.new()
+	s.name = "Silo"
+	s.position = Vector3(W / 2.0 + 2.6, 0.0, 3.0)
+	add_child(s)
+	_cyl(s, Vector3(0.0, 5.8, 0.0), 2.6, 11.6, metal)
+	var dome := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 2.6
+	hm.height = 2.6
+	hm.is_hemisphere = true
+	dome.mesh = hm
+	dome.material_override = _mat(Color(0.3, 0.32, 0.34), 0.5)
+	dome.position = Vector3(0.0, 11.6, 0.0)
+	s.add_child(dome)
+	var band := _mat(Color(0.2, 0.22, 0.24), 0.5)
+	for y: float in [1.5, 3.8, 6.1, 8.4, 10.7]:
+		_cyl(s, Vector3(0.0, y, 0.0), 2.66, 0.14, band)
+	_cyl(s, Vector3(0.0, 0.2, 0.0), 3.0, 0.4, _mat(Color(0.3, 0.3, 0.3), 0.95))
+
+
+# ------------------------------------------------------------------ the thing in the trees
+
+## A very tall, very thin black figure standing perfectly still far off in the trees, tall as a pine: a siren-headed thing (a
+## hub with two pairs of loudspeaker horns on a bare neck), arms to below its knees, long spidery fingers and torn rags.
+## It has no light on it: just a shape against the dusk. One merged mesh, drawn unshaded so it stays a pure silhouette.
+func _figure() -> void:
+	var f := Node3D.new()
+	f.name = "Figure"
+	f.position = FIGURE_AT
+	f.rotation.y = atan2(4.0 - FIGURE_AT.x, 44.0 - FIGURE_AT.z) # front (+Z) faces the player's spawn point
+	f.scale = Vector3.ONE * SIREN_SCALE
+	add_child(f)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var c := Color(1, 1, 1)
+	var parts: Array = []
+	var ball := func(at: Vector3, size: Vector3) -> void:
+		parts.append([_blob(10, 6), Transform3D(Basis.from_scale(size), at), c])
+	# legs: long and thin, with knees that bend a little the wrong way, and long narrow feet
+	for sx: float in [-1.0, 1.0]:
+		var hip := Vector3(sx * 0.1, 1.55, 0.0)
+		var knee := Vector3(sx * 0.12, 0.85, 0.05)
+		var ankle := Vector3(sx * 0.1, 0.08, -0.03)
+		parts.append(_limb(hip, knee, 0.075, 0.05, c, 8))
+		parts.append(_limb(knee, ankle, 0.05, 0.03, c, 8))
+		parts.append(_limb(ankle, Vector3(sx * 0.1, 0.03, 0.26), 0.03, 0.015, c, 6))
+		ball.call(knee, Vector3(0.055, 0.055, 0.055))
+	ball.call(Vector3(0.0, 1.58, 0.0), Vector3(0.2, 0.12, 0.12)) # pelvis
+	# a long narrow trunk, hunched forward, with a ribcage and very narrow, uneven shoulders
+	parts.append(_limb(Vector3(0.0, 1.55, 0.0), Vector3(0.0, 2.2, 0.06), 0.11, 0.15, c, 10))
+	ball.call(Vector3(0.0, 2.15, 0.06), Vector3(0.19, 0.28, 0.12))
+	parts.append(_limb(Vector3(-0.3, 2.4, 0.07), Vector3(0.28, 2.37, 0.07), 0.04, 0.04, c, 6))
+	# a tall bare neck, and on top a hub with two pairs of big loudspeaker horns pointing out and forward
+	var hub := Vector3(0.0, 2.98, 0.2)
+	parts.append(_limb(Vector3(0.0, 2.38, 0.07), Vector3(0.0, 2.72, 0.2), 0.055, 0.045, c, 8))
+	parts.append(_limb(Vector3(0.0, 2.68, 0.2), Vector3(0.0, 3.38, 0.2), 0.09, 0.07, c, 10))
+	parts.append(_limb(Vector3(0.0, 3.33, 0.2), Vector3(0.0, 3.58, 0.2), 0.02, 0.02, c, 5)) # a mast on top
+	for sx: float in [-1.0, 1.0]:
+		for row in 2:
+			var y := hub.y + 0.22 * float(row) - 0.05
+			var root := Vector3(sx * 0.05, y, hub.z)
+			var mouth := Vector3(sx * (0.3 + 0.04 * float(row)), y + 0.01 * float(row), hub.z + 0.24 - 0.04 * float(row))
+			var dir := (mouth - root).normalized()
+			parts.append(_limb(root, mouth, 0.03, 0.11, c, 12)) # the flaring horn
+			parts.append(_limb(mouth - dir * 0.02, mouth, 0.125, 0.125, c, 12)) # its rim
+	# arms to below the knees, with elbows, and long, spidery fingers
+	for sx: float in [-1.0, 1.0]:
+		var sh := Vector3(sx * 0.3, 2.4, 0.07)
+		var el := Vector3(sx * 0.4, 1.5, 0.0)
+		var wr := Vector3(sx * 0.37, 0.72, 0.12)
+		parts.append(_limb(sh, el, 0.042, 0.03, c, 8))
+		parts.append(_limb(el, wr, 0.03, 0.022, c, 8))
+		ball.call(el, Vector3(0.036, 0.036, 0.036))
+		ball.call(wr + Vector3(0.0, -0.05, 0.0), Vector3(0.035, 0.07, 0.02))
+		for k in 4:
+			var fx := (float(k) - 1.5) * 0.02
+			var len := rng.randf_range(0.28, 0.42)
+			var tip := wr + Vector3(fx + sx * rng.randf_range(0.0, 0.03), -0.1 - len, 0.02 + rng.randf_range(-0.03, 0.05))
+			parts.append(_limb(wr + Vector3(fx, -0.07, 0.0), tip, 0.011, 0.004, c, 4))
+	# a few torn rags hanging from the waist and shoulders
+	for i in 9:
+		var a := TAU * float(i) / 9.0 + rng.randf() * 0.4
+		var top := Vector3(cos(a) * 0.15, rng.randf_range(1.5, 2.2), sin(a) * 0.09 + 0.02)
+		var drop := rng.randf_range(0.4, 1.1)
+		parts.append(_limb(top, top + Vector3(cos(a) * 0.04, -drop, sin(a) * 0.03), 0.04, 0.004, c, 4))
+	var mi := MeshInstance3D.new()
+	mi.mesh = _merge(parts)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.012, 0.016, 0.03)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(mi)
+
+
+# ------------------------------------------------------------------ the car
+
+const BEETLE_MODEL: PackedScene = preload("res://assets/alley/alley_beetle.glb")
+
+
+## The player's car: a mint-condition vintage round-backed two-door, modelled in Blender (blender/barn/alley_beetle.py).
+## Its make is made up ("Bumblebug"): the bonnet badge and the lettering are added here. Nose points to -Z.
+func _beetle() -> void:
+	var car := BEETLE_MODEL.instantiate() as Node3D
+	car.name = "Beetle"
+	car.position = BEETLE_AT
+	add_child(car)
+	var stray := car.find_child("Cube", true, false)
+	if stray != null:
+		stray.queue_free()
+	var gold := _glow(Color(1.0, 0.8, 0.3), 0.3)
+	var badge := _cyl(car, Vector3(0.0, 0.93, -1.55), 0.07, 0.02, gold)
+	badge.rotation.x = -0.2
+	var b := _label("B", Color(0.3, 0.1, 0.05), 0.08)
+	b.position = Vector3(0.0, 0.945, -1.55)
+	b.rotation = Vector3(-PI / 2.0 - 0.2, 0.0, 0.0)
+	b.double_sided = true
+	car.add_child(b)
+	var plate := _label("BB 1963", Color(0.1, 0.1, 0.3), 0.34)
+	plate.position = Vector3(0.0, 0.58, 2.075)
+	car.add_child(plate)
+	var script := _label("Bumblebug", Color(0.95, 0.95, 0.95), 0.5, Color(0.3, 0.3, 0.3))
+	script.position = Vector3(0.0, 0.93, 1.9)
+	script.rotation.x = 0.3
+	car.add_child(script)
+
+
+# ------------------------------------------------------------------ the freeway
+
+## A wide road across the far end of the access road, with cars on it, so the road comes from somewhere.
+func _freeway() -> void:
+	var f := Node3D.new()
+	f.name = "Freeway"
+	f.position = Vector3(0.0, 0.0, FREEWAY_Z)
+	add_child(f)
+	var asphalt := _mat(Color(0.5, 0.5, 0.55), 0.85, _speckle(Color(0.07, 0.07, 0.08), Color(0.15, 0.15, 0.17), 0.08), 0.2)
+	var white := _mat(Color(0.85, 0.85, 0.8), 0.9)
+	var yellow := _mat(Color(0.9, 0.7, 0.15), 0.9)
+	_box(f, Vector3(0.0, 0.04, 0.0), Vector3(800.0, 0.08, 22.0), asphalt)
+	for sz: float in [-1.0, 1.0]:
+		_box(f, Vector3(0.0, 0.09, sz * 10.2), Vector3(800.0, 0.02, 0.25), white)
+	_box(f, Vector3(0.0, 0.09, -0.25), Vector3(800.0, 0.02, 0.15), yellow)
+	_box(f, Vector3(0.0, 0.09, 0.25), Vector3(800.0, 0.02, 0.15), yellow)
+	for i in 60:
+		for lane: float in [-5.2, 5.2]:
+			_box(f, Vector3(-300.0 + 10.0 * float(i), 0.09, lane), Vector3(3.0, 0.02, 0.18), white)
+	# Guardrails along both sides, broken where the access road joins.
+	var rail := _mat(Color(0.55, 0.57, 0.6), 0.5)
+	for sz: float in [-1.0, 1.0]:
+		for seg in [[-400.0, -8.0], [16.0, 400.0]] if sz < 0.0 else [[-400.0, 400.0]]:
+			var a: float = seg[0]
+			var b: float = seg[1]
+			_box(f, Vector3((a + b) / 2.0, 0.7, sz * 11.6), Vector3(b - a, 0.3, 0.1), rail)
+	# Tall lamps along the far side.
+	var iron := _mat(Color(0.05, 0.05, 0.06), 0.5)
+	for i in 14:
+		var x := -240.0 + 38.0 * float(i)
+		_cyl(f, Vector3(x, 5.0, 12.5), 0.15, 10.0, iron)
+		_box(f, Vector3(x, 10.0, 11.4), Vector3(0.5, 0.15, 2.6), iron)
+		_box(f, Vector3(x, 9.9, 10.4), Vector3(0.4, 0.06, 0.7), _glow(Color(1.0, 0.78, 0.45), 6.0))
+	# A green sign for the turn-off.
+	var gs := Node3D.new()
+	gs.position = Vector3(-14.0, 0.0, -12.5)
+	f.add_child(gs)
+	for sx: float in [-2.6, 2.6]:
+		_box(gs, Vector3(sx, 2.0, 0.0), Vector3(0.2, 4.0, 0.2), iron)
+	_box(gs, Vector3(0.0, 4.6, 0.0), Vector3(6.4, 2.6, 0.15), _mat(Color(0.04, 0.35, 0.18), 0.6))
+	var gl := _label("BARNABY'S BOWLING BARN
+NEXT RIGHT", Color(0.95, 0.95, 0.9), 8.0)
+	gl.position = Vector3(0.0, 4.6, 0.12)
+	gs.add_child(gl)
+	# Cars with their lights on: [x, lane z, direction].
+	var car_cols: Array[Color] = [Color(0.5, 0.1, 0.1), Color(0.15, 0.2, 0.4), Color(0.7, 0.7, 0.7), Color(0.1, 0.1, 0.12), Color(0.2, 0.35, 0.2)]
+	var cars := [[-90.0, -7.8, 1.0], [-35.0, -3.0, 1.0], [60.0, -7.8, 1.0], [120.0, -3.0, 1.0], [-120.0, 3.0, -1.0], [-20.0, 7.8, -1.0], [45.0, 3.0, -1.0], [150.0, 7.8, -1.0], [-170.0, -7.8, 1.0], [95.0, 7.8, -1.0]]
+	for i in cars.size():
+		var c: Array = cars[i]
+		var cx: float = c[0]
+		var cz: float = c[1]
+		var dir: float = c[2]
+		_box(f, Vector3(cx, 0.65, cz), Vector3(4.2, 0.8, 1.8), _mat(car_cols[i % car_cols.size()], 0.5))
+		_box(f, Vector3(cx - 0.2 * dir, 1.3, cz), Vector3(2.3, 0.6, 1.6), _mat(Color(0.08, 0.1, 0.14), 0.3))
+		for lz: float in [-0.6, 0.6]:
+			_box(f, Vector3(cx + 2.1 * dir, 0.7, cz + lz), Vector3(0.1, 0.2, 0.35), _glow(Color(1.0, 0.95, 0.75), 6.0))
+			_box(f, Vector3(cx - 2.1 * dir, 0.7, cz + lz), Vector3(0.1, 0.2, 0.35), _glow(Color(1.0, 0.1, 0.05), 4.0))
+
+
+# ------------------------------------------------------------------ the big sign
+
+## A tall bowling pin made by turning a profile, in cream with two red neck stripes.
+func _pin_mesh() -> ArrayMesh:
+	var prof: Array[Vector2] = [Vector2(0.17, 0.0), Vector2(0.19, 0.06), Vector2(0.25, 0.22), Vector2(0.27, 0.32), Vector2(0.22, 0.48),
+			Vector2(0.13, 0.6), Vector2(0.11, 0.68), Vector2(0.13, 0.76), Vector2(0.17, 0.84), Vector2(0.17, 0.92),
+			Vector2(0.12, 0.98), Vector2(0.0, 1.0)]
+	var rows := 60
+	var segs := 20
+	var rad: Array[float] = []
+	for i in rows + 1:
+		var t := float(i) / float(rows)
+		var r := 0.0
+		for j in prof.size() - 1:
+			if t >= prof[j].y and t <= prof[j + 1].y and prof[j + 1].y > prof[j].y:
+				r = lerpf(prof[j].x, prof[j + 1].x, (t - prof[j].y) / (prof[j + 1].y - prof[j].y))
+				break
+		rad.append(r)
+	var cream := Color(0.95, 0.92, 0.84)
+	var red := Color(0.75, 0.08, 0.06)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in rows:
+		var y0 := float(i) / float(rows)
+		var y1 := float(i + 1) / float(rows)
+		var mid := (y0 + y1) / 2.0
+		var col := red if (mid > 0.70 and mid < 0.745) or (mid > 0.775 and mid < 0.82) else cream
+		for k in segs:
+			var a0 := TAU * float(k) / float(segs)
+			var a1 := TAU * float(k + 1) / float(segs)
+			var p00 := Vector3(cos(a0) * rad[i], y0, sin(a0) * rad[i])
+			var p01 := Vector3(cos(a1) * rad[i], y0, sin(a1) * rad[i])
+			var p10 := Vector3(cos(a0) * rad[i + 1], y1, sin(a0) * rad[i + 1])
+			var p11 := Vector3(cos(a1) * rad[i + 1], y1, sin(a1) * rad[i + 1])
+			var dr := rad[i + 1] - rad[i]
+			var dy := y1 - y0
+			var nr := Vector2(dy, -dr).normalized()
+			var n0 := Vector3(cos(a0) * nr.x, nr.y, sin(a0) * nr.x)
+			var n1 := Vector3(cos(a1) * nr.x, nr.y, sin(a1) * nr.x)
+			var nm := (n0 + n1).normalized()
+			_tri(st, p00, p01, p11, nm, col)
+			_tri(st, p00, p11, p10, nm, col)
+	var mesh := ArrayMesh.new()
+	st.commit(mesh)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.3
+	mesh.surface_set_material(0, m)
+	return mesh
+
+
+func _sign() -> void:
+	var s := Node3D.new()
+	s.name = "Sign"
+	s.position = SIGN_AT
+	add_child(s)
+	var wood := _mat(Color(0.2, 0.12, 0.08), 0.9, _planks(false), 0.4)
+	var red := _mat(BARN_RED, 0.8, _planks(false), 0.4)
+	var cream := _mat(TRIM, 0.7)
+	var navy := _mat(Color(0.05, 0.06, 0.14), 0.6)
+	for sx: float in [-4.6, 4.6]:
+		_box(s, Vector3(sx, SIGN_POST_H / 2.0, 0.0), Vector3(0.7, SIGN_POST_H, 0.7), wood)
+	_box(s, Vector3(0.0, 0.5, 0.0), Vector3(12.8, 1.0, 1.6), _mat(Color(0.3, 0.3, 0.3), 0.95)) # stone footing
+	var w := SIGN_SIZE.x
+	var h := SIGN_SIZE.y
+	_box(s, Vector3(0.0, SIGN_Y, 0.0), Vector3(w, h, 0.7), red)
+	for sz: float in [-1.0, 1.0]:
+		_box(s, Vector3(0.0, SIGN_Y, sz * 0.37), Vector3(w - 1.0, h - 1.0, 0.06), cream)
+		_box(s, Vector3(0.0, SIGN_Y, sz * 0.4), Vector3(w - 1.25, h - 1.25, 0.06), navy)
+		var l1 := _label("BARNABY'S", GOLD, 9.2)
+		l1.position = Vector3(0.0, SIGN_Y + 2.0, sz * 0.45)
+		var l2 := _label("BOWLING BARN", Color(0.97, 0.93, 0.82), 9.2)
+		l2.position = Vector3(0.0, SIGN_Y - 0.35, sz * 0.45)
+		var l3 := _label("LANES  *  ARCADE  *  SNACKS", Color(0.95, 0.5, 0.35), 8.0)
+		l3.position = Vector3(0.0, SIGN_Y - 2.4, sz * 0.45)
+		if sz < 0.0:
+			for l: Label3D in [l1, l2, l3]:
+				l.rotation.y = PI
+		s.add_child(l1)
+		s.add_child(l2)
+		s.add_child(l3)
+	# Chaser bulbs round the red frame.
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.11
+	bulb.height = 0.22
+	bulb.radial_segments = 8
+	bulb.rings = 4
+	bulb.material = _glow(Color(1.0, 0.85, 0.5), 5.0)
+	var spots: Array[Vector3] = []
+	var hx := w / 2.0 - 0.25
+	var hy := h / 2.0 - 0.25
+	var step := 0.5
+	var x := -hx
+	while x <= hx + 0.01:
+		for sy: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				spots.append(Vector3(x, SIGN_Y + sy * hy, sz * 0.4))
+		x += step
+	var y := -hy + step
+	while y < hy - 0.01:
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				spots.append(Vector3(sx * hx, SIGN_Y + y, sz * 0.4))
+		y += step
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = bulb
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), spots[i]))
+	var bulbs := MultiMeshInstance3D.new()
+	bulbs.multimesh = mm
+	bulbs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.add_child(bulbs)
+	# The big pin and ball standing on top.
+	var pin := MeshInstance3D.new()
+	pin.mesh = _pin_mesh()
+	pin.scale = Vector3(4.2, 4.2, 4.2)
+	pin.position = Vector3(-3.4, SIGN_Y + h / 2.0, 0.0)
+	s.add_child(pin)
+	var ball := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 1.15
+	bm.height = 2.3
+	ball.mesh = bm
+	var bmat := _mat(Color(0.03, 0.03, 0.06), 0.18)
+	bmat.metallic = 0.4
+	ball.material_override = bmat
+	ball.position = Vector3(3.2, SIGN_Y + h / 2.0 + 1.15, 0.0)
+	s.add_child(ball)
+	for hole: Vector3 in [Vector3(-0.3, 0.55, 1.0), Vector3(0.3, 0.55, 1.0), Vector3(0.0, 0.1, 1.1)]:
+		var hm := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = 0.14
+		cm.height = 0.28
+		hm.mesh = cm
+		hm.material_override = _mat(Color.BLACK, 0.5)
+		hm.position = ball.position + hole.normalized() * 1.12
+		s.add_child(hm)
+	# Floodlights from the ground, and a halo of light on the grass.
+	for sx: float in [-4.0, 4.0]:
+		_box(s, Vector3(sx, 0.2, 4.5), Vector3(0.5, 0.4, 0.5), _mat(Color(0.05, 0.05, 0.05)))
+		var sp := SpotLight3D.new()
+		sp.light_color = Color(1.0, 0.85, 0.6)
+		sp.light_energy = 20.0
+		sp.spot_range = 30.0
+		sp.spot_angle = 40.0
+		sp.spot_attenuation = 0.6
+		s.add_child(sp)
+		sp.look_at_from_position(Vector3(sx, 0.5, 4.5), Vector3(sx * 0.3, SIGN_Y, 0.0))
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.75, 0.4)
+	glow.light_energy = 1.6
+	glow.omni_range = 18.0
+	glow.position = Vector3(0.0, SIGN_Y, 3.0)
+	s.add_child(glow)
+
+
+func _lamps() -> void:
+	var iron := _mat(Color(0.05, 0.05, 0.06), 0.5)
+	for i in LAMP_POSTS.size():
+		var p := LAMP_POSTS[i]
+		var lamp := Node3D.new()
+		lamp.name = "Lamp%d" % i
+		lamp.position = Vector3(p.x, 0.0, p.y)
+		add_child(lamp)
+		_cyl(lamp, Vector3(0.0, 3.0, 0.0), 0.12, 6.0, iron)
+		_box(lamp, Vector3(0.0, 6.05, 0.0), Vector3(0.9, 0.18, 0.5), iron)
+		var head := _box(lamp, Vector3(0.0, 5.93, 0.0), Vector3(0.7, 0.06, 0.34), _glow(Color(1.0, 0.82, 0.5), 5.0))
+		head.name = "Head"
+		var light := OmniLight3D.new()
+		light.name = "Light"
+		light.light_color = Color(1.0, 0.8, 0.5)
+		light.light_energy = LAMP_ENERGY
+		light.omni_range = 17.0
+		light.position = Vector3(0.0, 5.4, 0.0)
+		lamp.add_child(light)
+
+
+## Switches the car park lights for the given night: each night one more is dead (in LAMP_DEAD_ORDER, the far
+## ones first), and the rest flicker now and then, more often as the nights go on. Night 6 is all dark.
+func _setup_lamps() -> void:
+	_lamps_state.clear()
+	var dead := clampi(night, 0, LAMP_POSTS.size())
+	var f := clampf(float(night - 1) / 5.0, 0.0, 1.0)
+	for i in LAMP_POSTS.size():
+		var lamp := get_node_or_null("Lamp%d" % i)
+		if lamp == null:
+			continue
+		var rank := LAMP_DEAD_ORDER.find(i)
+		var st := {"head": lamp.get_node("Head"), "light": lamp.get_node("Light"), "alive": rank >= dead, "t": 0.0, "burst": 0.0,
+				"next": _rng.randf_range(2.0, 8.0), "dying": rank == dead, "f": f}
+		_lamps_state.append(st)
+		_lamp_show(st, st["alive"])
+
+
+## A siren wailing far away from where the figure stands: it gets louder the closer you walk, and comes back after a long pause.
+func _siren_sound() -> void:
+	var player := AudioStreamPlayer3D.new()
+	player.name = "SirenSound"
+	player.stream = load("res://assets/audio/siren_far.wav")
+	player.position = FIGURE_AT + Vector3(0.0, 9.0, 0.0)
+	player.unit_size = 22.0
+	player.max_distance = 450.0
+	player.volume_db = 2.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(player)
+	var again := func() -> void:
+		get_tree().create_timer(_rng.randf_range(14.0, 32.0)).timeout.connect(func() -> void:
+			if is_instance_valid(player): player.play())
+	player.finished.connect(again)
+	get_tree().create_timer(5.0).timeout.connect(func() -> void:
+		if is_instance_valid(player): player.play())
+
+
+func _lamp_show(st: Dictionary, on: bool) -> void:
+	(st["light"] as OmniLight3D).light_energy = LAMP_ENERGY if on else 0.0
+	var m := ((st["head"] as MeshInstance3D).material_override as StandardMaterial3D)
+	m.emission_enabled = on
+	m.albedo_color = Color(1.0, 0.82, 0.5) if on else Color(0.08, 0.07, 0.06)
+
+
+func _tick_lamps(delta: float) -> void:
+	for st: Dictionary in _lamps_state:
+		if not st["alive"]:
+			continue
+		var f: float = st["f"]
+		if st["burst"] > 0.0:
+			st["burst"] = float(st["burst"]) - delta
+			st["t"] = float(st["t"]) - delta
+			if float(st["t"]) <= 0.0:
+				st["t"] = _rng.randf_range(0.03, 0.12)
+				_lamp_show(st, _rng.randf() < 0.45)
+			if float(st["burst"]) <= 0.0:
+				_lamp_show(st, true)
+				# the next one to go dies a little more often; all of them flicker more as the nights pass
+				var gap := _rng.randf_range(3.0, 9.0) / (0.5 + 2.0 * f)
+				st["next"] = gap / 3.0 if st["dying"] else gap
+		else:
+			st["next"] = float(st["next"]) - delta
+			if float(st["next"]) <= 0.0:
+				st["burst"] = _rng.randf_range(0.25, 0.8) * (1.0 + (1.0 if st["dying"] else 0.0))
+				st["t"] = 0.0
+
+
+# ------------------------------------------------------------------ flowers
+
+## Where the flowers grow: a few small clumps in the grass round the gravel and car park, rare and spread out.
+const FLOWER_SPOTS: Array[Vector2] = [Vector2(-34.0, -14.0), Vector2(-33.0, -3.0), Vector2(-34.5, 7.0), Vector2(-32.5, 17.0), Vector2(-33.5, 27.0),
+		Vector2(-32.0, 36.0), Vector2(34.0, -13.0), Vector2(33.0, -2.0), Vector2(34.5, 8.0), Vector2(32.5, 18.0), Vector2(33.5, 28.0),
+		Vector2(-20.0, -26.0), Vector2(-6.0, -27.0), Vector2(9.0, -25.5), Vector2(22.0, -26.5),
+		Vector2(-33.0, -9.0), Vector2(-35.0, 2.0), Vector2(-33.5, 12.0), Vector2(-34.0, 22.0), Vector2(-33.0, 31.5), Vector2(-34.5, 40.0),
+		Vector2(33.5, -8.0), Vector2(35.0, 3.0), Vector2(33.0, 13.0), Vector2(34.0, 23.0), Vector2(33.0, 33.0), Vector2(34.5, 41.0),
+		Vector2(-27.0, -26.0), Vector2(-13.0, -26.5), Vector2(1.0, -27.5), Vector2(15.5, -26.0), Vector2(28.0, -25.0)]
+
+
+## A handful of flowers. w is how wilted they are: stems lean over further and further, heads nod, petals
+## fall and the colour drains to brown and grey, until by w = 1 they are dead stalks over a ring of dropped petals.
+func _flowers(w: float) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 2718
+	var root := Node3D.new()
+	root.name = "Flowers"
+	add_child(root)
+	for spot in FLOWER_SPOTS:
+		var base_col: Color = FLOWER_COLOURS[r.randi() % FLOWER_COLOURS.size()]
+		for k in r.randi_range(1, 3):
+			var at := spot + Vector2(r.randf_range(-0.5, 0.5), r.randf_range(-0.5, 0.5))
+			_flower(root, Vector3(at.x, 0.0, at.y), 1.6, w, r, base_col)
+	# the planter boxes either side of the front doors
+	var boxes := Node3D.new()
+	boxes.name = "PlanterFlowers"
+	add_child(boxes)
+	for bx in PLANTER_X:
+		var col: Color = FLOWER_COLOURS[r.randi() % FLOWER_COLOURS.size()]
+		for i in 24: # a full box: lots of small flowers
+			var at := Vector3(bx + r.randf_range(-0.62, 0.62), PORCH_DECK + PLANTER_H, PLANTER_Z + r.randf_range(-0.17, 0.17))
+			_flower(boxes, at, r.randf_range(0.55, 0.85), w, r, col if r.randf() < 0.7 else FLOWER_COLOURS[r.randi() % FLOWER_COLOURS.size()])
+
+
+const FLOWER_COLOURS: Array[Color] = [Color(1.0, 0.82, 0.18), Color(0.95, 0.38, 0.58), Color(0.96, 0.95, 0.9), Color(0.62, 0.42, 0.92), Color(1.0, 0.5, 0.2)]
+
+
+## One flower planted at `at` (parent space), size `scale`, wilted by `w` (give or take a little).
+func _flower(parent: Node3D, at: Vector3, scale: float, w: float, r: RandomNumberGenerator, base_col: Color) -> void:
+	var dead := Color(0.3, 0.21, 0.11)
+	var fw := clampf(w + r.randf_range(-0.12, 0.12), 0.0, 1.0)
+	var fl := Node3D.new()
+	fl.position = at
+	fl.rotation.y = r.randf() * TAU
+	fl.scale = Vector3.ONE * scale
+	parent.add_child(fl)
+	# every flower gets its own height and its own crooked stem: a lean at the base, and a bend part-way up
+	var h := lerpf(0.28, 1.05, pow(r.randf(), 1.4)) * (1.0 - 0.3 * fw)
+	var pivot := Node3D.new()
+	pivot.rotation = Vector3(fw * r.randf_range(0.9, 1.35) + r.randf_range(-0.28, 0.28), 0.0, r.randf_range(-0.3, 0.3)) # leans, more as it dies
+	fl.add_child(pivot)
+	var green := Color(0.12, 0.3, 0.09).lerp(Color(0.32, 0.26, 0.1), fw)
+	green = green.lerp(Color(0.1, 0.34, 0.1), r.randf_range(0.0, 0.3) * (1.0 - fw))
+	var stem_m := _mat(green, 0.9)
+	var h1 := h * r.randf_range(0.4, 0.65)
+	var stem := _cyl(pivot, Vector3(0.0, h1 * 0.5, 0.0), 0.013, h1, stem_m, 0.011)
+	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side in [-1.0, 1.0]: # two long leaves, drooping more as they die
+		var leaf := _cyl(pivot, Vector3(side * 0.07, h1 * 0.4, 0.0), 0.035, r.randf_range(0.14, 0.3), stem_m, 0.0)
+		leaf.rotation.z = -side * (0.7 + fw * 0.5 + r.randf_range(-0.2, 0.3))
+		leaf.scale = Vector3(1.0, 1.0, 0.3)
+		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var upper := Node3D.new() # the top part of the stem bends off the lower part
+	upper.position = Vector3(0.0, h1, 0.0)
+	upper.rotation = Vector3(r.randf_range(-0.45, 0.45) + fw * 0.4, 0.0, r.randf_range(-0.45, 0.45))
+	pivot.add_child(upper)
+	var h2 := h - h1
+	var stem2 := _cyl(upper, Vector3(0.0, h2 * 0.5, 0.0), 0.011, h2, stem_m, 0.008)
+	stem2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var head := Node3D.new()
+	head.position = Vector3(0.0, h2, 0.0)
+	head.rotation = Vector3(fw * 1.5 + r.randf_range(-0.4, 0.4), 0.0, r.randf_range(-0.35, 0.35)) # heads nod every which way
+	head.scale = Vector3.ONE * r.randf_range(0.75, 1.25)
+	upper.add_child(head)
+	var col := base_col.lerp(dead, fw * 0.85)
+	col = col.lerp(Color(col.get_luminance(), col.get_luminance(), col.get_luminance()), fw * 0.3)
+	var pm := _mat(col, 0.8)
+	if fw < 0.5:
+		pm.emission_enabled = true
+		pm.emission = col
+		pm.emission_energy_multiplier = 0.25 * (1.0 - fw * 2.0)
+	var petals := 8 - int(fw * 5.0) # petals drop off
+	for i in petals:
+		var a := TAU * float(i) / 8.0
+		var petal := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		sm.radial_segments = 6
+		sm.rings = 3
+		petal.mesh = sm
+		petal.material_override = pm
+		petal.scale = Vector3(0.1, 0.018, 0.045) * (1.0 - 0.25 * fw)
+		petal.position = Vector3(cos(a), 0.0, sin(a)) * 0.07
+		petal.rotation = Vector3(0.0, -a, fw * 0.9 + 0.12) # the petals fold down toward the stem
+		petal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(petal)
+	var centre := _cyl(head, Vector3.ZERO, 0.035, 0.03, _mat(Color(0.85, 0.6, 0.1).lerp(Color(0.18, 0.1, 0.05), fw), 0.8))
+	centre.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in int(fw * 7.0): # fallen petals on the ground
+		var fp := _cyl(fl, Vector3(r.randf_range(-0.25, 0.25), 0.0, r.randf_range(-0.25, 0.25)), 0.03, 0.004, pm)
+		fp.scale = Vector3(1.5, 1.0, 0.8)
+		fp.rotation.y = r.randf() * TAU
+		fp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# ------------------------------------------------------------------ trees and foliage
+
+## Pieces [mesh, transform, colour] merged into one mesh whose vertex colours carry the pieces' colours.
+func _merge(parts: Array) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for part: Array in parts:
+		var arr: Array = (part[0] as Mesh).surface_get_arrays(0)
+		var xf: Transform3D = part[1]
+		var nb := xf.basis.inverse().transposed()
+		var base := v.size()
+		for vert: Vector3 in arr[Mesh.ARRAY_VERTEX]:
+			v.append(xf * vert)
+			c.append(part[2])
+		for nor: Vector3 in arr[Mesh.ARRAY_NORMAL]:
+			n.append((nb * nor).normalized())
+		for i: int in arr[Mesh.ARRAY_INDEX]:
+			idx.append(base + i)
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = v
+	out[Mesh.ARRAY_NORMAL] = n
+	out[Mesh.ARRAY_COLOR] = c
+	out[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 1.0
+	mesh.surface_set_material(0, m)
+	return mesh
+
+
+func _cone(r: float, h: float, segs := 7) -> CylinderMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = segs
+	cm.rings = 1
+	return cm
+
+
+func _blob(segs := 8, rings := 5) -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = segs
+	sm.rings = rings
+	return sm
+
+
+func _trunk(r_top: float, r_bot: float, h: float, segs := 6) -> CylinderMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top
+	cm.bottom_radius = r_bot
+	cm.height = h
+	cm.radial_segments = segs
+	cm.rings = 1
+	return cm
+
+
+## Trees come in three levels of detail: 2 = close to the front (full, layered), 1 = middle, 0 = far (few facets).
+func _pine_mesh(q := 1) -> ArrayMesh:
+	if q == 0:
+		var far: Array = [[_trunk(0.2, 0.32, 3.2, 4), Transform3D(Basis(), Vector3(0.0, 1.6, 0.0)), Color(0.2, 0.12, 0.07)]]
+		for k in 3:
+			var shade := 0.88 + 0.08 * float(k)
+			far.append([_cone(2.3 - 0.7 * float(k), 4.4, 5), Transform3D(Basis(), Vector3(0.0, 3.6 + 2.3 * float(k), 0.0)),
+					Color(0.07 * shade, 0.2 * shade, 0.1 * shade)])
+		return _merge(far)
+	if q == 1:
+		var parts: Array = [[_trunk(0.18, 0.32, 3.2), Transform3D(Basis(), Vector3(0.0, 1.6, 0.0)), Color(0.2, 0.12, 0.07)]]
+		for k in 5:
+			var r := 2.4 - 0.45 * float(k)
+			var shade := 0.85 + 0.06 * float(k)
+			parts.append([_cone(r, 3.0), Transform3D(Basis(), Vector3(0.0, 1.9 + 1.5 * float(k) + 1.5, 0.0)),
+					Color(0.07 * shade, 0.2 * shade, 0.1 * shade)])
+		return _merge(parts)
+	return _merge(_pine_parts_close())
+
+
+## Basis whose Y axis points along dir (for placing cones and limbs).
+func _aim(dir: Vector3) -> Basis:
+	var y := dir.normalized()
+	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
+	return Basis(x, y, x.cross(y).normalized())
+
+
+## A tapered limb from a to b as a [mesh, transform, colour] piece.
+func _limb(a: Vector3, b: Vector3, r0: float, r1: float, col: Color, segs := 6) -> Array:
+	var cm := CylinderMesh.new()
+	cm.bottom_radius = r0
+	cm.top_radius = r1
+	cm.height = a.distance_to(b)
+	cm.radial_segments = segs
+	cm.rings = 1
+	return [cm, Transform3D(_aim(b - a), (a + b) * 0.5), col]
+
+
+## Full-detail pine: a ridged trunk, then about 190 separate boughs in drooping whorls (each with side
+## twigs and a flat needle fan), thick near the bottom and thinning to a leader at the top.
+func _pine_parts_close() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var parts: Array = []
+	parts.append(_limb(Vector3(0.0, -0.1, 0.0), Vector3(0.0, 11.8, 0.0), 0.42, 0.04, Color(0.2, 0.12, 0.07), 14))
+	for k in 5: # root flare
+		var a := TAU * float(k) / 5.0 + rng.randf() * 0.4
+		parts.append(_limb(Vector3(cos(a) * 0.12, 0.7, sin(a) * 0.12), Vector3(cos(a) * 0.75, -0.05, sin(a) * 0.75), 0.11, 0.2, Color(0.17, 0.1, 0.06), 5))
+	var whorls := 15
+	for w in whorls:
+		var f := float(w) / float(whorls - 1)
+		var y := 2.2 + 9.0 * f
+		var reach := lerpf(2.9, 0.3, pow(f, 0.85))
+		var n := int(lerpf(11.0, 4.0, f))
+		var off := rng.randf() * TAU
+		for i in n:
+			var a := off + TAU * float(i) / float(n) + rng.randf_range(-0.25, 0.25)
+			var l := reach * rng.randf_range(0.8, 1.15)
+			var droop := lerpf(0.5, 0.15, f) + rng.randf_range(-0.08, 0.1)
+			var dir := Vector3(cos(a), -droop, sin(a)).normalized()
+			var base := Vector3(0.0, y + rng.randf_range(-0.15, 0.15), 0.0)
+			var tip := base + dir * l
+			var g := rng.randf_range(0.8, 1.25)
+			var col := Color(0.06 * g, 0.2 * g, 0.09 * g) * lerpf(0.8, 1.15, f)
+			parts.append(_limb(base, tip, 0.045, 0.012, Color(0.18, 0.11, 0.07), 4))
+			# needle fan: a long flat cone along the bough, plus two shorter ones to the sides, and an upturned tip
+			var fan := _cone(0.5 * l / 2.6 + 0.12, l * 0.95, 6)
+			parts.append([fan, Transform3D(_aim(dir) * Basis.from_scale(Vector3(1.0, 1.0, 0.45)), base + dir * l * 0.5), col])
+			for side in [-1.0, 1.0]:
+				var sd: Vector3 = (dir + Vector3(-dir.z, 0.0, dir.x) * side * 0.55).normalized()
+				var sb := base + dir * l * rng.randf_range(0.35, 0.55)
+				var sl := l * 0.5
+				parts.append([_cone(0.3 * l / 2.6 + 0.08, sl, 5), Transform3D(_aim(sd) * Basis.from_scale(Vector3(1.0, 1.0, 0.5)), sb + sd * sl * 0.5), col * 0.95])
+	parts.append([_cone(0.28, 1.6, 7), Transform3D(Basis(), Vector3(0.0, 11.9, 0.0)), Color(0.09, 0.26, 0.11)])
+	return parts
+
+
+func _oak_mesh(q := 1) -> ArrayMesh:
+	if q == 0:
+		var far: Array = [[_trunk(0.2, 0.38, 3.4, 4), Transform3D(Basis(), Vector3(0.0, 1.7, 0.0)), Color(0.22, 0.14, 0.09)]]
+		for blob: Array in [[Vector3(0.0, 4.9, 0.0), Vector3(2.6, 2.0, 2.6), Color(0.13, 0.31, 0.1)],
+				[Vector3(0.4, 6.2, 0.0), Vector3(1.6, 1.3, 1.6), Color(0.17, 0.35, 0.12)]]:
+			far.append([_blob(6, 3), Transform3D(Basis.from_scale(blob[1]), blob[0]), blob[2]])
+		return _merge(far)
+	if q == 1:
+		var parts: Array = [[_trunk(0.2, 0.38, 3.4), Transform3D(Basis(), Vector3(0.0, 1.7, 0.0)), Color(0.22, 0.14, 0.09)]]
+		for blob: Array in [[Vector3(0.0, 4.7, 0.0), Vector3(2.3, 1.9, 2.3), Color(0.12, 0.3, 0.1)],
+				[Vector3(1.3, 5.4, 0.5), Vector3(1.7, 1.4, 1.7), Color(0.16, 0.34, 0.11)],
+				[Vector3(-1.1, 5.1, -0.8), Vector3(1.7, 1.4, 1.7), Color(0.1, 0.26, 0.09)],
+				[Vector3(0.2, 6.4, 0.0), Vector3(1.5, 1.2, 1.5), Color(0.18, 0.36, 0.12)]]:
+			parts.append([_blob(), Transform3D(Basis.from_scale(blob[1]), blob[0]), blob[2]])
+		return _merge(parts)
+	return _merge(_oak_parts_close())
+
+
+## Full-detail oak: a ridged, flared trunk that forks into limbs and branches, with a crown of about 140
+## small leaf clumps in varied greens (darker inside, lighter on top).
+func _oak_parts_close() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var parts: Array = []
+	var bark := Color(0.22, 0.14, 0.09)
+	parts.append(_limb(Vector3(0.0, -0.1, 0.0), Vector3(0.0, 3.4, 0.0), 0.42, 0.26, bark, 14))
+	for k in 6: # root flare and bark ridges
+		var a := TAU * float(k) / 6.0 + rng.randf() * 0.4
+		parts.append(_limb(Vector3(cos(a) * 0.15, 0.9, sin(a) * 0.15), Vector3(cos(a) * 0.95, -0.05, sin(a) * 0.95), 0.1, 0.24, bark * 0.85, 5))
+		parts.append(_limb(Vector3(cos(a) * 0.3, 0.2, sin(a) * 0.3), Vector3(cos(a) * 0.27, 2.8, sin(a) * 0.27), 0.05, 0.035, bark * 0.7, 4))
+	var tips: Array[Vector3] = []
+	for i in 6:
+		var a := TAU * float(i) / 6.0 + rng.randf() * 0.5
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var knee := Vector3(0.0, 3.3, 0.0) + out * rng.randf_range(0.7, 1.1) + Vector3(0.0, rng.randf_range(0.5, 0.9), 0.0)
+		var tip := knee + out * rng.randf_range(1.0, 1.6) + Vector3(0.0, rng.randf_range(0.5, 1.4), 0.0)
+		parts.append(_limb(Vector3(0.0, 3.2, 0.0), knee, 0.2, 0.13, bark, 7))
+		parts.append(_limb(knee, tip, 0.13, 0.05, bark, 6))
+		tips.append(tip)
+		for t in 2: # twigs
+			var tw := tip + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.2, 0.9), rng.randf_range(-0.9, 0.9))
+			parts.append(_limb(knee.lerp(tip, 0.7), tw, 0.05, 0.02, bark, 4))
+			tips.append(tw)
+	for i in 150:
+		var c: Vector3
+		if rng.randf() < 0.7 and not tips.is_empty():
+			c = tips[rng.randi() % tips.size()] + Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(-0.3, 1.0), rng.randf_range(-1.1, 1.1))
+		else:
+			var u := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(0.0, 1.0), rng.randf_range(-1.0, 1.0))
+			if u.length() > 1.0: u = u.normalized()
+			c = Vector3(u.x * 3.3, 4.6 + u.y * 2.8, u.z * 3.3)
+		var h := clampf((c.y - 3.8) / 4.0, 0.0, 1.0)
+		var sc := rng.randf_range(0.5, 0.95)
+		var g := rng.randf_range(0.8, 1.2)
+		var col := Color(0.09 * g, 0.24 * g, 0.07 * g).lerp(Color(0.2 * g, 0.4 * g, 0.12 * g), h)
+		parts.append([_blob(9, 5), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(sc * 1.15, sc * 0.8, sc * 1.15)), c), col])
+	return parts
+
+
+func _bush_mesh(q := 1) -> ArrayMesh:
+	if q == 2:
+		return _merge(_bush_parts_close())
+	var parts: Array = []
+	for blob: Array in [[Vector3(0.0, 0.5, 0.0), Vector3(1.0, 0.65, 1.0), Color(0.08, 0.22, 0.08)],
+			[Vector3(0.7, 0.4, 0.3), Vector3(0.75, 0.5, 0.75), Color(0.1, 0.26, 0.09)],
+			[Vector3(-0.6, 0.4, -0.3), Vector3(0.8, 0.55, 0.8), Color(0.07, 0.2, 0.07)]]:
+		parts.append([_blob(7, 4), Transform3D(Basis.from_scale(blob[1]), blob[0]), blob[2]])
+	return _merge(parts)
+
+
+## Full-detail bush: woody stems and about 50 small leaf clumps of different sizes and greens, piled into a
+## ragged, uneven mound (darker underneath, lighter and a little yellower on top), with a few leaves poking out.
+func _bush_parts_close() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33
+	var parts: Array = []
+	var bark := Color(0.2, 0.13, 0.08)
+	for i in 7:
+		var a := TAU * float(i) / 7.0 + rng.randf() * 0.5
+		var tip := Vector3(cos(a) * rng.randf_range(0.3, 0.8), rng.randf_range(0.5, 0.9), sin(a) * rng.randf_range(0.3, 0.8))
+		parts.append(_limb(Vector3(cos(a) * 0.05, 0.0, sin(a) * 0.05), tip, 0.035, 0.015, bark, 4))
+	for i in 52:
+		var u := Vector3(rng.randfn(), rng.randf_range(0.0, 1.0), rng.randfn())
+		u = u.normalized() * pow(rng.randf(), 0.35)
+		var c := Vector3(u.x * 1.15, 0.28 + absf(u.y) * 0.9 * (1.0 - 0.45 * Vector2(u.x, u.z).length()), u.z * 1.15)
+		var h := clampf(c.y / 1.1, 0.0, 1.0)
+		var g := rng.randf_range(0.8, 1.2)
+		var col := Color(0.06 * g, 0.17 * g, 0.06 * g).lerp(Color(0.16 * g, 0.34 * g, 0.09 * g), h)
+		var sc := rng.randf_range(0.2, 0.42) * (1.0 - 0.25 * h)
+		parts.append([_blob(8, 5), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(sc * 1.2, sc * 0.85, sc * 1.2)), c), col])
+	for i in 9: # loose leaves sticking out round the edge
+		var a := rng.randf() * TAU
+		var tipb := Vector3(cos(a) * 1.15, rng.randf_range(0.25, 0.7), sin(a) * 1.15)
+		var dir := Vector3(cos(a), rng.randf_range(0.1, 0.6), sin(a))
+		parts.append([_cone(0.07, 0.5, 4), Transform3D(_aim(dir) * Basis.from_scale(Vector3(1.0, 1.0, 0.4)), tipb), Color(0.14, 0.32, 0.09) * rng.randf_range(0.85, 1.15)])
+	return parts
+
+
+func _tuft_mesh() -> ArrayMesh:
+	var parts: Array = []
+	for i in 7:
+		var a := TAU * float(i) / 7.0
+		var lean := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.3 + 0.12 * float(i % 3))
+		var h := 0.55 + 0.12 * float(i % 4)
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.05
+		cm.height = h
+		cm.radial_segments = 3
+		cm.rings = 1
+		parts.append([cm, Transform3D(lean, lean * Vector3(0.0, h / 2.0, 0.0)), Color(0.14, 0.3, 0.1) * (0.8 + 0.07 * float(i % 3))])
+	return _merge(parts)
+
+
+## Ragged, uneven edge for the gravel: overlapping blobs of different sizes along the three open sides,
+## plus loose stones and thin patches drifting out onto the grass. Own random stream, so the forest is unchanged.
+func _gravel_edge(gravel: Material) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4417
+	var x0 := -29.0
+	var x1 := 29.0
+	var z0 := -20.0
+	var z1 := 13.0
+	var spots: Array[Vector2] = []
+	var t := 0.0
+	while t < 1.0:
+		var d := t * 2.0 * ((x1 - x0) + (z1 - z0))
+		var side := (x1 - x0)
+		var p: Vector2
+		if d < (z1 - z0): p = Vector2(x0, z1 - d) # west side, going north
+		elif d < (z1 - z0) + side: p = Vector2(x0 + d - (z1 - z0), z0) # north side
+		else: p = Vector2(x1, z0 + minf(d - (z1 - z0) - side, z1 - z0)) # east side, going south
+		spots.append(p)
+		t += r.randf_range(0.006, 0.014)
+	for p in spots:
+		var inward := Vector2(-signf(p.x) if absf(p.x) > 28.0 else 0.0, 1.0 if p.y < -19.0 else 0.0)
+		var c := p + inward * r.randf_range(-3.5, 2.5) + Vector2(r.randf_range(-1.5, 1.5), r.randf_range(-1.5, 1.5))
+		var blob := _cyl(self, Vector3(c.x, 0.012 + r.randf() * 0.02, c.y), r.randf_range(1.3, 4.2), 0.03, gravel)
+		blob.scale = Vector3(r.randf_range(0.6, 1.6), 1.0, r.randf_range(0.6, 1.6))
+		blob.rotation.y = r.randf() * TAU
+	# loose stones and scuffed patches out on the grass
+	for i in 220:
+		var p := spots[r.randi() % spots.size()]
+		var c := p + Vector2(r.randf_range(-7.0, 7.0), r.randf_range(-7.0, 7.0))
+		if c.y > 13.0: continue
+		var st := _cyl(self, Vector3(c.x, 0.015, c.y), r.randf_range(0.12, 0.7), 0.03, gravel)
+		st.scale = Vector3(r.randf_range(0.7, 1.5), 1.0, r.randf_range(0.7, 1.5))
+		st.rotation.y = r.randf() * TAU
+
+
+## True when the ground there is taken: the building, car park, road, sign and the cleared ground round them.
+func _clear(p: Vector2, pad: float) -> bool:
+	if absf(p.x) < 36.0 + pad and p.y > -22.0 - pad and p.y < 46.0 + pad:
+		return true
+	if absf(p.y - FREEWAY_Z) < 20.0 + pad:
+		return true
+	# a lane of open ground (no trees or bushes) so the far figure can be seen from the car park
+	# the opening runs on past him, so the pale horizon shows behind and he stands out against it
+	var here := Vector2(FIGURE_AT.x, FIGURE_AT.z)
+	var from := here + (here - Vector2(-22.0, 30.0)).normalized() * 70.0
+	var lane := Vector2(-22.0, 30.0) - from
+	var t := clampf((p - from).dot(lane) / lane.length_squared(), 0.0, 1.0)
+	if p.distance_to(from + lane * t) < 5.0 + maxf(pad, 0.0):
+		return true
+	return absf(p.x - ROAD_X) < 11.0 + pad and p.y > 30.0
+
+
+func _spawn(into: Array, mesh: Mesh, shadows: bool) -> void:
+	var xforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for item: Array in into:
+		xforms.append(item[0])
+		colors.append(item[1])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = xforms.size()
+	mm.mesh = mesh
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	if not shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _tint(base := 1.0) -> Color:
+	var v := base * _rng.randf_range(0.75, 1.2)
+	return Color(v * _rng.randf_range(0.9, 1.1), v, v * _rng.randf_range(0.85, 1.05))
+
+
+func _place(ring: bool, pad: float, min_ring := 0.0) -> Variant:
+	for _try in 60:
+		var p: Vector2
+		if ring:
+			var a := _rng.randf() * TAU
+			var k := _rng.randf_range(0.0, 1.0)
+			p = Vector2(cos(a) * (40.0 + min_ring + 60.0 * k * k), 10.0 + sin(a) * (34.0 + min_ring + 60.0 * k * k))
+		else:
+			p = Vector2(_rng.randf_range(-170.0, 170.0), _rng.randf_range(-150.0, 190.0))
+		if not _clear(p, pad):
+			return p
+	return null
+
+
+## Level of detail for a tree at p: close to the front of the barn and the car park the trees are full,
+## and they thin out to a few facets toward the edges of the woods.
+func _lod(p: Vector2) -> int:
+	var d := p.distance_to(Vector2(0.0, 28.0))
+	if d < 85.0: return 2
+	if d < 135.0: return 1
+	return 0
+
+
+func _forest() -> void:
+	var pines: Array = [[], [], []] # by level of detail, far to close
+	var oaks: Array = [[], [], []]
+	var bushes: Array = [[], [], []] # by level of detail
+	var tufts: Array = []
+	for i in 1000:
+		var p: Variant = _place(i < 520, 0.0)
+		if p == null:
+			continue
+		_rng.randf() # (kept so every tree stays where it was)
+		var is_pine := true # the woods are all pines
+		var s := _rng.randf_range(0.8, 1.8) if is_pine else _rng.randf_range(0.85, 1.5)
+		var w := s * _rng.randf_range(0.85, 1.2)
+		var basis := Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(w, s, w))
+		var item := [Transform3D(basis, Vector3(p.x, 0.0, p.y)), _tint()]
+		var lod := _lod(Vector2(p.x, p.y))
+		(pines if is_pine else oaks)[lod].append(item)
+	for i in 520:
+		var p: Variant = _place(i < 380, -5.0)
+		if p == null:
+			continue
+		var s := _rng.randf_range(0.8, 2.0)
+		var basis := Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(s * _rng.randf_range(0.9, 1.4), s, s))
+		bushes[_lod(Vector2(p.x, p.y))].append([Transform3D(basis, Vector3(p.x, 0.0, p.y)), _tint(1.0)])
+	# Shrubs hugging the building's foundation where there is no porch, and round the silo.
+	for x: float in [-20.5, -17.2, 22.2, 24.0]:
+		bushes[2].append([Transform3D(Basis.from_scale(Vector3(0.8, 0.8, 0.8)), Vector3(x, 0.0, D / 2.0 + 1.1)), _tint()])
+	for x in range(-18, 19, 4):
+		bushes[2].append([Transform3D(Basis.from_scale(Vector3(0.9, 0.9, 0.9)), Vector3(float(x) + _rng.randf(), 0.0, -D / 2.0 - 1.2)), _tint()])
+	for i in 1800:
+		var p := Vector2(_rng.randf_range(-60.0, 60.0), _rng.randf_range(-34.0, 70.0))
+		var on_lot := absf(p.x) < 28.0 and p.y > 12.0 and p.y < 40.0
+		var on_road := absf(p.x - ROAD_X) < 5.5 and p.y > 38.0
+		var on_building := absf(p.x) < 26.0 and p.y > -10.5 and p.y < 14.0
+		var on_gravel := absf(p.x) < 29.0 and p.y > -20.0 and p.y < 16.0
+		if on_lot or on_road or on_building or on_gravel:
+			continue
+		var s := _rng.randf_range(0.7, 1.7)
+		var basis := Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * _rng.randf_range(0.8, 1.5), s))
+		tufts.append([Transform3D(basis, Vector3(p.x, 0.0, p.y)), _tint()])
+	for q in 3:
+		_spawn(pines[q], _pine_mesh(q), true)
+		_spawn(oaks[q], _oak_mesh(q), true)
+	for q in 3:
+		_spawn(bushes[q], _bush_mesh(q), false)
+	_spawn(tufts, _tuft_mesh(), false)

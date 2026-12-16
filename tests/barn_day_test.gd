@@ -28,6 +28,7 @@ func _init() -> void:
 func shift(number: int, over: Array) -> BarnDay:
 	var view := BarnDay.create()
 	view.start(number)
+	view.begin_outside = false
 	view.rng.seed = 5
 	view.finished.connect(func() -> void: over.append(number))
 	root.add_child(view)
@@ -281,6 +282,40 @@ func _test() -> void:
 		view._put_plush()
 	check(view.done(), "done without the fifth")
 	view.free()
+
+	# Starting outside: dusk at the road, the doors let you in.
+	var shift_over := []
+	var out := BarnDay.create()
+	out.start(2)
+	out.finished.connect(func() -> void: shift_over.append(2))
+	root.add_child(out)
+	await frames(30)
+	check(out.outside and out._exterior != null, "a shift starts outside")
+	check(out.focus().is_empty(), "nothing to use on the road")
+	await create_timer(0.8).timeout
+	check("crickets_loop" in Sfx.playing() and "wind_loop" in Sfx.playing(), "crickets and wind are heard outside")
+	check(out.world.player.position.y < 0.2 and out.world.player.is_on_floor(), "you stand on the ground out there")
+	var db := out._exterior.door_point()
+	check(Vector2(db.x, db.z).distance_to(Vector2(out.world.player.position.x, out.world.player.position.z)) > 20.0,
+			"and start a good walk from the doors")
+	var lights_off := out.world.world.visible == false
+	check(lights_off, "the inside is hidden while you are out")
+	out.world.player.position = Vector3(db.x, 0.02, db.z + 1.8)
+	out.face(db)
+	await frames(3)
+	check(out.focus().has("door"), "the doors can be used from the porch")
+	out.face(db + Vector3(20.0, 0.0, 0.0))
+	check(out.focus().is_empty(), "but not when looking away")
+	out.face(db)
+	out.use()
+	check(out._entering and not out.playing(), "E starts going in")
+	await create_timer(1.6).timeout
+	check(not out.outside and out._exterior == null, "and the outside is gone")
+	check(out.world.world.visible and BarnDay.room(out.world.player.position) == "Main entrance", "you are inside at the main entrance")
+	check(out.focus().is_empty() and out.playing(), "free to walk about")
+	await create_timer(1.8).timeout
+	check(not ("crickets_loop" in Sfx.playing()) and not ("wind_loop" in Sfx.playing()), "and the crickets and wind have faded out")
+	out.free()
 
 	print("%d shift checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)

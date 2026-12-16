@@ -692,6 +692,41 @@ def dishes():
     save("water", x, .5)
 
 
+def outdoors():
+    """The car park at dusk: a chorus of crickets and a gentle wind in the trees. Own seed, so the other sounds
+    do not change; run just this with `python -c "import make_audio as m; m.outdoors()"` from tools/."""
+    global rng
+    rng = np.random.default_rng(1212)
+    S = 16.0
+    n = int(S * SR)
+    # Crickets: each one chirps in short runs of pulses at its own pitch and pace.
+    x = np.zeros(n)
+    for k in range(11):
+        f = rng.uniform(4200, 5600)
+        pulse = int(0.016 * SR)
+        t = np.arange(pulse) / SR
+        beep = np.sin(2 * np.pi * f * t) * np.sin(np.pi * np.linspace(0, 1, pulse)) ** 1.5
+        beep += 0.35 * np.sin(2 * np.pi * f * 2 * t) * np.sin(np.pi * np.linspace(0, 1, pulse)) ** 1.5
+        run = int(rng.integers(2, 5))
+        gap = rng.uniform(0.028, 0.04)
+        period = rng.uniform(0.45, 1.1)
+        at = rng.uniform(0, period)
+        amp = rng.uniform(0.25, 0.7)
+        while at < S:
+            for j in range(run):
+                put(x, beep, at + j * gap, amp * rng.uniform(0.85, 1.0), wrap=True)
+            at += period * rng.uniform(0.92, 1.08)
+    x = band(x, 3000, 8000, 0.5)
+    x += noise(S, 5000, 9500) * 0.012 * wobble(S, 0.3, 1, 0.5) # the hiss of the grass
+    save("crickets_loop", x, 0.5, True)
+    # Wind: low rushing swells with a thin whistle through the trees.
+    gust = wobble(S, 0.15, 1.0, 0.35)
+    w = noise(S, 60, 700, -5) * gust ** 1.5
+    w += 0.5 * noise(S, 500, 2400, -3) * wobble(S, 0.0, 1.0, 0.5) ** 2
+    w += 0.06 * noise(S, 1500, 3200) * wobble(S, 0.0, 1.0, 0.25) ** 3
+    save("wind_loop", w, 0.5, True)
+
+
 def sally():
     """Her giggle as she reaches the hall outside the guard post: Pippin's, higher, three notes, a long echo."""
     global rng
@@ -703,6 +738,24 @@ def sally():
         ha = vowel([f, f * 1.12, f * .86], s, ((700, 1), (1500, .6), (3100, .3)), .04)             * np.sin(np.pi * np.linspace(0, 1, int(s * SR))) ** .8
         put(x, ha, .02 + k * .165 + .008 * k * k, .92 ** k)
     save("barn_giggle", room(drive(x, 1.5), 2, 1.3, 300, 3500), .14)
+
+
+def siren_far():
+    """A civil-defence siren wailing across the woods, a long way off: two slightly mistuned horns rising and falling,
+    heavily muffled and echoing. Own seed; run just this with `python -c "import make_audio as m; m.siren_far()"` from tools/."""
+    global rng
+    rng = np.random.default_rng(1963)
+    S = 9.0
+    x = np.zeros(int(S * SR))
+    for k, (f0, f1, detune) in enumerate([(300, 480, 1.0), (305, 470, 1.013)]):
+        up = glide([f0 * detune, f1 * detune, f0 * detune, f1 * detune * 0.97, f0 * detune * 0.9], 6.5)
+        horn = sum(np.sin(h * up + rng.uniform(0, 6.28)) / h ** 1.1 for h in range(1, 10))
+        horn = horn * (0.75 + 0.25 * np.sin(2 * np.pi * 5.5 * secs(6.5)))  # a little tremble from the speaker
+        horn *= np.sin(np.pi * np.linspace(0, 1, len(horn))) ** 0.8
+        put(x, horn, 0.3 + 0.12 * k, 1.0 if k == 0 else 0.8)
+    x = drive(x, 2.2) + noise(S, 200, 1500) * 0.03
+    x = band(x, 140, 1800, 0.5)  # far away: the highs are gone
+    save("siren_far", room(x, 3.5, 0.55, 150, 1600), 0.6)
 
 
 if __name__ == "__main__":
@@ -717,4 +770,5 @@ if __name__ == "__main__":
     numbers()
     dishes()
     sally()
+    outdoors()
     print(len(os.listdir(OUT)), "files;", len(LOOPS), "loops:", LOOPS)
