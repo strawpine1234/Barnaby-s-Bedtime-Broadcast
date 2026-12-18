@@ -115,10 +115,10 @@ def carton(u, x, y, z, w, d, h, yaw, body=KRAFT, label=LBL_R):
     """A taped cardboard case whose printed label faces +y."""
     since = u.mark()
     u.box((x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + h), body)
-    u.box((x - 0.025, y - d / 2, z + h), (x + 0.025, y + d / 2, z + h + 0.002), TAPE)             # the top seam
-    u.box((x - w / 2, y + d / 2 - 0.001, z + h * 0.45), (x + w / 2, y + d / 2 + 0.001, z + h * 0.55), TAPE)
-    if label: u.box((x - w * 0.28, y + d / 2, z + h * 0.18), (x + w * 0.28, y + d / 2 + 0.002, z + h * 0.42), LBL_W)
-    if label: u.box((x - w * 0.28, y + d / 2 + 0.002, z + h * 0.34), (x + w * 0.28, y + d / 2 + 0.003, z + h * 0.4), label)
+    u.box((x - 0.025, y - d / 2, z + h), (x + 0.025, y + d / 2, z + h + 0.005), TAPE)             # the top seam
+    u.box((x - w / 2, y + d / 2 - 0.001, z + h * 0.45), (x + w / 2, y + d / 2 + 0.005, z + h * 0.55), TAPE)
+    if label: u.box((x - w * 0.28, y + d / 2, z + h * 0.18), (x + w * 0.28, y + d / 2 + 0.006, z + h * 0.42), LBL_W)   # thick enough for the depth buffer
+    if label: u.box((x - w * 0.28, y + d / 2 + 0.003, z + h * 0.34), (x + w * 0.28, y + d / 2 + 0.012, z + h * 0.4), label)
     u.spin(since, (x, y), yaw)
 
 def jug(u, x, y, z, color=BIN_B):
@@ -155,7 +155,7 @@ def row_cartons(u, w, d, z, rng, hmax=0.36, stack=0.0):
         body, lab = rng.choice(((KRAFT, LBL_R), (KRAFT, LBL_B), (KRAFT2, LBL_R)))
         carton(u, x + cw / 2, 0.03 + cd / 2, z, cw, cd, h, rng.uniform(-0.04, 0.04), body, lab)
         if stack and h + 0.2 < stack:
-            carton(u, x + cw / 2, 0.03 + cd / 2, z + h + 0.002, cw * 0.92, cd * 0.92, rng.uniform(0.16, stack - h - 0.02), rng.uniform(-0.05, 0.05), KRAFT2, LBL_B)
+            carton(u, x + cw / 2, 0.03 + cd / 2, z + h + 0.005, cw * 0.92, cd * 0.92, rng.uniform(0.16, stack - h - 0.02), rng.uniform(-0.05, 0.05), KRAFT2, LBL_B)
         x += cw + rng.uniform(0.012, 0.05)
 
 def bag(u, x, y, z, color, rng):
@@ -195,7 +195,7 @@ def bay(n, cx, rng):
             for j in range(3):
                 x = -0.4 + j * 0.4; c = rng.choice((BIN_B, YEL, RED, BIN_B))
                 u.box((x - 0.17, 0.05, z), (x + 0.17, 0.4, z + 0.2), c)
-                u.box((x - 0.17, 0.384, z + 0.04), (x + 0.17, 0.4, z + 0.16), LBL_W)
+                u.box((x - 0.17, 0.384, z + 0.04), (x + 0.17, 0.407, z + 0.16), LBL_W)
                 u.box((x - 0.15, 0.07, z + 0.2), (x + 0.15, 0.38, z + 0.215), BLACK)
         for j in range(4): jug(u, -0.45 + j * 0.3, 0.18 + rng.uniform(-0.04, 0.04), LV[2], BIN_B if j % 2 else LBL_W)
         for j in range(3): tin(u, -0.4 + j * 0.2, 0.15, LV[3], 0.07, 0.14, rng.choice((RED, YEL, GREEN)))
@@ -212,7 +212,7 @@ def ball_rack(n, cx, rng):
         u.box((sx * (w / 2 - 0.03) - 0.02, 0.03, 0.05), (sx * (w / 2 - 0.03) + 0.02, d - 0.03, 0.09), POST)
     u.box((-w / 2 + 0.06, 0.0, 0.1), (w / 2 - 0.06, 0.018, 1.36), st("rack_back", 36, 52, 108))
     u.box((-w / 2 + 0.03, 0.0, 1.36), (w / 2 - 0.03, 0.2, 1.42), WOODD)                                # a cap board
-    u.box((-0.3, 0.19, 1.36 - 0.0), (0.3, 0.2, 1.42), LBL_W); u.box((-0.3, 0.2, 1.385), (0.3, 0.201, 1.395), LBL_R)   # "house balls" plate
+    u.box((-0.3, 0.19, 1.36), (0.3, 0.206, 1.42), LBL_W); u.box((-0.3, 0.2, 1.385), (0.3, 0.212, 1.395), LBL_R)   # "house balls" plate
     for z in (0.3, 0.7, 1.1):
         for sx in (-1, 1): u.box((sx * (w / 2 - 0.03) - 0.02, 0.03, z - 0.03), (sx * (w / 2 - 0.03) + 0.02, d - 0.03, z - 0.005), POST)   # tier bearers
         for y in (0.2 - 0.066, 0.2 + 0.066): u.rod((-w / 2 + 0.04, y, z), (w / 2 - 0.04, y, z), 0.014, CHROME, 8)
@@ -231,7 +231,7 @@ def pallet_stack(rng):
     for layer in range(3):
         for cx in (-0.25, 0.25):
             for cy in (-0.3, 0.3):
-                carton(u, cx + rng.uniform(-0.01, 0.01), cy + rng.uniform(-0.01, 0.01), 0.115 + layer * 0.36, 0.48, 0.58, 0.355,
+                carton(u, cx + rng.uniform(-0.004, 0.004), cy + rng.uniform(-0.004, 0.004), 0.115 + layer * 0.36, 0.48, 0.58, 0.355,
                        rng.uniform(-0.03, 0.03) + (0.07 if layer == 2 else 0.0), KRAFT if layer != 1 else KRAFT2, LBL_R if layer != 1 else LBL_B)
     for z in (0.3, 0.85):                                                         # steel strapping
         u.box((-0.505, -0.52, z), (0.505, -0.5, z + 0.012), BLACK); u.box((-0.505, 0.5, z), (0.505, 0.52, z + 0.012), BLACK)
@@ -317,7 +317,7 @@ def pegboard(rng):
     u.box((-w / 2 - 0.02, 0.0, 1.18), (w / 2 + 0.02, 0.03, 1.2), WOODD); u.box((-w / 2 - 0.02, 0.0, 2.1), (w / 2 + 0.02, 0.03, 2.12), WOODD)
     for sx in (-1, 1): u.box((sx * (w / 2 + 0.02) - 0.01, 0.0, 1.18), (sx * (w / 2 + 0.02) + 0.01, 0.03, 2.12), WOODD)
     out = st("outline", 34, 30, 28)
-    def outlined(x, z, lo, hi): u.box((x + lo[0] - 0.012, 0.02, z + lo[1] - 0.012), (x + hi[0] + 0.012, 0.022, z + hi[1] + 0.012), out)
+    def outlined(x, z, lo, hi): u.box((x + lo[0] - 0.012, 0.02, z + lo[1] - 0.012), (x + hi[0] + 0.012, 0.025, z + hi[1] + 0.012), out)
     y0 = 0.02
     outlined(-0.72, 1.55, (-0.07, -0.12), (0.07, 0.26)); u.box((-0.72 - 0.02, y0, 1.55 - 0.12), (-0.72 + 0.02, y0 + 0.02, 1.55 + 0.1), WOODL); u.box((-0.72 - 0.07, y0, 1.55 + 0.1), (-0.72 + 0.07, y0 + 0.025, 1.55 + 0.19), GREY)   # hammer
     outlined(-0.45, 1.6, (-0.03, -0.25), (0.03, 0.2)); u.box((-0.45 - 0.012, y0, 1.35), (-0.45 + 0.012, y0 + 0.012, 1.78), CHROME); u.ball((-0.45, y0 + 0.01, 1.8), 0.03, 0.01, 0.03, CHROME, 1)   # wrench
@@ -356,7 +356,7 @@ def inventory_board():
     u.box((-0.3, 0.0, 1.35), (0.3, 0.015, 1.95), WOODD)
     u.box((-0.27, 0.015, 1.4), (0.27, 0.018, 1.88), PAPER)
     u.box((-0.27, 0.018, 1.8), (0.27, 0.021, 1.88), LBL_R)
-    for k in range(7): u.box((-0.25, 0.018, 1.74 - k * 0.055), (0.25, 0.0185, 1.745 - k * 0.055), st("ink", 40, 44, 66))
+    for k in range(7): u.box((-0.25, 0.018, 1.74 - k * 0.055), (0.25, 0.024, 1.745 - k * 0.055), st("ink", 40, 44, 66))
     u.box((-0.05, 0.0, 1.93), (0.05, 0.03, 1.97), CHROME)
     return u
 

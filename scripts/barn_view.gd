@@ -490,7 +490,7 @@ func ambience() -> Dictionary:
 		if _static_time > 0.0:
 			loops["static_loop"] = -17.0
 		return loops
-	return {"booth_loop": -16.0, "camcorder_loop": -22.0, "mic_loop": -20.0}
+	return {"booth_loop": -16.0, "camcorder_loop": -22.0, "mic_loop": -26.0}
 
 
 # --- What the rules say -------------------------------------------------------

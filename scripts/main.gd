@@ -3,9 +3,9 @@ extends Control
 
 const MENU := preload("res://scenes/menu/menu.tscn")
 const TEST_MENU := preload("res://scenes/menu/test_menu.tscn")
-const MUSIC := {"music_loop": -14.0}
-const TITLE_LOOPS := {"music_loop": -12.0, "static_loop": -24.0, "mic_loop": -22.0}
-const NO_TAPE_LOOPS := {"static_loop": -18.0, "mic_loop": -22.0}
+const MUSIC := {"music_loop": -26.0}
+const TITLE_LOOPS := {"music_loop": -24.0, "static_loop": -36.0, "mic_loop": -28.0}
+const NO_TAPE_LOOPS := {"static_loop": -30.0, "mic_loop": -28.0}
 
 var _screen: Control
 var _menu_loops := {}
@@ -35,6 +35,36 @@ func _swap(next: Control) -> void:
 	_screen = next
 	add_child(next)
 	_free_mouse()
+
+
+## The loading screen, then `action`: what a player-started shift, night or job goes through. `paths` are scenes to fetch on a
+## thread while it shows. The start_* functions themselves stay instant (the tests and the F1 menu use them).
+func _loading(action: Callable, paths: Array = [], tips: Array[String] = LoadingScreen.BARN_TIPS) -> void:
+	if DisplayServer.get_name() == "headless" and not LoadingScreen.show_when_headless:
+		action.call() # The test suites run headless and click straight through.
+		return
+	_menu_loops = {}
+	var screen := LoadingScreen.create(paths, tips)
+	screen.done.connect(func() -> void:
+		if _screen == screen:
+			action.call())
+	_swap(screen)
+
+
+func _load_barn_shift(night: int) -> void:
+	_loading(start_barn_shift.bind(night), [BarnDay.SCENE_PATH if BarnDay.JOBS.has(night) else BarnView.SCENE_PATH])
+
+
+func _load_barn_night(night: int) -> void:
+	_loading(start_barn_night.bind(night), [BarnView.SCENE_PATH])
+
+
+func _load_night(night: int) -> void:
+	_loading(start_night.bind(night), [], LoadingScreen.TAPE2_TIPS)
+
+
+func _load_objective(number: int) -> void:
+	_loading(start_objective.bind(number), [], LoadingScreen.TAPE2_TIPS)
 
 
 func _menu(heading: String, buttons: Array, story := "", loops := MUSIC) -> void:
@@ -100,9 +130,9 @@ func _test_menu(tab := 0) -> void:
 func show_title() -> void:
 	Log.info("Screen: title")
 	var view := TitleView.create()
-	view.night_chosen.connect(start_night)
-	view.barn_night_chosen.connect(start_barn_shift)
-	view.objective_chosen.connect(start_objective)
+	view.night_chosen.connect(_load_night)
+	view.barn_night_chosen.connect(_load_barn_shift)
+	view.objective_chosen.connect(_load_objective)
 	view.fullscreen_pressed.connect(func() -> void: _set_fullscreen(not SaveData.load_all()["fullscreen"]))
 	view.quit_pressed.connect(get_tree().quit)
 	view.tape_changed.connect(func(loaded: bool) -> void: _menu_loops = TITLE_LOOPS if loaded else NO_TAPE_LOOPS)
@@ -158,10 +188,10 @@ func start_night(night: int) -> void:
 func _on_night_finished(survived: bool, night: int) -> void:
 	Log.info("Tape 2 desk night %d %s" % [night, "survived" if survived else "lost"])
 	if not survived:
-		_game_over([["Retry night %d" % night, start_night.bind(night)], ["Title", show_title]])
+		_game_over([["Retry night %d" % night, _load_night.bind(night)], ["Title", show_title]])
 		return
 	SaveData.reach_objective(night)
-	start_objective(night)
+	_load_objective(night)
 
 
 ## The way into a Tape 1 night: its job first, where there is one. A retry goes straight back to the night.
@@ -172,7 +202,7 @@ func start_barn_shift(night: int) -> void:
 	Log.info("Screen: Tape 1 day shift %d (job: %s)" % [night, BarnDay.JOBS[night]])
 	var view := BarnDay.create()
 	view.start(night)
-	view.finished.connect(start_barn_night.bind(night))
+	view.finished.connect(_load_barn_night.bind(night))
 	view.pause_menu.quit_pressed.connect(show_title)
 	_swap(view)
 
@@ -182,7 +212,7 @@ func start_barn_night(night: int) -> void:
 	var view := BarnView.create()
 	view.start(night)
 	view.finished.connect(_on_barn_night_finished.bind(night))
-	view.retry_pressed.connect(start_barn_night.bind(night))
+	view.retry_pressed.connect(_load_barn_night.bind(night))
 	view.menu_pressed.connect(show_title)
 	view.pause_menu.quit_pressed.connect(show_title)
 	_swap(view)
@@ -195,7 +225,7 @@ func _on_barn_night_finished(survived: bool, night: int) -> void:
 	SaveData.complete_barn_night(night)
 	if night < BarnConfig.NIGHT_COUNT:
 		_menu("Night %d complete" % night, [
-				["Night %d" % (night + 1), start_barn_shift.bind(night + 1)], ["Title", show_title]])
+				["Night %d" % (night + 1), _load_barn_shift.bind(night + 1)], ["Title", show_title]])
 	else:
 		_menu("Inception", [["Title", show_title]],
 				"Six nights, and the Bowling Barn is quiet.
@@ -217,12 +247,12 @@ func _on_objective_finished(survived: bool, number: int) -> void:
 	Log.info("Tape 2 job %d %s" % [number, "completed" if survived else "failed"])
 	if not survived:
 		_game_over([["Try again: %s" % ObjectiveData.job(number)["title"],
-				start_objective.bind(number)], ["Title", show_title]])
+				_load_objective.bind(number)], ["Title", show_title]])
 		return
 	SaveData.complete_night(number)
 	if number < NightConfig.NIGHT_COUNT:
 		_menu("Night %d complete" % number, [
-				["Night %d" % (number + 1), start_night.bind(number + 1)], ["Title", show_title]])
+				["Night %d" % (number + 1), _load_night.bind(number + 1)], ["Title", show_title]])
 	else:
 		_show_ending()
 

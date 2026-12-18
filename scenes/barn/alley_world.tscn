@@ -536,3 +536,5 @@ font_size = 48
 
 [node name="Moth" parent="Figures" unique_id=1082586858 instance=ExtResource("cast_moth")]
 visible = false
+
+[editable path="Alley"]

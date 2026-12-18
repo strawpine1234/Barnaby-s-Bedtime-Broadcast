@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bp2arp65f87jk"
-path="res://.godot/imported/alley_wall_west_brands.png-b9e7281585386c285b68ac55ac43f4dc.ctex"
+path.s3tc="res://.godot/imported/alley_wall_west_brands.png-b9e7281585386c285b68ac55ac43f4dc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bfa5c9aa5c719b02e197300cb993d26c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/alley/alley_wall_west_brands.png"
-dest_files=["res://.godot/imported/alley_wall_west_brands.png-b9e7281585386c285b68ac55ac43f4dc.ctex"]
+dest_files=["res://.godot/imported/alley_wall_west_brands.png-b9e7281585386c285b68ac55ac43f4dc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

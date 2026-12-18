@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://chor3q2smurxo"
-path="res://.godot/imported/alley_spare_hank_jawbowl.png-c0778ed10a799e5760c1e32f45a591a0.ctex"
+path.s3tc="res://.godot/imported/alley_spare_hank_jawbowl.png-c0778ed10a799e5760c1e32f45a591a0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "446b75d20c9a76c03155d50891ab34cb"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/alley/alley_spare_hank_jawbowl.png"
-dest_files=["res://.godot/imported/alley_spare_hank_jawbowl.png-c0778ed10a799e5760c1e32f45a591a0.ctex"]
+dest_files=["res://.godot/imported/alley_spare_hank_jawbowl.png-c0778ed10a799e5760c1e32f45a591a0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

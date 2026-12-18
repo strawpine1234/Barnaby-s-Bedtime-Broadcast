@@ -65,8 +65,12 @@ const HOW := {
 	"plushes": ["Today: some plushes have gone missing from the prize counter. Find them and put each one back.",
 			"Then back to your chair."],
 }
-## The sticky note Will leaves for each day shift from night 2 on.
+## The sticky note Will leaves for each day shift for every night.
 const NOTES := {
+	1: "Hey champ,
+	Money is a bit tight, so we can only hire you for the week.
+	The building is fairly new, but we have had some problems with break-ins.
+	The whole thing is on reduced power for the week until we can find some way to recoup costs.",
 	2: "Hi there,
 The kitchen's backed up. Please wash the ten plates and stand them in the rack before you settle in for the night.
 They're greasy, so scrub them well.",
@@ -298,7 +302,7 @@ func _hang_note() -> void:
 	(note.get_node("Text") as Label3D).text = NOTES[night] + "\n\n- Will"
 	if outside and _exterior != null:
 		note.transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.0, 0.05)) * Basis.from_scale(Vector3.ONE * 1.7),
-				Vector3(AlleyExterior.BAY_X + 3.0, 1.55, AlleyExterior.BAY_FRONT + 0.12))
+				Vector3(AlleyExterior.BAY_X + 3.0, 2.15, AlleyExterior.BAY_FRONT + 0.12))
 		_exterior.add_child(note)
 		return
 	note.position = AlleyWorld.at(NOTE_AT, 1.6) # Faces west, toward the entrance; hung a little crooked.

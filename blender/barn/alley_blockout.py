@@ -123,8 +123,7 @@ slab("stage_header", 1288, 252, 1296, 405, H - 0.35, H, WOOD)
 for y in (252, 405): slab(f"stage_post{y}", 1288, y - 3, 1296, y + 3, 0.6, H, WOOD)
 
 # ---------------- furniture so the rooms read ----------------
-slab("break_table", 625, 190, 680, 222, 0.7, 0.76, WOOD); slab("break_leg", 648, 202, 658, 210, 0, 0.7, PROP)
-for i in range(4): slab(f"locker{i}", 690 + i * 14, 161, 702 + i * 14, 176, 0, 2.0, PROP)
+exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_breakroom.py").read())   # the break room: kitchenette, lockers, table, notices
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_kitchen.py").read())
 exec(open("C:/Users/antho/Desktop/FNAF Fangame/blender/barn/alley_workshop.py").read())   # the maintenance room
 shoe_cubbies(626, 270, 640, 380, 2.2)

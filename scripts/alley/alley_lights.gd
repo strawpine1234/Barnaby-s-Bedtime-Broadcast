@@ -17,6 +17,7 @@ const ROOMS := {
 	"kitchen": Rect2(321, 262, 210, 141), "maintenance": Rect2(321, 144, 210, 117), "breakroom": Rect2(531, 144, 220, 102),
 	"hallway": Rect2(533, 246, 86, 155), "office": OFFICE, "lanes": Rect2(815, 60, 540, 440),
 	"arcade": Rect2(112, 46, 209, 260), "ricky": Rect2(321, 46, 460, 98),
+	"lobby": Rect2(262, 405, 232, 150), ## The front entrance, with the welcome standee.
 }
 ## Signs that glow only while their room is lit.
 const GLOWING_IN := {"al_lane_masking": "lanes", "al_arcade_atlas": "arcade"}

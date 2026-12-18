@@ -3547,7 +3547,7 @@ func _physics_process(delta: float) -> void:
 func _ambience() -> Dictionary:
 	if over:
 		return {}
-	var loops := {"roam_loop": -11.0, "camcorder_loop": -22.0, "mic_loop": -19.0}
+	var loops := {"roam_loop": -11.0, "camcorder_loop": -22.0, "mic_loop": -25.0}
 	if awake.any(func(who: String) -> bool: return hunters[who]["room"] == room and hunters[who]["state"] != "count"):
 		loops["heart_loop"] = -5.0
 	return loops

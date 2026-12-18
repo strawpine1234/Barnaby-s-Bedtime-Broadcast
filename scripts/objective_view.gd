@@ -165,8 +165,8 @@ func ambience() -> Dictionary:
 	if not _jumpscare.is_empty() or sim.over:
 		return {}
 	if not lights_out():
-		return {"booth_loop": -14.0, "mic_loop": -19.0}
-	var loops := {"roam_loop": -9.0, "camcorder_loop": -22.0, "mic_loop": -19.0}
+		return {"booth_loop": -14.0, "mic_loop": -25.0}
+	var loops := {"roam_loop": -9.0, "camcorder_loop": -22.0, "mic_loop": -25.0}
 	# The Understudy is not counted: you have to notice it yourself.
 	var hunter := sim.hunter_here()
 	if hunter != "":

@@ -316,7 +316,7 @@ func ambience() -> Dictionary:
 	if _end_time >= 0.0:
 		return {"static_loop": -10.0} if _end_time < 1.5 else {}
 	if sim.blackout:
-		return {"blackout_loop": -4.0, "heart_loop": -10.0, "mic_loop": -19.0}
+		return {"blackout_loop": -4.0, "heart_loop": -10.0, "mic_loop": -25.0}
 	var loops := {"booth_loop": -14.0}
 	if sim.light["L"] or sim.light["R"]:
 		loops["light_loop"] = [-10.0, float(sim.light["R"]) - float(sim.light["L"])]
@@ -328,7 +328,7 @@ func ambience() -> Dictionary:
 			loops["pans_loop"] = -5.0
 	else:
 		loops["camcorder_loop"] = -22.0
-		loops["mic_loop"] = -19.0
+		loops["mic_loop"] = -25.0
 	match sim.pos["wallace"]:
 		"7A": loops["drag_loop"] = [-21.0, 1.0]
 		"7B": loops["drag_loop"] = [-13.0, 1.0]

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dctit3jpunnv0"
-path="res://.godot/imported/alley_t_shoe.png-9329a09d4c6e266fd3f7ea198ad5074d.ctex"
+path.s3tc="res://.godot/imported/alley_t_shoe.png-9329a09d4c6e266fd3f7ea198ad5074d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "26e29427b8a0e8d2071cd0595f45763b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/alley/alley_t_shoe.png"
-dest_files=["res://.godot/imported/alley_t_shoe.png-9329a09d4c6e266fd3f7ea198ad5074d.ctex"]
+dest_files=["res://.godot/imported/alley_t_shoe.png-9329a09d4c6e266fd3f7ea198ad5074d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

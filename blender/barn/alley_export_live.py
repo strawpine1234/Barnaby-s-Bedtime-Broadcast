@@ -14,6 +14,9 @@ for m in bpy.data.materials:
             if m.name.startswith("al_k_steel"):                            # kitchen stainless catches the light
                 b.inputs["Metallic"].default_value = 0.55
                 b.inputs["Roughness"].default_value = 0.42
+            if m.name in ("al_br_chrome", "al_br_steel"):                  # break room chrome and stainless
+                b.inputs["Metallic"].default_value = 0.6
+                b.inputs["Roughness"].default_value = 0.35
             if m.name == "al_desk_glow":                                   # the monitor's text lights up
                 b.inputs["Emission Color"].default_value = (*rgb, 1.0)
                 b.inputs["Emission Strength"].default_value = 2.0

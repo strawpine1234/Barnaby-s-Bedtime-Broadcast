@@ -10,6 +10,8 @@ extends Node3D
 const S := AlleySpots.S ## Metres per sketch pixel, as in alley_blockout.py.
 const EYE := AlleySpots.EYE
 const START := AlleySpots.START ## The guard's chair.
+const ENTRY_AT := Vector2(422.5, 550) ## The main entrance's barn doors, in the south wall (sketch x 370-475).
+const WELCOME_AT := Vector2(364.5, 424) ## The cardboard welcome standee: between the end of the staff-hall wall and the staff-door frame, facing the front doors.
 ## Camera number: [point, looks at, height, aim height, lens mm], copied from alley_blockout.py.
 const CAMS := {
 	"1": [Vector2(137, 74), Vector2(230, 175), 2.9, 0.6, 17], "2": [Vector2(476, 102), Vector2(492, 176), 2.9, 0.9, 17],
@@ -84,6 +86,10 @@ static func at(p: Vector2, y := 0.0) -> Vector3:
 func _ready() -> void:
 	_collect_cameras()
 	_build_world()
+	var welcome := WelcomeCutout.make(at(WELCOME_AT))
+	add_child(welcome)
+	welcome.hang_light(lamps)
+	add_child(BarnEntrance.make(at(ENTRY_AT)))
 	go_to_post()
 	_collect_figures()
 
