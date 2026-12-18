@@ -21,6 +21,9 @@ for m in bpy.data.materials:
                 b.inputs["Emission Color"].default_value = (*rgb, 1.0)
                 b.inputs["Emission Strength"].default_value = 2.0
 
+# metals shine, balls and pins gloss, cloth stays matte (alley_materials.py, next to the blend)
+exec(compile(open(os.path.join(os.path.dirname(bpy.data.filepath), "alley_materials.py"), encoding="utf-8").read(), "alley_materials.py", "exec"))
+
 sc = bpy.data.scenes["ALLEY"]
 figures = ("al_barnaby", "al_sally", "al_ricky_body", "al_ricky_head", "al_hank_")
 bpy.context.window.scene = sc

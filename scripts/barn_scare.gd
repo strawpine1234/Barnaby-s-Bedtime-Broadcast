@@ -25,6 +25,9 @@ const HOLD := 0.42 ## Ricky has you by the shoulders,
 const REAR := 0.74 ## has drawn its head right back,
 const PECK := 0.86 ## and its beak is in your neck.
 const GAZE_TURN := 40.0 ## Degrees an eye can turn from where it was made to look.
+const COCK := 0.28 ## Barnaby has his right fist drawn right back,
+const LAND := 0.38 ## and it lands: a right hook to the side of your head.
+const KNOCK_SEC := 0.9 ## How long you reel from it, and the picture goes dark over the last part.
 const ARM_SWING := 0.55 ## How much of the way from "a" to "b" the arms really travel.
 
 ## "pose" is what its legs and tail hold, "neck" how far the head tips down to face you from it. "near" is metres from the lens to its eyes for a model of size 1.
@@ -32,7 +35,7 @@ const ARM_SWING := 0.55 ## How much of the way from "a" to "b" the arms really t
 ## is flung about each axis, "roll" how far the whole body lurches over. "from" is where it comes from, in metres
 ## right and up of where it ends up, and "lean" how far it is tipped over (degrees, anticlockwise) as it comes.
 const ATTACKS := {
-	"barnaby": {"from": Vector2(0, -1.35), "pose": "reach", "near": 0.47, "roll": 18.0, "neck": -30.0, "whip": Vector3(24, 30, 30),
+	"barnaby": {"punch": true, "from": Vector2(0, -1.35), "pose": "reach", "near": 0.47, "roll": 18.0, "neck": -30.0, "whip": Vector3(24, 30, 30),
 		"a": {"arm_l": Vector3(-128, 0, -42), "fore_l": Vector3(-35, 0, 10), "arm_r": Vector3(-62, 0, 58), "fore_r": Vector3(-75, 0, 0)},
 		"b": {"arm_l": Vector3(-62, 0, -58), "fore_l": Vector3(-75, 0, 0), "arm_r": Vector3(-128, 0, 42), "fore_r": Vector3(-35, 0, -10)}},
 	"sally": {"run": true, "from": Vector2(0, -1.3), "pose": "reach", "near": 0.45, "roll": 26.0, "neck": -22.0, "whip": Vector3(18, 35, 52),
@@ -53,6 +56,8 @@ static func frame(body: Node3D, who: String, time: float, head: Transform3D) -> 
 		return _charge(body, time, head)
 	if attack.has("grab"):
 		return _peck(body, who, time, head)
+	if attack.has("punch"):
+		return _hook(body, time, head)
 	var letter: String = BarnView.LETTER[who]
 	var near: float = attack["near"] * AlleyCast.SIZE[letter] # A bigger head stops further off.
 	var beat := 0
@@ -202,6 +207,141 @@ static func _gaze(body: Node3D, point: Vector3) -> void:
 		var axis := rest.cross(want)
 		pivot.basis = Basis.IDENTITY if axis.length() < 0.0001 \
 				else Basis(axis.normalized(), minf(rest.angle_to(want), deg_to_rad(GAZE_TURN)))
+
+
+## Barnaby's own: he steps up to you, hauls his right fist back, and swings it round into the side of your head.
+## His right is on your left, so the blow comes from there and snaps your view round to the right.
+static func _hook(body: Node3D, time: float, head: Transform3D) -> Dictionary:
+	var near: float = 0.6 * AlleyCast.SIZE["B"]
+	if not body.has_meta("fists"):
+		body.set_meta("fists", true)
+		_fists(body)
+	var cock := smoothstep(0.0, COCK, time)
+	var swing := pow(smoothstep(COCK, LAND, time), 1.4)
+	var hit := time - LAND
+	# Joint angles for his punching arm (the model's _l side, on your left), his guard, and his body.
+	var ready := {"arm_l": Vector3(-70, -40, -50), "fore_l": Vector3(-60, 60, 0), "arm_r": Vector3(-90, 0, -20),
+			"fore_r": Vector3(-20, 0, 0), "neck": Vector3(-6, 0, 0)}
+	var thrown := {"arm_l": Vector3(-160, 80, -20), "fore_l": Vector3(-20, -90, 0), "arm_r": Vector3(-90, 0, -20),
+			"fore_r": Vector3(-20, 0, 0), "neck": Vector3(-6, 0, 0)}
+	var rest := {"arm_l": Vector3(-8, 0, -12), "fore_l": Vector3(-30, 0, 0), "arm_r": Vector3(-8, 0, 12),
+			"fore_r": Vector3(-30, 0, 0), "neck": Vector3(-6, 0, 0)}
+	for part: String in ready:
+		var joint: Node3D = body.find_child("j_" + part, true, false)
+		if joint:
+			var angle: Vector3 = (rest[part] as Vector3).lerp(ready[part], cock).lerp(thrown[part], swing)
+			joint.basis = AlleyPoses._turn(angle)
+	for leg: String in ["thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r"]:
+		var joint: Node3D = body.find_child("j_" + leg, true, false)
+		if joint:
+			joint.basis = Basis.IDENTITY
+	var ahead := -head.basis.z
+	var twist := lerpf(-34.0, 32.0, swing) * cock # Shoulders wound back, then thrown through.
+	var dist := near * 1.5 + near * 0.15 * cock - near * 0.95 * swing # He is simply there, rocks back, and steps into it.
+	body.rotation = Vector3(deg_to_rad(-6.0 * cock), atan2(-ahead.x, -ahead.z) + deg_to_rad(twist), 0)
+	body.position = Vector3.ZERO
+	var eyes: Node3D = (body as AlleyFigure).eyes
+	var face := Vector3.ZERO
+	for dot: Node3D in eyes.get_children():
+		face += dot.global_position / eyes.get_child_count()
+	body.position = head.origin + ahead * dist + head.basis.y * -0.05 - face
+	_gaze(body, head.origin)
+	# The blow: your view is thrown round to the right, shakes, and the picture goes dark.
+	var jolt := 0.0
+	var red := 0.0
+	var black := 0.0
+	var snow := false
+	var look := Vector3.ZERO
+	var fov := FOV
+	if hit >= 0.0:
+		var into := hit / KNOCK_SEC
+		jolt = exp(-into * 3.2)
+		look = Vector3(deg_to_rad(10.0 * jolt), deg_to_rad(-48.0 * jolt - 6.0 * sin(hit * 14.0) * jolt), deg_to_rad(16.0 * jolt))
+		fov = FOV - 22.0 * jolt
+		red = jolt
+		black = smoothstep(0.7, 1.0, into)
+		snow = true
+	return {"look": look, "fov": fov, "light": lerpf(0.6, 1.3, cock), "red": red, "black": black, "static": snow}
+
+
+## Closes each of his own hands into a fist: the digits' segments are bent at their joints, bent copies of the
+## hand's own pieces, so the fist keeps the glove's real look.
+const KNUCKLES := [-0.108, -0.147, -0.173] ## Heights of the three finger joints on the open hand.
+const CURL := [88.0, 92.0, 60.0] ## How far each joint folds, degrees.
+
+static func _fists(body: Node3D) -> void:
+	for side in ["l", "r"]:
+		var open := body.find_child("m_hand_" + side, true, false) as MeshInstance3D
+		var fist := MeshInstance3D.new()
+		fist.mesh = fist_mesh(open.mesh, 1.0 if side == "l" else -1.0)
+		open.get_parent().add_child(fist)
+		open.visible = false
+
+
+## A copy of an open hand mesh with every finger and thumb piece folded in, `sign` for which way the palm faces.
+static func fist_mesh(open: ArrayMesh, sign: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for s in open.get_surface_count():
+		var arrays := open.surface_get_arrays(s)
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		# Group vertices into the connected pieces they belong to (welding the duplicates at seams).
+		var weld := {}
+		var parent := PackedInt32Array()
+		var slot := PackedInt32Array()
+		slot.resize(v.size())
+		for i in v.size():
+			var key := Vector3i((v[i] * 10000.0).round())
+			if not weld.has(key):
+				weld[key] = parent.size()
+				parent.append(parent.size())
+			slot[i] = weld[key]
+		for t in range(0, ix.size(), 3):
+			for e in [1, 2]:
+				var ra := _root(parent, slot[ix[t]])
+				var rb := _root(parent, slot[ix[t + e]])
+				if ra != rb:
+					parent[ra] = rb
+		var low := {} # piece root -> [lowest y sum, count]
+		for i in v.size():
+			var r := _root(parent, slot[i])
+			var sum: Array = low.get(r, [0.0, 0.0])
+			sum[0] += v[i].y
+			sum[1] += 1.0
+			low[r] = sum
+		for i in v.size():
+			var r := _root(parent, slot[i])
+			var mid: float = low[r][0] / low[r][1]
+			var thumb: bool = v[i].z > 0.055 and v[i].x > 0.004
+			var level := 0
+			var joints := KNUCKLES.map(func(y: float) -> float: return y + 0.0)
+			if thumb:
+				joints = [-0.09, -0.125, -0.15]
+			for j in joints:
+				if mid < j:
+					level += 1
+			var p := v[i]
+			var nn := n[i]
+			for k in range(level - 1, -1, -1): # innermost joint first, out to the knuckle
+				var pivot := Vector3(0.004 if not thumb else 0.02, joints[k], 0.0)
+				var turn := Basis(Vector3.BACK, deg_to_rad(CURL[k] * (0.8 if thumb else 1.0)) * sign)
+				p = pivot + turn * (p - pivot)
+				nn = turn * nn
+			v[i] = p
+			n[i] = nn
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = n
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(s, open.surface_get_material(s))
+	return out
+
+
+static func _root(parent: PackedInt32Array, x: int) -> int:
+	while parent[x] != x:
+		parent[x] = parent[parent[x]]
+		x = parent[x]
+	return x
 
 
 ## Hank's own attack: 0 as it arrives, 1 drawn back with its jaws wide, 2 in at your throat with its head on its side.

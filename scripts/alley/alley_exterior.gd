@@ -1222,6 +1222,18 @@ func _beetle() -> void:
 	var stray := car.find_child("Cube", true, false)
 	if stray != null:
 		stray.queue_free()
+	# The car is parked with everything off: the head and tail lamps are plain glass, not glowing.
+	for mi: Node in car.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat != null and mat.emission_enabled and (String(mat.resource_name).contains("lamp") or String(mat.resource_name).contains("tail")):
+				var off := mat.duplicate() as StandardMaterial3D
+				off.emission_enabled = false
+				off.albedo_color = off.albedo_color.darkened(0.45)
+				m.set_surface_override_material(i, off)
+	for l: Node in car.find_children("*", "Light3D", true, false):
+		l.queue_free()
 	var plate := _label("BB 1963", Color(0.1, 0.1, 0.3), 0.34)
 	plate.position = Vector3(0.0, 0.58, 2.075)
 	car.add_child(plate)

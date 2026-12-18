@@ -140,6 +140,12 @@ layout_mode = 2
 focus_mode = 0
 text = "4   Hank"
 
+[node name="Moth" type="Button" parent="ScareMenu/Edge/Rows" unique_id=1768714230]
+custom_minimum_size = Vector2(240, 44)
+layout_mode = 2
+focus_mode = 0
+text = "5   ???"
+
 [node name="Hint" type="Label" parent="ScareMenu/Edge/Rows" unique_id=1178056405]
 layout_mode = 2
 text = "F2 or Esc to close"

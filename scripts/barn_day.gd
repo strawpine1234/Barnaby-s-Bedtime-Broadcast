@@ -167,6 +167,7 @@ var _dev_figures := false ## F7: every figure at every stop.
 var _faces := {} ## mesh -> its triangles, for _hit().
 var _meshes: Array[MeshInstance3D] = []
 var _step := 0.0
+var _last_floor := Vector3.ZERO ## The last spot the player stood on the ground inside, to go back to if wedged on top of something.
 var _wiping := false
 var stamina := 1.0 ## 0 to 1; running uses it.
 var winded := false ## Ran dry: no running until some is back.
@@ -200,6 +201,8 @@ func _ready() -> void:
 	for entry: Array in world.fig_groups: # Switched off, at home.
 		entry[0].visible = entry[2] in ["STAGE", "PERCH", "KENNEL"]
 		entry[4].visible = false
+		if entry[2] == "STAGE":
+			(entry[0] as AlleyStop).look_ahead() # By day they look out at the room, not into the cameras.
 	for mi: MeshInstance3D in world.world.find_children("*", "MeshInstance3D", true, false):
 		if not mi.name.begins_with("al_ceilcov"):
 			_meshes.append(mi)
@@ -245,6 +248,7 @@ func _go_outside() -> void:
 	for c: Node in world.get_children():
 		if c is Node3D and c != world.player and c != _exterior and (c as Node3D).visible:
 			(c as Node3D).visible = false
+			c.process_mode = Node.PROCESS_MODE_DISABLED # nothing inside ticks while it is out of sight
 			_hidden.append(c)
 	var we: WorldEnvironment = world.get_node("WorldEnvironment")
 	_indoor_env = we.environment
@@ -283,6 +287,7 @@ func _go_inside() -> void:
 	_exterior = null
 	for c: Node3D in _hidden:
 		c.visible = true
+		c.process_mode = Node.PROCESS_MODE_INHERIT
 	_hidden.clear()
 	world.player.position = AlleyWorld.at(ENTRANCE, 0.02)
 	world.player.rotation.y = 0.0
@@ -850,6 +855,7 @@ func _tick_moth(delta: float) -> void:
 			continue
 		var ray := PhysicsRayQueryParameters3D.create(from, spot)
 		ray.exclude = [world.player.get_rid()]
+		ray.collision_mask = 1 # Not the walls around the furniture.
 		if world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 			seen = true
 			break
@@ -965,10 +971,10 @@ func _physics_process(delta: float) -> void:
 	if not player.is_on_floor():
 		player.velocity.y -= 9.8 * delta
 	var ahead := Vector3(move.x, 0, move.z) * delta
-	if player.is_on_floor() and ahead != Vector3.ZERO and player.test_move(player.transform, ahead) \
-			and not player.test_move(player.transform.translated(Vector3(0, STEP, 0)), ahead):
+	if player.is_on_floor() and ahead != Vector3.ZERO and _stepped_up(player, ahead):
 		player.position.y += STEP
 	player.move_and_slide()
+	_keep_off_furniture(player)
 	world.head.position.y = move_toward(world.head.position.y, CROUCHED if crouched else AlleyWorld.EYE, delta * 4.0)
 	if dir != Vector2.ZERO and player.is_on_floor():
 		_step -= delta * speed
@@ -976,6 +982,29 @@ func _physics_process(delta: float) -> void:
 			_step = 1.5
 			Sfx.play("footstep", 0.0, -17.0)
 	wipe(delta, Input.is_physical_key_pressed(KEY_E))
+
+
+## Furniture is walled in so that nobody can climb it, but a capsule jammed into a corner can still be squeezed
+## upward. Nothing in the building needs the player more than a step above the floor, so go back to where they last stood.
+func _keep_off_furniture(player: CharacterBody3D) -> void:
+	if _exterior != null:
+		return
+	if player.is_on_floor() and player.position.y < 0.3:
+		_last_floor = player.position
+	elif player.position.y > 0.55 and _last_floor != Vector3.ZERO:
+		player.position = _last_floor
+		player.velocity = Vector3.ZERO
+
+
+## Whether a low step (a lane, a gutter) is what stops the player: something upright is ahead, and there is room
+## for the body to carry on once lifted by STEP. Resting on the floor itself must not count as being blocked, or
+## the player is lifted every frame and can slip over the lip of furniture.
+func _stepped_up(player: CharacterBody3D, ahead: Vector3) -> bool:
+	var hit := KinematicCollision3D.new()
+	if not player.test_move(player.transform, ahead, hit) or hit.get_normal().y > 0.7:
+		return false
+	var lifted := player.transform.translated(Vector3(0, STEP, 0))
+	return not player.test_move(lifted, ahead) and not player.test_move(lifted, Vector3(0, 0.05, 0))
 
 
 ## Running uses stamina up, anything else gives it back; run dry and you walk until some returns.

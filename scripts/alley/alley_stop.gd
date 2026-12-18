@@ -66,6 +66,17 @@ func refresh() -> void:
 	tag.position = Vector3(body.position.x, home.y + tall, body.position.z)
 
 
+## Turns the head to look straight out the way the body faces, instead of into the camera (the day shift's stage).
+func look_ahead() -> void:
+	var d: Array = AlleyPoses.SPOTS.get(who + "/" + spot, AlleyPoses.SPOTS[spot])
+	body.reset_pose()
+	AlleyPoses.apply(body, who, d[0])
+	var eyes := Vector3.ZERO
+	for dot: Node3D in body.eyes.get_children():
+		eyes += dot.global_position / body.eyes.get_child_count()
+	AlleyPoses.stare(body, who, d[0], eyes + body.global_basis.z * 6.0)
+
+
 ## The Cameras node of the alley this stop is in.
 func _cameras() -> Node:
 	var world: Node = owner if owner != null else get_parent().get_parent()

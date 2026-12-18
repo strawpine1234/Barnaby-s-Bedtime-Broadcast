@@ -758,6 +758,16 @@ def siren_far():
     save("siren_far", room(x, 3.5, 0.55, 150, 1600), 0.6)
 
 
+def bulb_pop():
+    """The light going out: a sharp pop, a thump, and the filament ticking as it cools."""
+    x = np.zeros(int(0.5 * SR))
+    put(x, noise(0.05, 1500, 9000) * env(0.05, 0.0003, 0.008), 0, 1.0)
+    put(x, thud(70, 0.3, 0.4), 0, 0.9)
+    put(x, click(3000, 0.04), 0.09, 0.25)
+    put(x, click(2400, 0.04), 0.17, 0.15)
+    save("barn_bulb_pop", x, 0.8)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     loops()
@@ -771,4 +781,5 @@ if __name__ == "__main__":
     dishes()
     sally()
     outdoors()
+    bulb_pop()
     print(len(os.listdir(OUT)), "files;", len(LOOPS), "loops:", LOOPS)

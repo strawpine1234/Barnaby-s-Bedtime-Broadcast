@@ -46,12 +46,15 @@ const BULGE := 0.1 ## The lens bend of the camera filter.
 const LETTER := {"ricky": "R", "sally": "S", "hank": "H", "barnaby": "B"}
 const SCARE_SOUND := {"ricky": "barn_scare_ricky", "sally": "barn_scare_sally", "hank": "barn_scare_hank",
 		"barnaby": "barn_scare_barnaby", "moth": "barn_scare_ricky"}
-const SCARE_SOUND_ORDER := ["barnaby", "sally", "ricky", "hank"] ## As they are listed under F2.
+const SCARE_SOUND_ORDER := ["barnaby", "sally", "ricky", "hank", "moth"] ## As they are listed under F2.
 const SCARE_SEC := 1.1 ## How long a jumpscare runs before the picture is lost,
-const SCARE_SECS := {"sally": BarnScare.RUN + BarnScare.LEAP, "ricky": BarnScare.PECK + 0.3, "moth": 1.0} ## except hers, which goes as she reaches you, and Ricky's.
+const SCARE_SECS := {"sally": BarnScare.RUN + BarnScare.LEAP, "ricky": BarnScare.PECK + 0.3, "moth": MOTH_SCARE_SEC, "barnaby": BarnScare.LAND + BarnScare.KNOCK_SEC} ## except hers, which goes as she reaches you, and Ricky's.
 const BUTTONS_AFTER := 0.5 ## Of static, so that a panicked click does not skip it.
 const DAWN_SEC := 5.0
 const FOV_MOTH := 70.0
+const MOTH_SCARE_SEC := 4.6 ## His jumpscare, from the light going out to the game over screen.
+const MOTH_DARK_SEC := 0.3 ## The light pops out, and for this long there is nothing.
+const MOTH_SHOWS := [[0.3, 0.7, 7.0, 1.8, 0.0, 0.0], [1.2, 1.6, 4.0, 1.4, 0.7, 0.0], [2.1, 2.5, 1.4, 1.0, 0.0, 0.0], [2.75, 3.35, 0.55, 0.9, 0.0, 16.0]] ## [from, to, metres off, light, metres he is dropped, degrees his head is tipped up]: the end of the hall, the middle (dropped so the doorway does not cut off his eyes), your desk, the lens. Static in between.
 
 ## The sheet in the pause menu.
 const SHEET: Array[String] = ["Night shift",
@@ -80,6 +83,11 @@ var _dead_body: Node3D
 var _lens: Transform3D ## Where you were looking when it got you, before it knocked your head about.
 var _scare_lamp: OmniLight3D
 var _scare_red := 0.0
+var _scare_black := 0.0 ## How dark the picture has gone, after a blow.
+var _moth_face := false ## He is on screen just now.
+var _scare_snow := false ## Barnaby's blow has landed and the picture is snow.
+var _moth_static := false ## The screen is snow just now.
+var _torch_was_on := true ## Whether your flashlight was on before his scare put it out.
 var _run_time := 0.0
 var _flicker_time := 0.0
 var _cracks_drawn := -1.0
@@ -103,6 +111,7 @@ var _preview := false ## The scare on screen is one of those, so the night carri
 @onready var _scare_menu: PanelContainer = $ScareMenu ## F2: set off any jumpscare by hand, to try them out.
 @onready var _lost: Control = $Lost ## Static and "SIGNAL LOST".
 @onready var _lost_buttons: HBoxContainer = $Lost/Buttons
+var _over: BarnGameOver ## Who got you, in a dark room, and how they work.
 
 ## The pause menu is in the scene; main.gd wires it up before the view is in the tree, so no @onready here.
 var pause_menu: PauseMenu:
@@ -130,6 +139,9 @@ func _ready() -> void:
 	pause_menu.resumed.connect(_resume)
 	$Lost/Buttons/Retry.pressed.connect(_retry)
 	$Lost/Buttons/Menu.pressed.connect(menu_pressed.emit)
+	_over = BarnGameOver.new()
+	_lost.add_child(_over)
+	_over.adopt(_lost_buttons)
 	_show_figures()
 	_look()
 	_capture()
@@ -235,8 +247,12 @@ func _freeze(on: bool) -> void:
 func _lose_signal() -> void:
 	_scream.stop()
 	_scare_red = 0.0
+	_scare_black = 0.0
+	_scare_snow = false
 	_lost.visible = true
+	$Lost/Title.visible = false
 	_lost_buttons.visible = false
+	_over.show_for(_killer)
 	Settings.free_mouse()
 
 
@@ -279,8 +295,15 @@ func _end_preview() -> void:
 	_end_time = -1.0
 	_killer = ""
 	_scare_red = 0.0
+	_scare_black = 0.0
+	_scare_snow = false
 	_dead_body.queue_free()
 	_dead_body = null
+	world.lamps.visible = true
+	if _torch_was_on != world.torch_on:
+		world.torch_on = _torch_was_on
+		world._show_torch()
+	_moth_static = false
 	_scare_lamp.queue_free()
 	world.head.rotation = Vector3.ZERO
 	world.head.fov = BarnScare.FOV
@@ -482,8 +505,11 @@ func _show_figures() -> void:
 
 func ambience() -> Dictionary:
 	if _lost.visible:
-		return {"static_loop": -10.0}
+		return {"static_loop": -26.0}
 	if _end_time >= 0.0:
+		if _killer == "moth" and _end_time >= MOTH_DARK_SEC:
+			# Faint at first, and louder with every step he takes towards you.
+			return {"static_loop": lerpf(-34.0, -2.0, clampf((_end_time - MOTH_DARK_SEC) / (MOTH_SCARE_SEC - MOTH_DARK_SEC - 1.25), 0.0, 1.0))}
 		return {}
 	if sim.monitor_up:
 		var loops := {"cctv_loop": -14.0}
@@ -583,7 +609,13 @@ func _moth_dies() -> void:
 	_slide.stop()
 	for sound: String in ["barn_rattle", "barn_gnaw", "barn_shutter"]:
 		Sfx.stop(sound)
-	world.lamps.visible = true
+	world.lamps.visible = false # The light goes out with a pop.
+	_torch_was_on = world.torch_on
+	world.torch_on = false # And so does your flashlight.
+	world._show_torch()
+	Sfx.play("barn_bulb_pop")
+	_moth_face = false
+	_moth_static = false
 	world.place_doors(0.0, 0.0, 0.0, 0.0)
 	world.look_by(world.yaw, world.pitch)
 	_dead_body = AlleyWorld.moth_model()
@@ -591,28 +623,49 @@ func _moth_dies() -> void:
 	world.moth.visible = false
 	_scare_lamp = OmniLight3D.new()
 	_scare_lamp.light_color = Color(1.0, 0.9, 0.82)
-	_scare_lamp.omni_range = 4.0
+	_scare_lamp.omni_range = 9.0
+	_scare_lamp.visible = false # There is no light at all: all that shows of him is what glows.
+	var unseen := StandardMaterial3D.new()
+	unseen.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	unseen.albedo_color = Color(0, 0, 0, 0)
+	for part: MeshInstance3D in _dead_body.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			var paint := part.mesh.surface_get_material(i) as BaseMaterial3D
+			if not (paint and paint.emission_enabled): # Only his eyes and the tips of his antennae glow.
+				part.set_surface_override_material(i, unseen)
 	world.head.add_child(_scare_lamp)
 	_lens = world.head.global_transform
 	_lunge()
-	_scream.stream = load(Sfx.path(SCARE_SOUND["moth"]))
-	_scream.play()
 
 
-## The moth's own attack: his face is in the lens in a quarter of a second, wings shaking, and then he fills it.
+## The moth's own attack: the light goes out, then he is at the end of the hall, the middle of it, over your desk and
+## in the lens, each for a blink, with static between.
 func _moth_frame() -> Dictionary:
 	var ahead := -_lens.basis.z
 	var t := _end_time
-	var rush := smoothstep(0.0, 0.28, t)
-	var shake := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * (0.02 + 0.05 * rush)
-	var dist := lerpf(3.5, 0.55, pow(rush, 1.6))
-	var drop := lerpf(0.0, 0.15, rush) # His head dips a little as he comes in.
-	var floor_y := _lens.origin.y - 2.45 + drop # His eyes at the lens: they sit about 2.45 m up the model.
-	_dead_body.position = Vector3(_lens.origin.x, floor_y, _lens.origin.z) + ahead * dist + shake
-	_dead_body.rotation = Vector3(0, atan2(-ahead.x, -ahead.z), 0)
-	var jolt := smoothstep(0.2, 0.3, t) * (1.0 - smoothstep(0.3, 0.6, t))
-	return {"look": Vector3(deg_to_rad(shake.x * 90.0), deg_to_rad(shake.y * 90.0), deg_to_rad(jolt * 6.0 * sin(t * 50.0))),
-			"fov": FOV_MOTH - 12.0 * jolt, "light": lerpf(0.3, 0.9, rush), "red": jolt}
+	var beat := -1
+	for i in MOTH_SHOWS.size():
+		if t >= MOTH_SHOWS[i][0] and t < MOTH_SHOWS[i][1]:
+			beat = i
+	_moth_face = beat >= 0
+	_moth_static = t >= MOTH_DARK_SEC and not _moth_face
+	_dead_body.visible = _moth_face
+	if not _moth_face:
+		return {"look": Vector3.ZERO, "fov": FOV_MOTH, "light": 0.0, "red": 0.0}
+	var show: Array = MOTH_SHOWS[beat]
+	var shake := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * (0.01 if beat < 3 else 0.06)
+	# He stands on the floor in the hall, stoops over your desk, and has his eyes at the lens when he is on it.
+	var floor_y := _lens.origin.y - AlleyWorld.EYE
+	if beat == 2:
+		floor_y = _lens.origin.y - 2.45 + 0.35
+	elif beat == 3:
+		floor_y = _lens.origin.y - 2.45
+	floor_y -= float(show[4])
+	# Tipped up about his eyes, which stay where they are.
+	var eyes := Vector3(_lens.origin.x, floor_y + 2.45, _lens.origin.z) + ahead * float(show[2]) + shake
+	_dead_body.rotation = Vector3(deg_to_rad(-float(show[5])), atan2(-ahead.x, -ahead.z), 0)
+	_dead_body.position = eyes - _dead_body.basis * Vector3(0.0, 2.45, 0.0)
+	return {"look": Vector3(deg_to_rad(shake.x * 40.0), deg_to_rad(shake.y * 40.0), 0.0), "fov": FOV_MOTH, "light": show[3], "red": 0.0}
 
 
 ## The attack, frame by frame (see BarnScare): the body, then what it does to your view.
@@ -623,6 +676,8 @@ func _lunge() -> void:
 	world.head.fov = hit["fov"]
 	_scare_lamp.light_energy = 0.9 * hit["light"]
 	_scare_red = hit["red"]
+	_scare_black = hit.get("black", 0.0)
+	_scare_snow = hit.get("static", false)
 
 
 func _on_won() -> void:
@@ -753,6 +808,12 @@ func _draw_hud() -> void:
 	if _end_time >= 0.0:
 		if _scare_red > 0.0:
 			_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.7, 0.02, 0.0, 0.3 * _scare_red))
+		if _scare_snow and not _lost.visible:
+			_draw_scare_static()
+		if _scare_black > 0.0:
+			_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, _scare_black))
+		if _killer == "moth" and _moth_static and not _lost.visible:
+			_draw_scare_static()
 		return
 	if sim.monitor_up:
 		_draw_monitor()
@@ -784,6 +845,14 @@ func _draw_map() -> void:
 		_hud.draw_rect(key, Color(1, 1, 1, 0.8) if on else Color(0, 0, 0, 0.4))
 		_hud.draw_rect(key, Color(1, 1, 1, 0.75), false, 1.5)
 		_hud.draw_string(_font, key.position + Vector2(0, 16), id, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14, Color.BLACK if on else Color(1, 1, 1, 0.85))
+
+
+## The whole screen, snow: his scare is this, with his face cutting through.
+func _draw_scare_static() -> void:
+	_hud.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.05, 0.05, 0.05))
+	for i in 2600:
+		var v := randf_range(0.25, 1.0)
+		_hud.draw_rect(Rect2(randf() * VIEW.x, randf() * VIEW.y, randf_range(3, 60), randf_range(2, 5)), Color(v, v, v, randf_range(0.4, 1.0)))
 
 
 func _draw_monitor() -> void:

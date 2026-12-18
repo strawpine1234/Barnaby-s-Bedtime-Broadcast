@@ -40,6 +40,12 @@ BALLS = [st("ball_" + n, *c) for n, c in (("red", (176, 28, 40)), ("blue", (32, 
                                           ("green", (26, 130, 90)), ("purple", (112, 44, 150)), ("orange", (226, 110, 30)),
                                           ("teal", (30, 150, 160)), ("pink", (214, 90, 140)))]
 
+INK = st("ink", 40, 44, 66)
+BRASS = st("brass", 196, 150, 60)
+BAGS = [(st("bag_navy", 30, 44, 92), st("bag_trim_red", 196, 44, 44)), (st("bag_black", 40, 40, 46), st("bag_trim_teal", 30, 150, 160)),
+        (st("bag_maroon", 116, 30, 48), st("bag_trim_gold", 226, 182, 62)), (st("bag_green", 30, 104, 70), st("bag_trim_cream", 232, 226, 204)),
+        (st("bag_purple", 92, 42, 132), st("bag_trim_pink", 222, 112, 162)), (st("bag_orange", 218, 100, 30), st("bag_trim_black", 34, 34, 38))]
+
 class SU:
     """Boards, balls, rods and turned shapes collected into one mesh, built on the floor around its own origin."""
     def __init__(s): s.bm = bmesh.new(); s.mats = []
@@ -75,6 +81,43 @@ class SU:
         for f in ends: f.material_index = i
     def run(s, pts, r, m, seg=6):
         for a, b in zip(pts, pts[1:]): s.rod(a, b, r, m, seg)
+    def sphere(s, c, rx, ry, rz, m, seg=22, rings=13):
+        """A smooth UV sphere (squashable), poles up. Built by hand: bmesh's own sphere merges doubles and frees vertices,
+        which would break mark()/spin(), whose ranges assume vertices are only ever added at the end."""
+        top = s.bm.verts.new((c[0], c[1], c[2] + rz)); bot = s.bm.verts.new((c[0], c[1], c[2] - rz))
+        ring = []
+        for r in range(1, rings):
+            th = math.pi * r / rings
+            ring.append([s.bm.verts.new((c[0] + rx * math.sin(th) * math.cos(math.tau * k / seg), c[1] + ry * math.sin(th) * math.sin(math.tau * k / seg),
+                                         c[2] + rz * math.cos(th))) for k in range(seg)])
+        made = [s.bm.faces.new((top, ring[0][(k + 1) % seg], ring[0][k])) for k in range(seg)]
+        for a_, b_ in zip(ring, ring[1:]):
+            made += [s.bm.faces.new((a_[k], a_[(k + 1) % seg], b_[(k + 1) % seg], b_[k])) for k in range(seg)]
+        made += [s.bm.faces.new((bot, ring[-1][k], ring[-1][(k + 1) % seg])) for k in range(seg)]
+        i = s.slot(m)
+        for f in made: f.material_index = i; f.smooth = True
+    def rbox(s, lo, hi, r, m, cuts=3):
+        """A box with rounded edges and corners (radius r): a subdivided cube pushed out from its inner box."""
+        r = min(r, (hi[0] - lo[0]) / 2 - 1e-4, (hi[1] - lo[1]) / 2 - 1e-4, (hi[2] - lo[2]) / 2 - 1e-4)
+        n0 = len(s.bm.verts)
+        made = bmesh.ops.create_cube(s.bm, size=1.0)
+        bmesh.ops.subdivide_edges(s.bm, edges=list({e for v in made["verts"] for e in v.link_edges}), cuts=cuts, use_grid_fill=True)
+        s.bm.verts.ensure_lookup_table()
+        i = s.slot(m)
+        for v in s.bm.verts[n0:]:
+            p = Vector([lo[k] + (v.co[k] + 0.5) * (hi[k] - lo[k]) for k in range(3)])
+            inner = Vector([min(max(p[k], lo[k] + r), hi[k] - r) for k in range(3)])
+            d = p - inner
+            v.co = inner + d.normalized() * r if d.length > 1e-9 else p
+            for f in v.link_faces: f.material_index = i; f.smooth = True
+    def prism(s, pts, x0, x1, m):
+        """A side profile (y, z points) extruded along x from x0 to x1: a wall with a shaped top."""
+        a = [s.bm.verts.new((x0, y, z)) for y, z in pts]; b = [s.bm.verts.new((x1, y, z)) for y, z in pts]
+        n = len(pts)
+        made = [s.bm.faces.new(a[::-1]), s.bm.faces.new(b)] + [s.bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])) for k in range(n)]
+        bmesh.ops.recalc_face_normals(s.bm, faces=made)
+        i = s.slot(m)
+        for f in made: f.material_index = i
     def mark(s): return len(s.bm.verts)
     def spin(s, since, about, yaw):
         s.bm.verts.ensure_lookup_table(); R = Matrix.Rotation(yaw, 3, "Z"); c = Vector((about[0], about[1], 0.0))
@@ -104,12 +147,12 @@ def pin(u, c):
 R_BALL = 0.109
 def bowl(u, c, m, rng, front=(0.0, 1.0, 0.35)):
     """A ball with its thumb and finger holes turned toward `front`."""
-    u.ball(c, R_BALL, R_BALL, R_BALL, m, 2)
+    u.sphere(c, R_BALL, R_BALL, R_BALL, m, 16, 10)
     n = (Vector(front) + Vector((rng.uniform(-0.3, 0.3), 0.0, rng.uniform(-0.1, 0.3)))).normalized()
     a = n.orthogonal().normalized(); b = n.cross(a)
     for du, dv in ((0.0, 0.03), (-0.022, -0.016), (0.022, -0.016)):
         d = (n * R_BALL + a * du + b * dv).normalized()
-        u.ball(Vector(c) + d * (R_BALL - 0.006), 0.012, 0.012, 0.012, BLACK, 1)
+        u.sphere(Vector(c) + d * (R_BALL - 0.004), 0.0125, 0.0125, 0.0125, BLACK, 8, 4)
 
 def carton(u, x, y, z, w, d, h, yaw, body=KRAFT, label=LBL_R):
     """A taped cardboard case whose printed label faces +y."""
@@ -127,6 +170,9 @@ def jug(u, x, y, z, color=BIN_B):
     u.turned((x, y, z), [(0.036, 0.285), (0.036, 0.31), (0.0, 0.31)], LBL_R, 10)
     u.turned((x, y, z), [(0.0965, 0.07), (0.0965, 0.15)], LBL_W, 12)
     u.run([(x + 0.06, y, z + 0.2), (x + 0.1, y, z + 0.25), (x + 0.1, y, z + 0.29), (x + 0.04, y, z + 0.3)], 0.009, color, 5)
+    u.turned((x, y, z), [(0.037, 0.262), (0.037, 0.272)], CHROME, 10)                                   # the tamper ring
+    u.box((x - 0.04, y + 0.0985, z + 0.115), (x + 0.04, y + 0.1015, z + 0.13), INK)                     # printed label text
+    u.box((x - 0.03, y + 0.0985, z + 0.092), (x + 0.03, y + 0.1015, z + 0.1), INK)
 
 def tin(u, x, y, z, r, h, color):
     u.turned((x, y, z), [(0.0, 0.0), (r, 0.0), (r * 1.04, 0.006), (r, 0.012), (r, h - 0.012), (r * 1.04, h - 0.006), (r * 0.9, h), (0.0, h)], GREY, 12)
@@ -158,13 +204,86 @@ def row_cartons(u, w, d, z, rng, hmax=0.36, stack=0.0):
             carton(u, x + cw / 2, 0.03 + cd / 2, z + h + 0.005, cw * 0.92, cd * 0.92, rng.uniform(0.16, stack - h - 0.02), rng.uniform(-0.05, 0.05), KRAFT2, LBL_B)
         x += cw + rng.uniform(0.012, 0.05)
 
-def bag(u, x, y, z, color, rng):
-    """A zipped bowling bag lying on its side with a carry handle."""
-    u.ball((x, y, z + 0.13), 0.19, 0.095, 0.13, color, 2)
-    u.box((x - 0.17, y - 0.098, z + 0.0), (x + 0.17, y + 0.098, z + 0.014), BLACK)
-    u.rod((x - 0.16, y + 0.02, z + 0.255), (x + 0.16, y + 0.02, z + 0.255), 0.005, CHROME, 5)       # the zip
-    u.run([(x - 0.07, y, z + 0.235), (x - 0.06, y, z + 0.33), (x + 0.06, y, z + 0.33), (x + 0.07, y, z + 0.235)], 0.011, BLACK, 5)
-    u.box((x - 0.07, y + 0.075, z + 0.08), (x + 0.07, y + 0.09, z + 0.15), LBL_W)
+def bag(u, x, y, z, pal, rng, kind="single"):
+    """A bowling bag standing on its rubber base: rounded two-tone shell, piping, zipped top with a pull, a front pocket
+    with its own zip and a logo patch, a padded carry handle and a luggage tag. Faces +y."""
+    body, trim = pal
+    W, D, H = (0.36, 0.25, 0.31) if kind == "single" else (0.37, 0.25, 0.37)
+    u.rbox((x - W / 2 + 0.014, y - D / 2 + 0.012, z), (x + W / 2 - 0.014, y + D / 2 - 0.012, z + 0.03), 0.01, BLACK, 1)            # rubber base
+    u.rbox((x - W / 2, y - D / 2, z + 0.022), (x + W / 2, y + D / 2, z + H), 0.075, body, 3)                                       # the shell
+    u.rbox((x - W / 2 - 0.006, y - D / 2 - 0.006, z + 0.1), (x + W / 2 + 0.006, y + D / 2 + 0.006, z + 0.125), 0.075, trim, 3)     # piping round the middle
+    top = z + H
+    u.box((x - W / 2 + 0.09, y - 0.017, top - 0.002), (x + W / 2 - 0.09, y + 0.017, top + 0.008), trim)                           # the zip tape
+    u.rod((x - W / 2 + 0.09, y, top + 0.009), (x + W / 2 - 0.09, y, top + 0.009), 0.0045, CHROME, 5)
+    u.box((x + 0.05, y - 0.016, top + 0.006), (x + 0.085, y + 0.016, top + 0.02), CHROME)                                         # the slider and its pull
+    u.run([(x + 0.085, y, top + 0.014), (x + 0.115, y, top + 0.012), (x + 0.12, y, top + 0.004)], 0.004, CHROME, 4)
+    # the front pocket, with a zip and a logo patch
+    pz = z + 0.07
+    u.rbox((x - W / 2 + 0.05, y + D / 2 - 0.012, pz), (x + W / 2 - 0.05, y + D / 2 + 0.03, pz + 0.14), 0.02, trim, 2)
+    u.rod((x - W / 2 + 0.07, y + D / 2 + 0.031, pz + 0.12), (x + W / 2 - 0.07, y + D / 2 + 0.031, pz + 0.12), 0.0045, CHROME, 5)
+    u.box((x - 0.02, y + D / 2 + 0.028, pz + 0.114), (x - 0.005, y + D / 2 + 0.04, pz + 0.128), CHROME)
+    u.box((x - 0.06, y + D / 2 + 0.026, pz + 0.025), (x + 0.06, y + D / 2 + 0.034, pz + 0.09), LBL_W)
+    u.box((x - 0.045, y + D / 2 + 0.032, pz + 0.04), (x + 0.045, y + D / 2 + 0.04, pz + 0.05), body)
+    u.box((x - 0.03, y + D / 2 + 0.032, pz + 0.06), (x + 0.03, y + D / 2 + 0.04, pz + 0.07), body)
+    # an end pocket, and the studs where the handle is riveted on
+    u.rbox((x - W / 2 - 0.02, y - 0.07, z + 0.075), (x - W / 2 + 0.01, y + 0.07, z + 0.2), 0.012, trim, 2)
+    for sx in (-1, 1):
+        u.box((x + sx * 0.075 - 0.028, y - 0.03, top - 0.004), (x + sx * 0.075 + 0.028, y + 0.03, top + 0.007), BLACK)
+        u.ball((x + sx * 0.075, y, top + 0.008), 0.009, 0.009, 0.004, CHROME, 1)
+    # the carry handle: a webbing loop with a padded grip
+    u.run([(x - 0.075, y, top + 0.004), (x - 0.075, y, top + 0.055), (x - 0.04, y, top + 0.085), (x + 0.04, y, top + 0.085),
+           (x + 0.075, y, top + 0.055), (x + 0.075, y, top + 0.004)], 0.0095, BLACK, 6)
+    u.rod((x - 0.045, y, top + 0.085), (x + 0.045, y, top + 0.085), 0.017, trim, 8)
+    # a luggage tag hanging from the handle
+    u.rbox((x + 0.07, y + 0.012, top + 0.002), (x + 0.1, y + 0.016, top + 0.065), 0.003, LBL_W, 1)
+    if kind != "single":                                                                                                         # the taller shoe-and-ball bag has a second zip across the front
+        u.rod((x - W / 2 + 0.05, y + D / 2 + 0.003, z + 0.29), (x + W / 2 - 0.05, y + D / 2 + 0.003, z + 0.29), 0.0045, CHROME, 5)
+
+def parts_bin(u, x, y0, z, w, d, h, color, rng, kind):
+    """An open stacking parts bin: a scooped front, lipped rim, a label holder and a heap of small parts. Front faces +y."""
+    t = 0.012; y1 = y0 + d
+    u.box((x - w / 2, y0, z), (x + w / 2, y1, z + t), color)                                                                      # floor
+    u.box((x - w / 2, y0, z), (x + w / 2, y0 + t, z + h), color)                                                                  # tall back
+    u.box((x - w / 2, y1 - t, z), (x + w / 2, y1, z + h * 0.42), color)                                                           # low front
+    prof = [(y0, z), (y1, z), (y1, z + h * 0.42), (y1 - d * 0.38, z + h), (y0, z + h)]
+    for sx in (-1, 1): u.prism(prof, x + sx * (w / 2 - t), x + sx * (w / 2 - t) + sx * t, color)
+    u.rod((x - w / 2 + 0.006, y1 - d * 0.38, z + h), (x - w / 2 + 0.006, y0 + 0.006, z + h), 0.006, color, 5)                     # rolled rim
+    u.rod((x + w / 2 - 0.006, y1 - d * 0.38, z + h), (x + w / 2 - 0.006, y0 + 0.006, z + h), 0.006, color, 5)
+    u.rod((x - w / 2, y0 + 0.006, z + h), (x + w / 2, y0 + 0.006, z + h), 0.007, color, 5)
+    u.rod((x - w / 2 + 0.006, y1, z + h * 0.42), (x + w / 2 - 0.006, y1, z + h * 0.42), 0.007, color, 5)
+    # label holder with a card and a few printed lines
+    u.box((x - 0.065, y1 + 0.0, z + h * 0.1), (x + 0.065, y1 + 0.012, z + h * 0.36), GREY)
+    u.box((x - 0.055, y1 + 0.012, z + h * 0.14), (x + 0.055, y1 + 0.016, z + h * 0.32), LBL_W)
+    for k, ww in enumerate((0.04, 0.03, 0.045)):
+        u.box((x - 0.045, y1 + 0.016, z + h * 0.28 - k * 0.02 * h / 0.2), (x - 0.045 + ww * 1.5, y1 + 0.019, z + h * 0.28 - k * 0.02 * h / 0.2 + 0.006), INK)
+    # the heap of parts: a mound, with loose pieces lying on it
+    mx, my, mz = x, y0 + d * 0.5, z + t
+    rx, ry, rz = w * 0.42, d * 0.4, h * 0.55
+    mats = {"bolts": (GREY, CHROME), "rubber": (BLACK, RED), "inserts": (BLACK, YEL), "brass": (BRASS, CHROME)}[kind]
+    u.sphere((mx, my, mz), rx, ry, rz, mats[0], 14, 8)
+    for k in range(26):
+        a = rng.uniform(0, math.tau); rr = math.sqrt(rng.random()) * 0.92
+        px, py = rx * rr * math.cos(a), ry * rr * math.sin(a)
+        pz = rz * math.sqrt(max(0.0, 1.0 - rr * rr)) + 0.004
+        c = (mx + px, my + py, mz + pz)
+        m = mats[k % 2]
+        if kind in ("bolts", "brass"):
+            v = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(0.0, 0.6))).normalized() * 0.022
+            u.rod(Vector(c) - v, Vector(c) + v, 0.0055, m, 5)
+        elif kind == "rubber":
+            u.rod((c[0], c[1], c[2] - 0.004), (c[0] + rng.uniform(-0.01, 0.01), c[1], c[2] + 0.006), 0.017, m, 8)
+        else:
+            u.sphere(c, 0.013, 0.013, 0.01, m, 8, 5)
+
+def ball_box(u, x, y, z, w, d, h, yaw, body, color):
+    """A printed ball box: kraft carton with a coloured ball picture on the label side."""
+    carton(u, x, y, z, w, d, h, yaw, body, LBL_B)
+    since = u.mark()
+    u.rod((x - 0.09, y + d / 2 + 0.002, z + h * 0.66), (x - 0.09, y + d / 2 + 0.011, z + h * 0.66), 0.06, color, 14)
+    u.rod((x - 0.1, y + d / 2 + 0.011, z + h * 0.7), (x - 0.1, y + d / 2 + 0.014, z + h * 0.7), 0.018, LBL_W, 8)
+    u.box((x + 0.02, y + d / 2 + 0.002, z + h * 0.68), (x + 0.1, y + d / 2 + 0.008, z + h * 0.72), INK)
+    u.box((x + 0.02, y + d / 2 + 0.002, z + h * 0.6), (x + 0.08, y + d / 2 + 0.008, z + h * 0.63), INK)
+    u.spin(since, (x, y), yaw)
 
 def pin_tray(u, x, y, z):
     """A wooden spare-pin tray with ten pins standing in it."""
@@ -187,16 +306,15 @@ def bay(n, cx, rng):
         for i, z in enumerate(LV[:3]):
             x = -w / 2 + 0.17
             while x < w / 2 - 0.17:
-                carton(u, x, 0.03 + 0.14, z, 0.27, 0.28, 0.27, rng.uniform(-0.05, 0.05), KRAFT2 if i % 2 else KRAFT, LBL_B); x += 0.3
+                ball_box(u, x, 0.03 + 0.14, z, 0.27, 0.28, 0.27, rng.uniform(-0.05, 0.05), KRAFT2 if i % 2 else KRAFT, rng.choice(BALLS)); x += 0.3
         for k, z in enumerate(LV[3:]):
-            for j, c in enumerate(rng.sample(BALLS, 3)): bag(u, -0.38 + j * 0.4, 0.23, z, c, rng)
+            for j, pal in enumerate(rng.sample(BAGS, 3)): bag(u, -0.38 + j * 0.4, 0.23, z, pal, rng, "tall" if (k + j) % 3 == 1 else "single")
     else:                                                           # parts bins, conditioner and cleaning stock
+        kinds = ["bolts", "rubber", "inserts", "brass", "inserts", "bolts"]
         for k, z in enumerate(LV[:2]):
             for j in range(3):
-                x = -0.4 + j * 0.4; c = rng.choice((BIN_B, YEL, RED, BIN_B))
-                u.box((x - 0.17, 0.05, z), (x + 0.17, 0.4, z + 0.2), c)
-                u.box((x - 0.17, 0.384, z + 0.04), (x + 0.17, 0.407, z + 0.16), LBL_W)
-                u.box((x - 0.15, 0.07, z + 0.2), (x + 0.15, 0.38, z + 0.215), BLACK)
+                x = -0.4 + j * 0.4; c = (BIN_B, YEL, RED, BIN_B, GREEN, YEL)[k * 3 + j]
+                parts_bin(u, x, 0.05, z, 0.34, 0.35, 0.2, c, rng, kinds[k * 3 + j])
         for j in range(4): jug(u, -0.45 + j * 0.3, 0.18 + rng.uniform(-0.04, 0.04), LV[2], BIN_B if j % 2 else LBL_W)
         for j in range(3): tin(u, -0.4 + j * 0.2, 0.15, LV[3], 0.07, 0.14, rng.choice((RED, YEL, GREEN)))
         for j in range(3): u.box((0.15 + j * 0.0, 0.08, LV[3] + j * 0.06), (0.5, 0.38, LV[3] + j * 0.06 + 0.061), CREAM)   # folded rags

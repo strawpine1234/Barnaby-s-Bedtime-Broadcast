@@ -264,11 +264,13 @@ func _collect_cameras() -> void:
 
 ## What the scene cannot hold: things read off the imported alley.glb and the lamps built from it.
 func _build_world() -> void:
+	player.collision_mask = 1 | SKIRT_LAYER
 	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		if mi.name.begins_with("al_ceilcov"):
 			ceiling.append(mi) # Hidden on the map; nothing to bump into.
 		elif not mi.name.begins_with("al_floorcov") and not mi.name.begins_with("al_doorcurtain") and not mi.name.begins_with("al_lamp_"): # Floor coverings, cloth you brush past, light fittings.
 			mi.create_convex_collision()
+			_add_skirt(mi)
 	# The office window is nearly clear, and unlit: your flashlight would otherwise turn the pane into a wall of glare.
 	var pane: MeshInstance3D = world.find_child("al_oneway_glass", true, false)
 	pane.visible = false # Its box has no useful UVs, so a flat grimy sheet stands in for it.
@@ -283,6 +285,63 @@ func _build_world() -> void:
 	AlleyLights.quality(get_viewport())
 	lamps = AlleyLights.build(self, world, at(SPOTS["STAGE"][0], 0.9))
 	set_lit(true)
+
+
+## Things that can be stepped onto or over on purpose: floors, lanes, gutters, the mechanisms and rooms you may enter.
+const SKIRT_SKIP := ["al_floor", "al_wall", "al_lane", "al_gutter", "al_hatch_", "al_tun_", "al_dh_", "al_bed_",
+		"al_drop_door", "al_shutter", "al_oneway", "al_d_", "al_masking", "al_entry", "al_lamp_", "al_doorcurtain"]
+const SKIRT_MIN_TOP := 0.25 ## Anything lower than this is stepped over like a gutter.
+const SKIRT_FLOOR_MAX := 0.35 ## A thing must start near the floor: shelves and fittings hung above it are left alone.
+const SKIRT_LAYER := 2 ## Only the player collides with the walls: your crosshair, torch and eyes look straight through them.
+const SKIRT_HEIGHT := 2.0 ## Short things still get a wall this tall, so the step-up hop cannot clear them and nobody can stand on top.
+
+
+## The solid hulls slope in with height (pins, chairs, rounded tops), so the player could walk up their sides. This
+## wraps each standing piece of furniture in an invisible straight-sided wall: its outline, from its foot up.
+func _add_skirt(mi: MeshInstance3D) -> void:
+	for skip: String in SKIRT_SKIP:
+		if mi.name.begins_with(skip):
+			return
+	var xf := mi.global_transform
+	var faces := mi.mesh.get_faces()
+	if faces.is_empty():
+		return
+	var low := INF
+	var high := -INF
+	var outline := PackedVector2Array()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for v: Vector3 in faces:
+		var w := xf * v
+		low = minf(low, w.y)
+		high = maxf(high, w.y)
+		outline.append(Vector2(w.x, w.z))
+		lo = lo.min(Vector2(w.x, w.z))
+		hi = hi.max(Vector2(w.x, w.z))
+	if high < SKIRT_MIN_TOP or low > SKIRT_FLOOR_MAX or hi.x - lo.x > 6.0 or hi.y - lo.y > 6.0:
+		return
+	var ring := Geometry2D.convex_hull(outline)
+	if ring.size() > 1 and ring[0] == ring[ring.size() - 1]:
+		ring.remove_at(ring.size() - 1)
+	if ring.size() < 3:
+		return
+	var bottom := low - 0.03
+	var top := maxf(high, low + SKIRT_HEIGHT)
+	var points := PackedVector3Array()
+	for p: Vector2 in ring:
+		points.append(Vector3(p.x, bottom, p.y))
+		points.append(Vector3(p.x, top, p.y))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	var body := StaticBody3D.new()
+	body.name = "Skirt_" + String(mi.name)
+	body.collision_layer = SKIRT_LAYER
+	body.collision_mask = 0
+	var owner_shape := CollisionShape3D.new()
+	owner_shape.shape = shape
+	body.add_child(owner_shape)
+	add_child(body)
+	body.global_transform = Transform3D.IDENTITY
 
 
 ## The alley's own lamps and shadows, or the flat light it had before.
@@ -358,6 +417,7 @@ func aim() -> String:
 	var from := head.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from - head.global_transform.basis.z * CLICK_RANGE)
 	query.exclude = [player.get_rid()]
+	query.collision_mask = 1
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return ""
@@ -434,6 +494,7 @@ func _beam_hits(points: Array) -> bool:
 			var eye := head.global_position if light == torch else light.global_position
 			var ray := PhysicsRayQueryParameters3D.create(eye, point)
 			ray.exclude = [player.get_rid()]
+			ray.collision_mask = 1
 			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 				return true
 	return false

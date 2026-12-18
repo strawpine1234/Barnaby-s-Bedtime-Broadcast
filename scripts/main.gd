@@ -52,7 +52,7 @@ func _loading(action: Callable, paths: Array = [], tips: Array[String] = Loading
 
 
 func _load_barn_shift(night: int) -> void:
-	_loading(start_barn_shift.bind(night), [BarnDay.SCENE_PATH if BarnDay.JOBS.has(night) else BarnView.SCENE_PATH])
+	_loading(start_barn_shift.bind(night), [BarnDay.SCENE_PATH, BarnDay.EXTERIOR_SCENE] if BarnDay.JOBS.has(night) else [BarnView.SCENE_PATH]) # day shifts also fetch the outside now, so walking out does not hitch
 
 
 func _load_barn_night(night: int) -> void:
