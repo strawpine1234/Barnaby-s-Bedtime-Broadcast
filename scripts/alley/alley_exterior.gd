@@ -623,6 +623,11 @@ func _celestial() -> void:
 
 
 ## Where the front doors are, for a hand to reach for (the point between the two leaves).
+## Where to look to use the cellar hatch (worth doing only on night 7, when it stands open).
+func cellar_point() -> Vector3:
+	return to_global(CELLAR_AT + Vector3(2.0, 0.4, 0.0))
+
+
 func door_point() -> Vector3:
 	return to_global(Vector3(BAY_X, 1.9, BAY_FRONT))
 
@@ -684,7 +689,7 @@ func _ground() -> void:
 	add_child(grass)
 	var asphalt := _mat(Color(0.5, 0.5, 0.55), 0.85, _cracked(Color(0.08, 0.08, 0.09), Color(0.17, 0.17, 0.19), 0.08), 0.0625)
 	_box(self, Vector3(0.0, 0.03, 26.0), Vector3(54.0, 0.06, 25.0), asphalt)
-	_box(self, Vector3(ROAD_X, 0.03, 112.5), Vector3(9.0, 0.06, 165.0), asphalt)
+	_box(self, Vector3(ROAD_X, 0.03, 116.75), Vector3(9.0, 0.06, 156.5), asphalt) # starts where the car park ends (z 38.5), not overlapping it: same-height tops would z-fight
 	var gravel := _mat(Color(0.8, 0.76, 0.68), 1.0, _gravel_tex(), 0.5)
 	(gravel as StandardMaterial3D).normal_scale = 0.9
 	_box(self, Vector3(0.0, 0.02, -2.0), Vector3(52.0, 0.04, 30.0), gravel) # worn ground round the building

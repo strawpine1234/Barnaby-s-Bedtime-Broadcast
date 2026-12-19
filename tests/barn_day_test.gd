@@ -338,5 +338,36 @@ func _test() -> void:
 		check(caught.is_empty(), "night 7: %s is on the way through" % [safe])
 	gauntlet.free()
 
+	# Night 7: the cellar hatch leads down to the basement, where the second tape waits.
+	var cel := BarnDay.create()
+	cel.start(7)
+	root.add_child(cel)
+	await frames(30)
+	var hatch := cel._exterior.cellar_point()
+	cel.world.player.position = cel._exterior.to_global(AlleyExterior.CELLAR_AT + Vector3(3.6, 0.05, 0.0))
+	cel.face(hatch)
+	await frames(3)
+	check(cel.focus().has("cellar"), "night 7: the cellar hatch can be used")
+	cel.use()
+	await create_timer(1.6).timeout
+	check(cel.below and cel._basement != null, "night 7: E on the hatch takes you down")
+	check(not cel._exterior.visible, "the outside is hidden down there")
+	check(cel.focus().is_empty(), "nothing to use at the foot of the stair")
+	cel.world.player.position = cel._basement.to_global(Vector3(3.0, 0.05, 0.3))
+	cel.face(cel._basement.tape_point())
+	await frames(3)
+	check(cel.focus().has("tape"), "the tape on the workbench can be taken")
+	var got: Array = []
+	cel.tape_found.connect(func() -> void: got.append(true))
+	cel.use()
+	check(got.size() == 1 and cel._basement.tape_taken and cel.focus().is_empty(), "and it is gone once taken")
+	cel.world.player.position = cel._basement.to_global(Vector3(-4.3, 2.05, -2.85))
+	await create_timer(1.8).timeout
+	check(not cel.below and cel._basement == null and cel._exterior.visible, "climbing the stair brings you back outside")
+	cel.free()
+	var early := await shift(5, [])
+	check(not early.below, "no basement on other nights")
+	early.free()
+
 	print("%d shift checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)

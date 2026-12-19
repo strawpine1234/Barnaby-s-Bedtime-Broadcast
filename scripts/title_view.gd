@@ -14,6 +14,7 @@ signal tape_changed(loaded: bool)
 
 ## Loaded when needed: a preload here would make the script and its scene wait on each other.
 const SCENE_PATH := "res://scenes/title/title_view.tscn"
+const ROOM_PATH := "res://scenes/title/living_room.tscn"
 const VIEW := Vector2(1280, 720)
 const TUBE := Vector2(640, 480) ## The picture on the television, before it is bent.
 const BULGE := 0.14 ## Same as in crt.gdshader, and as the screen material in the scene.
@@ -94,9 +95,10 @@ var _leaves := {} ## The art book pages looked at, kept: a texture let go of dra
 @onready var _effect: ShaderMaterial = _screen.material
 
 
-## The title screen is the scene; make one with this, not TitleView.new().
-static func create() -> TitleView:
-	return (load(SCENE_PATH) as PackedScene).instantiate()
+## The title screen is the scene; make one with this, not TitleView.new(). It is the 3D
+## living room unless `room` is false (the old painted set, scenes/title/title_view.tscn).
+static func create(room := true) -> TitleView:
+	return (load(ROOM_PATH if room else SCENE_PATH) as PackedScene).instantiate()
 
 
 func _ready() -> void:

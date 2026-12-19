@@ -265,6 +265,8 @@ func _collect_cameras() -> void:
 ## What the scene cannot hold: things read off the imported alley.glb and the lamps built from it.
 func _build_world() -> void:
 	player.collision_mask = 1 | SKIRT_LAYER
+	for shelf: MeshInstance3D in world.find_children("al_br_bookshelf*", "MeshInstance3D", true, false):
+		_trim_shelf_boards(shelf)
 	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		if mi.name.begins_with("al_ceilcov"):
 			ceiling.append(mi) # Hidden on the map; nothing to bump into.
@@ -285,6 +287,28 @@ func _build_world() -> void:
 	AlleyLights.quality(get_viewport())
 	lamps = AlleyLights.build(self, world, at(SPOTS["STAGE"][0], 0.9))
 	set_lit(true)
+
+
+## The bookcase's shelf boards run the full width, so their ends share a plane with the dark side panels and
+## flicker (z-fighting). Pull every light-pine vertex between the sides in to the panels' inner faces.
+const SHELF_INNER_X := 0.372
+func _trim_shelf_boards(mi: MeshInstance3D) -> void:
+	var src := mi.mesh as ArrayMesh
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arrays := src.surface_get_arrays(s)
+		var mat := src.surface_get_material(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if mat != null and mat.resource_name == "al_br_pine":
+			for i in verts.size():
+				var v := verts[i]
+				if absf(v.x) > SHELF_INNER_X and absf(v.x) < 0.405 and v.y < 1.89:
+					v.x = signf(v.x) * SHELF_INNER_X
+					verts[i] = v
+			arrays[Mesh.ARRAY_VERTEX] = verts
+		out.add_surface_from_arrays(src.surface_get_primitive_type(s), arrays)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	mi.mesh = out
 
 
 ## Things that can be stepped onto or over on purpose: floors, lanes, gutters, the mechanisms and rooms you may enter.

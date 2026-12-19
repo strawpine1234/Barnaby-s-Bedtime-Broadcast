@@ -6,6 +6,7 @@ extends Control
 ## 6 finding the missing plushes), then go to your chair in the guard post to begin the night.
 
 signal finished
+signal tape_found ## Night 7: the second tape was picked up from the workbench in the basement.
 signal killed(who: String, at: Vector3, yaw: float, pitch: float) ## Night 7: you went into one of their rooms.
 
 ## Loaded when needed: a preload here would make the script and its scene wait on each other.
@@ -31,6 +32,7 @@ const EXTERIOR_AT := Vector2(734, 307) ## The outside's origin, the middle of th
 const OUTSIDE_START := Vector3(AlleyExterior.ROAD_X, 0.02, 44.0) ## Where a shift starts, on the road, in the outside's own metres.
 const DOOR_WIDE := 1.6 ## How far from the middle of the doors you can still reach them.
 const FADE_SEC := 0.6
+const CELLAR_WIDE := 1.6 ## How far from the hatch you can still reach it.
 const OUTDOOR_FADE_SEC := 1.6 ## The crickets and wind die away over this long once you go in.
 const CRICKETS_DB := -13.0
 const WIND_DB := -15.0
@@ -139,6 +141,9 @@ var job := "kitchen"
 var begin_outside := true ## Start at dusk outside the doors. The tests turn this off to start at the entrance.
 var outside := false ## Still outside, with the building's inside hidden.
 var _exterior: AlleyExterior
+var below := false ## Down in the basement under the cellar hatch (night 7).
+var _basement: AlleyCellar
+var _outside_env: Environment
 var _indoor_env: Environment
 var _hidden: Array[Node3D] = []
 var _entering := false ## The doors have been used: fading to the inside.
@@ -373,6 +378,80 @@ func _go_inside() -> void:
 	Log.info("Day shift %d: through the front doors" % night)
 
 
+# --- Night 7: down the cellar hatch ------------------------------------------------
+
+## A fade to black, `then` while it is black, a fade back.
+func _fade_through(then: Callable) -> void:
+	_entering = true
+	var fade := ColorRect.new()
+	fade.color = Color(0, 0, 0, 0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(fade)
+	var tween := create_tween()
+	tween.tween_property(fade, "color:a", 1.0, FADE_SEC)
+	tween.tween_callback(then)
+	tween.tween_property(fade, "color:a", 0.0, FADE_SEC)
+	tween.tween_callback(func() -> void:
+		fade.queue_free()
+		_entering = false)
+
+
+func _descend() -> void:
+	Sfx.play("door_open", 0.0, -4.0)
+	_fade_through(_go_below)
+
+
+## The basement is built far under the outside, so nothing of either can be seen or walked into from the other.
+func _go_below() -> void:
+	if below or _exterior == null:
+		return
+	below = true
+	_basement = AlleyCellar.new()
+	_basement.position = _exterior.global_position + Vector3(0.0, -60.0, 0.0)
+	world.add_child(_basement)
+	_exterior.visible = false
+	_exterior.process_mode = Node.PROCESS_MODE_DISABLED
+	var we: WorldEnvironment = world.get_node("WorldEnvironment")
+	_outside_env = we.environment
+	we.environment = _basement.make_environment()
+	world.player.position = _basement.to_global(AlleyCellar.ENTRY)
+	world.player.rotation.y = -PI / 2.0 # facing east, into the room
+	world.player.velocity = Vector3.ZERO
+	world.head.rotation.x = 0.0
+	Log.info("Day shift %d: down the cellar hatch" % night)
+
+
+func _ascend() -> void:
+	Sfx.play("door_open", 0.0, -4.0)
+	_fade_through(_leave_below)
+
+
+func _leave_below() -> void:
+	if not below:
+		return
+	below = false
+	var we: WorldEnvironment = world.get_node("WorldEnvironment")
+	we.environment = _outside_env
+	_basement.get_parent().remove_child(_basement)
+	_basement.free()
+	_basement = null
+	_exterior.visible = true
+	_exterior.process_mode = Node.PROCESS_MODE_INHERIT
+	world.player.position = _exterior.to_global(AlleyExterior.CELLAR_AT + Vector3(3.6, 0.05, 0.0))
+	world.player.rotation.y = PI / 2.0 # facing west, back at the hatch
+	world.player.velocity = Vector3.ZERO
+	world.head.rotation.x = 0.0
+	Log.info("Day shift %d: back up from the cellar" % night)
+
+
+func _take_tape() -> void:
+	_basement.take_tape()
+	Sfx.play("done", 0.0, -6.0)
+	Log.info("Day shift %d: took the second tape" % night)
+	tape_found.emit()
+
+
 # --- Setting the job out ------------------------------------------------------
 
 ## A yellow sticky note from Will, listing what this day shift asks of you. Outside (the normal start) it is taped to the
@@ -382,6 +461,8 @@ func _hang_note() -> void:
 		return
 	var note: Node3D = STICKY_NOTE.instantiate()
 	(note.get_node("Text") as Label3D).text = NOTES[night] + "\n\n- Will"
+	if night >= AlleyExterior.LIGHTS_OUT_NIGHT:
+		_soak(note) # the storm has been at it all day
 	if outside and _exterior != null:
 		note.transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.0, 0.05)) * Basis.from_scale(Vector3.ONE * 1.7),
 				Vector3(AlleyExterior.BAY_X + 3.0, 2.15, AlleyExterior.BAY_FRONT + 0.12))
@@ -389,6 +470,26 @@ func _hang_note() -> void:
 		return
 	note.position = AlleyWorld.at(NOTE_AT, 1.6) # Faces west, toward the entrance; hung a little crooked.
 	world.world.add_child(note)
+
+
+## Night 7's note, after a day of rain: the paper sodden and shiny, the ink run down the page in streaks and blots until
+## nothing on it can be read.
+func _soak(note: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var paper := note.get_node("Paper") as MeshInstance3D
+	var wet := (paper.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	wet.albedo_color = Color(0.62, 0.56, 0.3)
+	wet.roughness = 0.12 # wet paper shines
+	paper.material_override = wet
+	var text := note.get_node("Text") as Label3D
+	var ink := Color(0.06, 0.07, 0.18)
+	text.modulate = Color(ink, 0.35)
+	for i in 12: # the writing dragged down and sideways by the water, a little more with each copy
+		var copy := text.duplicate() as Label3D
+		copy.modulate = Color(ink, 0.2)
+		copy.position += Vector3(rng.randf_range(-0.006, 0.006) * float(i) / 2.0, -0.0095 * float(i) - 0.003, 0.0003 * float(i))
+		note.add_child(copy)
 
 
 ## The first thing a line from a to b runs into, as a fraction of the way (2 for nothing). It reads the models
@@ -665,7 +766,11 @@ func _can_reach(at: Vector3, wide: float, solid := true) -> bool:
 
 ## What E would act on now: a target, {"station": name}, {"chair": true}, {"door": true} or nothing.
 func focus() -> Dictionary:
+	if below:
+		return {"tape": true} if not _basement.tape_taken and _can_reach(_basement.tape_point(), 0.7, false) else {}
 	if outside:
+		if night >= AlleyExterior.LIGHTS_OUT_NIGHT and _can_reach(_exterior.cellar_point(), CELLAR_WIDE, false):
+			return {"cellar": true}
 		return {"door": true} if _can_reach(_exterior.door_point(), DOOR_WIDE, false) else {}
 	if not carried.is_empty():
 		if job == "plushes":
@@ -702,6 +807,12 @@ func use() -> void:
 		return
 	if what.has("door"):
 		_enter()
+		return
+	if what.has("cellar"):
+		_descend()
+		return
+	if what.has("tape"):
+		_take_tape()
 		return
 	if what.has("chair"):
 		Log.info("Day shift %d done (%s), sitting down for the night" % [night, job])
@@ -1152,7 +1263,7 @@ func _dev_say(text: String) -> void:
 func _tick_stare(delta: float) -> void:
 	var want := 0.0
 	var cam := get_viewport().get_camera_3d()
-	if outside and _exterior != null and cam != null:
+	if outside and not below and _exterior != null and cam != null:
 		var head := _exterior.to_global(AlleyExterior.FIGURE_AT + Vector3(0.0, 8.0, 0.0))
 		var to := head - cam.global_position
 		if to.length() < 140.0 and (-cam.global_basis.z).dot(to.normalized()) > 0.992:
@@ -1163,7 +1274,9 @@ func _tick_stare(delta: float) -> void:
 func _process(delta: float) -> void:
 	_dev_note_left = maxf(_dev_note_left - delta, 0.0)
 	var wanted := {"booth_loop": -18.0}
-	_outdoor = move_toward(_outdoor, 0.0 if (_entering or not outside) else 1.0, delta / OUTDOOR_FADE_SEC)
+	_outdoor = move_toward(_outdoor, 0.0 if (_entering or not outside or below) else 1.0, delta / OUTDOOR_FADE_SEC)
+	if below and not _entering and _basement != null and _basement.at_top(world.player.global_position):
+		_ascend()
 	if _outdoor > 0.0:
 		var gain := linear_to_db(maxf(_outdoor, 0.001))
 		wanted["crickets_loop"] = CRICKETS_DB + gain

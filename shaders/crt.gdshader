@@ -5,6 +5,8 @@ uniform float power = 1.0; // 0 is off; the picture opens from a bright line.
 uniform float fuzz = 1.0; // How badly tuned it is; rises for a moment now and then.
 // Keep in step with TitleView.BULGE, so clicks land on what is seen.
 uniform float bulge = 0.14;
+uniform vec3 snow_tint = vec3(0.8, 0.93, 1.08); // Colour of the static.
+uniform vec3 snow_add = vec3(0.05, 0.07, 0.1); // Light the static adds on top.
 uniform bool clean = false; // No snow, tearing, colour split or scan lines: for the concept art.
 
 float hash(vec2 p) {
@@ -42,8 +44,8 @@ void fragment() {
 	float snow = hash(vec2(floor(uv.x * 260.0), line) + tick * 7.13);
 	float coarse = hash(vec2(floor(uv.x * 70.0), floor(uv.y * 120.0)) - tick * 3.7);
 	float s = mix(snow, coarse, 0.35);
-	col = mix(col, vec3(s * s * 0.9) * vec3(0.8, 0.93, 1.08), clamp((0.2 + 0.4 * band) * fuzz, 0.0, 0.92));
-	col += vec3(0.05, 0.07, 0.1) * s * fuzz;
+	col = mix(col, vec3(s * s * 0.9) * snow_tint, clamp((0.2 + 0.4 * band) * fuzz, 0.0, 0.92));
+	col += snow_add * s * fuzz;
 
 	col *= 0.82 + 0.18 * sin(uv.y * 240.0 * 6.2832);
 	col *= 1.0 - 1.5 * dot(c, c);

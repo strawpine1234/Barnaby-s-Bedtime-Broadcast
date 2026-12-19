@@ -99,7 +99,7 @@ func _run() -> void:
 	view.set_process(true)
 	results["no tape, no signal"] = view.page == "nosignal"
 	for book: String in TitleView.BOOKS:
-		results[book + " is on the shelf"] = _find(book).x > 0 and _find(book).x < 300
+		results[book + " is on a bookcase"] = _find(book).x > 0
 	await _click("tape 2")
 	await create_timer(TitleView.LOAD_SEC + 0.4).timeout
 	results["the tape brings up the menu"] = view.page == "title" and TitleView.inserted == 2
