@@ -3,10 +3,12 @@ class_name BarnConfig
 extends RefCounted
 ## Tuning for Tape 1, Barnaby's Bowling Barn. No power: the pressure is your hands.
 
-const NIGHT_COUNT := 6
+const NIGHT_COUNT := 7 ## Night 7 is the one nobody survives.
+const STORY_NIGHTS := 6 ## Tape 1 is complete after these.
 const NIGHT_LENGTH_SEC := 540.0
 const HOUR_LENGTH_SEC := 90.0
 const MAX_LEVEL := 20
+const NIGHT7_LEVEL := 25 ## Past the top of the scale: every chance succeeds, and the chances come faster.
 
 ## Camera rooms, in camera order 1 to 14 (blender/barn/alley_blockout.py).
 const ROOMS := {
@@ -94,12 +96,13 @@ const OPPORTUNITY_SEC := {"ricky": 3.4, "sally": 2.3, "hank": 1.4, "barnaby": 1.
 
 ## Starting levels at 12 AM, indexed by night - 1.
 const LEVELS := [
-	{"ricky": 2, "sally": 2, "hank": 0, "barnaby": 0},
-	{"ricky": 4, "sally": 4, "hank": 0, "barnaby": 2},
-	{"ricky": 6, "sally": 6, "hank": 5, "barnaby": 3},
-	{"ricky": 8, "sally": 8, "hank": 8, "barnaby": 5},
-	{"ricky": 11, "sally": 10, "hank": 10, "barnaby": 8},
+	{"ricky": 1, "sally": 2, "hank": 0, "barnaby": 0},
+	{"ricky": 2, "sally": 4, "hank": 0, "barnaby": 2},
+	{"ricky": 4, "sally": 6, "hank": 5, "barnaby": 3},
+	{"ricky": 6, "sally": 8, "hank": 8, "barnaby": 5},
+	{"ricky": 9, "sally": 10, "hank": 10, "barnaby": 8},
 	{"ricky": 15, "sally": 14, "hank": 13, "barnaby": 12},
+	{"ricky": 25, "sally": 25, "hank": 25, "barnaby": 25},
 ]
 
 
@@ -119,14 +122,19 @@ static func moth_attack_secs(night: int) -> float:
 
 static func level_for(who: String, night: int, hour: int) -> int:
 	var base: int = LEVELS[night - 1][who]
-	if who == "barnaby" or base == 0:
+	if who == "barnaby" or base == 0 or night > STORY_NIGHTS:
 		return base
 	return mini(base + clampi(hour - 1, 0, 3), MAX_LEVEL)
 
 
+## Seconds between a character's chances: above level 20 they come that much faster.
+static func opportunity_sec(who: String, level: int) -> float:
+	return OPPORTUNITY_SEC[who] * float(MAX_LEVEL) / float(maxi(level, MAX_LEVEL))
+
+
 ## The shortest and longest an ignored Sally stays content on a night.
 static func sally_mood_secs(night: int) -> Vector2:
-	return SALLY_MOOD_FIRST.lerp(SALLY_MOOD_LAST, clampf((night - 1) / float(NIGHT_COUNT - 1), 0.0, 1.0))
+	return SALLY_MOOD_FIRST.lerp(SALLY_MOOD_LAST, clampf((night - 1) / float(STORY_NIGHTS - 1), 0.0, 1.0))
 
 
 ## Seconds between pecks: slower early, faster late, and twice as slow as the first version of him.

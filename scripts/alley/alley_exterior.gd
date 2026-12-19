@@ -27,6 +27,9 @@ const PLANTER_X: Array[float] = [-15.4, -13.9, -7.9, -6.4] ## Centres of the pla
 const PLANTER_Z := 12.5
 const SIREN_SCALE := 2.85 ## The figure's model is about 3.6 m tall (head and horns included): this makes it about 10 m, like the pines.
 const LAMP_ENERGY := 2.2
+const LIGHTS_OUT_NIGHT := 7 ## From this night on nothing outside is lit: no lamps, lanterns, sign bulbs or glowing windows.
+const KEEP_LAMP := 0 ## The one light that stays on after LIGHTS_OUT_NIGHT: the left-most post, on the barn side.
+const CELLAR_AT := Vector3(W / 2.0 + 0.3, 0.0, -4.5) ## A cellar hatch against the right-hand (east) wall, behind the silo.
 const LAMP_DEAD_ORDER: Array[int] = [4, 5, 3, 0, 2, 1] ## Which car park lights die first: the far back ones, then the sides, the two by the doors last.
 const PLANTER_H := 0.5 ## Height of a box above the deck.
 const LAMP_POSTS: Array[Vector2] = [Vector2(-25.2, 14.4), Vector2(-9.0, 14.4), Vector2(9.0, 14.4), Vector2(25.2, 14.4), Vector2(-25.2, 37.6), Vector2(-4.0, 37.6)] ## On the edges of the car park, behind the rows of spaces, never in them.
@@ -50,6 +53,7 @@ const WAVE_HZ := 1.7
 @export var colliders := false ## Ground, walls and a fence round the clearing, so the player can walk about.
 @export var hero_camera := true ## A camera on the road looking at the front, made current.
 @export var seed_value := 7
+@export var storm := false ## Heavy rain under a black overcast: no moon or stars, thick dark fog, rain falling round the player.
 @export var night := 0 ## Which night's state the car park lights are in (1 to 6: that many are dead, the rest flicker). 0 leaves them all on.
 @export var wilt := -1.0 ## Flowers round the building, made at run time (never baked): 0 fresh, 1 dead. Below 0 there are none.
 @export var prebuilt := false ## The scene already holds the geometry (baked): only the sky, collision and camera are made at run time.
@@ -62,6 +66,7 @@ var _wave_body: Node3D
 var _wave_t := 0.0
 var _bulb_mats: Array[StandardMaterial3D] = [] ## The roadside sign's two sets of chaser bulbs, A and B.
 var _bulb_t := 0.0
+var _rain_node: GPUParticles3D
 var _lamps_state: Array[Dictionary] = []
 
 
@@ -93,6 +98,12 @@ func _ready() -> void:
 	if night > 0:
 		_setup_lamps()
 		_siren_sound()
+	_cellar()
+	if storm:
+		_rain()
+	if night >= LIGHTS_OUT_NIGHT:
+		_lights_out()
+		_footprints()
 	if colliders:
 		_colliders()
 	if hero_camera:
@@ -534,6 +545,11 @@ func make_environment() -> Environment:
 		sky_mat.sky_horizon_color = Color(0.1, 0.14, 0.27)
 		sky_mat.ground_horizon_color = Color(0.07, 0.1, 0.17)
 		sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05)
+	if storm:
+		sky_mat.sky_top_color = Color(0.008, 0.01, 0.014)
+		sky_mat.sky_horizon_color = Color(0.03, 0.035, 0.045)
+		sky_mat.ground_horizon_color = Color(0.025, 0.028, 0.035)
+		sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.014)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()
@@ -548,6 +564,11 @@ func make_environment() -> Environment:
 	env.fog_density = 0.007 if dusk else 0.009
 	env.glow_enabled = true
 	env.glow_bloom = 0.04
+	if storm:
+		env.ambient_light_color = Color(0.1, 0.12, 0.16)
+		env.ambient_light_energy = 0.16
+		env.fog_light_color = Color(0.03, 0.035, 0.045)
+		env.fog_density = 0.02
 	return env
 
 
@@ -561,6 +582,11 @@ func _celestial() -> void:
 	add_child(light)
 	# A low sun in the south-west at dusk, grazing the front; the moon high on the left at night.
 	light.rotation_degrees = Vector3(-9.0, -62.0, 0.0) if dusk else Vector3(-34.0, -28.0, 0.0)
+	if storm: # the cloud hides the sky: just a faint grey wash, no moon, no stars
+		light.light_color = Color(0.5, 0.58, 0.7)
+		light.light_energy = 0.07
+		light.shadow_enabled = false
+		return
 	var moon := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 16.0
@@ -860,6 +886,10 @@ func _cutout(tex: Texture2D) -> StandardMaterial3D:
 
 
 func _process(delta: float) -> void:
+	if _rain_node != null: # the rain falls round whoever is looking, wherever they walk
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			_rain_node.global_position = cam.global_position + Vector3(0.0, 9.0, 0.0)
 	_tick_lamps(delta)
 	_tick_bulbs(delta)
 	if _wave_arm == null:
@@ -867,6 +897,36 @@ func _process(delta: float) -> void:
 	_wave_t += delta
 	_wave_arm.rotation.z = sin(_wave_t * TAU * WAVE_HZ) * WAVE_RAD
 	_wave_body.rotation.z = sin(_wave_t * 1.6) * 0.02
+
+
+## Night 7: every light outside is off, but the one at KEEP_LAMP (only the sun and the moon in the sky stay). Lights are switched off and glowing
+## materials stop glowing, however they were made (baked into the scene or built at run time).
+func _lights_out() -> void:
+	var kept := get_node_or_null("Lamp%d" % KEEP_LAMP)
+	for l: Node in find_children("*", "Light3D", true, false):
+		if not l is DirectionalLight3D and not (kept != null and kept.is_ancestor_of(l)):
+			(l as Light3D).visible = false
+	var dark := func(mat: Material) -> void:
+		var m := mat as StandardMaterial3D
+		if m != null and m.emission_enabled:
+			m.emission_enabled = false
+			m.albedo_color = m.albedo_color.darkened(0.6)
+	for n: Node in find_children("*", "GeometryInstance3D", true, false):
+		if kept != null and kept.is_ancestor_of(n):
+			continue
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.mesh is SphereMesh and (mi.mesh as SphereMesh).radius > 10.0:
+				continue # the moon
+			dark.call(mi.material_override)
+			if mi.mesh != null:
+				for i in mi.mesh.get_surface_count():
+					dark.call(mi.get_active_material(i))
+		elif n is MultiMeshInstance3D:
+			var mm := (n as MultiMeshInstance3D).multimesh
+			if mm != null and mm.mesh != null:
+				for i in mm.mesh.get_surface_count():
+					dark.call(mm.mesh.surface_get_material(i))
 
 
 ## Finds the two sets of sign bulbs (built into the baked scene) to blink them.
@@ -881,7 +941,7 @@ func _find_bulbs() -> void:
 
 ## The sign's bulbs take turns, like marquee lights: every other bulb is on, and every half second the two sets swap.
 func _tick_bulbs(delta: float) -> void:
-	if _bulb_mats.size() != 2:
+	if _bulb_mats.size() != 2 or night >= LIGHTS_OUT_NIGHT:
 		return
 	_bulb_t += delta
 	var a_on := int(_bulb_t / 0.5) % 2 == 0
@@ -1519,6 +1579,264 @@ func _lamps() -> void:
 		arm.add_child(light)
 
 
+## A cellar hatch in the east wall, behind the silo: two slanted doors on concrete cheeks. It is chained shut with a padlock
+## on the odd nights before the last (1, 3, 5), shut but unchained on the even ones, and standing open on night 7.
+func _cellar() -> void:
+	var root := Node3D.new()
+	root.name = "Cellar"
+	root.position = CELLAR_AT
+	root.scale = Vector3.ONE * 1.3
+	add_child(root)
+	var concrete := _mat(Color(0.5, 0.5, 0.47), 0.95, _speckle(Color(0.36, 0.36, 0.34), Color(0.58, 0.58, 0.55), 0.08), 0.5)
+	var wood := _mat(Color(0.55, 0.45, 0.4), 0.9, _planks(false), 0.5)
+	var iron := _mat(Color(0.12, 0.12, 0.13), 0.45)
+	iron.metallic = 0.7
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.0, 0.0, 0.0)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var ang := atan2(0.95, 2.0)
+	var slope := Node3D.new()
+	slope.position = Vector3(1.0, 0.475, 0.0)
+	slope.rotation.z = -ang
+	root.add_child(slope)
+	for sz: float in [-1.0, 1.0]:
+		_box(slope, Vector3(0.0, -0.62, sz * 1.12), Vector3(2.2, 1.2, 0.2), concrete) # the cheek walls
+	_box(slope, Vector3(0.0, -0.08, 0.0), Vector3(2.1, 0.02, 2.0), black) # the dark below
+	_box(root, Vector3(0.1, 0.97, 0.0), Vector3(0.22, 0.12, 2.5), concrete) # lintel at the wall
+	var open := night >= LIGHTS_OUT_NIGHT
+	for sz: float in [-1.0, 1.0]:
+		var hinge := Node3D.new() # each leaf hinges on its outer edge
+		hinge.position = Vector3(0.0, 0.0, sz * 1.0)
+		hinge.rotation.x = sz * deg_to_rad(108.0) if open else 0.0
+		slope.add_child(hinge)
+		_box(hinge, Vector3(0.0, 0.0, -sz * 0.5), Vector3(2.2, 0.08, 1.0), wood)
+		for bx: float in [-0.7, 0.0, 0.7]: # iron straps across the boards
+			_box(hinge, Vector3(bx, 0.045, -sz * 0.5), Vector3(0.1, 0.02, 0.96), iron)
+		# a pull handle
+		_box(hinge, Vector3(0.45, 0.07, -sz * 0.18), Vector3(0.04, 0.05, 0.04), iron)
+		_box(hinge, Vector3(0.45, 0.07, -sz * 0.42), Vector3(0.04, 0.05, 0.04), iron)
+		_box(hinge, Vector3(0.45, 0.1, -sz * 0.3), Vector3(0.04, 0.02, 0.28), iron)
+	if not open and night % 2 == 1 or night == 0:
+		# A chain through both handles and round the seam, closed with a brass padlock.
+		var link := TorusMesh.new()
+		link.inner_radius = 0.026
+		link.outer_radius = 0.042
+		link.rings = 8
+		link.ring_segments = 5
+		link.material = iron
+		for i in 19:
+			var m := MeshInstance3D.new()
+			m.mesh = link
+			m.position = Vector3(0.45, 0.125, -0.55 + 0.06 * float(i))
+			m.rotation = Vector3(0.0, 0.0, 0.0) if i % 2 == 0 else Vector3(0.0, 0.0, PI / 2.0)
+			slope.add_child(m)
+		for i in 8: # the slack hanging down the slope from the padlock
+			var m := MeshInstance3D.new()
+			m.mesh = link
+			m.position = Vector3(0.45 + 0.05 * float(i + 1), 0.115 - 0.004 * float(i), 0.0)
+			m.rotation = Vector3(PI / 2.0, 0.0, 0.0) if i % 2 == 0 else Vector3(0.0, 0.0, 0.0)
+			slope.add_child(m)
+		var brass := _mat(Color(0.72, 0.55, 0.2), 0.35)
+		brass.metallic = 0.8
+		_box(slope, Vector3(0.45, 0.17, 0.0), Vector3(0.1, 0.12, 0.06), brass)
+		_cyl(slope, Vector3(0.45, 0.25, 0.0), 0.022, 0.1, brass)
+	if colliders:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.3, 0.6, 2.5)
+		cs.shape = bs
+		cs.position = Vector3(1.15, 0.3, 0.0)
+		body.add_child(cs)
+		root.add_child(body)
+
+
+## Rain: streaks falling in a box round the camera (the box follows it), and a loop of rain noise.
+func _rain() -> void:
+	var rain := GPUParticles3D.new()
+	rain.name = "Rain"
+	rain.amount = 5000
+	rain.lifetime = 0.9
+	rain.preprocess = 1.0
+	rain.local_coords = false
+	rain.visibility_aabb = AABB(Vector3(-40.0, -30.0, -40.0), Vector3(80.0, 40.0, 80.0))
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(22.0, 0.5, 22.0)
+	pm.direction = Vector3(0.18, -1.0, 0.05)
+	pm.spread = 2.0
+	pm.initial_velocity_min = 17.0
+	pm.initial_velocity_max = 21.0
+	pm.gravity = Vector3(0.0, -6.0, 0.0)
+	pm.particle_flag_align_y = true
+	rain.process_material = pm
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.012, 0.6, 0.012)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.62, 0.7, 0.82, 0.24)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.disable_fog = true
+	streak.material = mat
+	rain.draw_pass_1 = streak
+	rain.position = Vector3(0.0, 9.0, 24.0)
+	add_child(rain)
+	_rain_node = rain
+	var hiss := AudioStreamPlayer.new()
+	hiss.name = "RainSound"
+	hiss.stream = _rain_loop()
+	hiss.volume_db = -13.0
+	hiss.autoplay = true
+	add_child(hiss)
+
+
+## A few seconds of rain noise (hiss with a slow swell), cross-faded at the seam so it loops cleanly.
+func _rain_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var n := rate * 4
+	var fade := rate / 4
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var raw := PackedFloat32Array()
+	raw.resize(n + fade)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n + fade:
+		var white := r.randf_range(-1.0, 1.0)
+		lp += (white - lp) * 0.45
+		lp2 += (white - lp2) * 0.04
+		var swell := 0.8 + 0.2 * sin(float(i) / float(rate) * TAU * 0.35)
+		raw[i] = (lp * 0.55 + lp2 * 0.9) * swell
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var v := raw[i]
+		if i < fade:
+			var t := float(i) / float(fade)
+			v = raw[i] * t + raw[n + i] * (1.0 - t)
+		data.encode_s16(i * 2, int(clampf(v * 0.5, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w
+
+
+## Where a boot print lies on the ground: a little above whatever is under it (porch deck, asphalt, gravel or grass).
+func _ground_y(x: float, z: float) -> float:
+	if z < BAY_FRONT + 1.8 and absf(x - BAY_X) < 5.3 and z > BAY_FRONT:
+		return PORCH_DECK + 0.012
+	if absf(x) < 27.0 and z > 13.5 and z < 38.5:
+		return 0.085
+	if absf(x) < 26.0 and z < 13.0:
+		return 0.07
+	return 0.065
+
+
+## A boot print, toe up: a sole and a heel with a gap between, tread notches cut out, ragged edges, in wet mud.
+func _boot_texture() -> ImageTexture:
+	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.35
+	noise.seed = 5
+	for y in 64:
+		for x in 32:
+			var dx := float(x) - 16.0
+			var sole := (dx / 11.0) * (dx / 11.0) + ((float(y) - 20.0) / 18.0) * ((float(y) - 20.0) / 18.0)
+			var heel := (dx / 9.0) * (dx / 9.0) + ((float(y) - 52.0) / 8.0) * ((float(y) - 52.0) / 8.0)
+			var edge := noise.get_noise_2d(x, y) * 0.22
+			var inside := sole + edge < 1.0 or heel + edge < 1.0
+			if inside and y < 44 and (y % 6 == 2 or y % 6 == 3) and x > 5 and x < 27:
+				inside = noise.get_noise_2d(x * 3, y * 3) > 0.15 # tread: broken ridges
+			img.set_pixel(x, y, Color(0.09, 0.055, 0.03, 1.0) if inside else Color(0.0, 0.0, 0.0, 0.0))
+	return ImageTexture.create_from_image(img)
+
+
+## Night 7: a trail of muddy boot prints from the front doors, along the front, round the east end past the silo and
+## to the cellar hatch. The mud wears off along the way, so they are darkest by the doors.
+func _footprints() -> void:
+	# A smooth, wandering line through a few waypoints (a Catmull-Rom curve with a slow sideways drift on top), not straight
+	# runs and corners: someone cutting the corner round the silo, not marching on a grid.
+	var way: Array[Vector2] = [Vector2(BAY_X, BAY_FRONT + 0.3), Vector2(BAY_X + 0.9, 13.5), Vector2(-6.0, 13.7), Vector2(0.0, 14.6),
+			Vector2(8.0, 13.6), Vector2(15.0, 14.7), Vector2(22.0, 13.9), Vector2(27.2, 10.5), Vector2(28.3, 5.0),
+			Vector2(27.0, -0.8), Vector2(25.9, -3.7), Vector2(CELLAR_AT.x + 3.2, CELLAR_AT.z + 0.2)]
+	var line: Array[Vector2] = []
+	for k in way.size() - 1:
+		var p0 := way[maxi(k - 1, 0)]
+		var p1 := way[k]
+		var p2 := way[k + 1]
+		var p3 := way[mini(k + 2, way.size() - 1)]
+		for q in 24:
+			var t := float(q) / 24.0
+			line.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t))
+	line.append(way[way.size() - 1])
+	var drift := FastNoiseLite.new()
+	drift.seed = 21
+	drift.frequency = 0.06
+	var along: Array[float] = [0.0]
+	for k in range(1, line.size()):
+		along.append(along[k - 1] + line[k].distance_to(line[k - 1]))
+	var length: float = along[along.size() - 1]
+	var steps: Array = []
+	var side := 1.0
+	var d := 0.0
+	var k := 0
+	while d < length:
+		while k < line.size() - 2 and along[k + 1] < d:
+			k += 1
+		var seg_len := maxf(along[k + 1] - along[k], 0.0001)
+		var f := clampf((d - along[k]) / seg_len, 0.0, 1.0)
+		var dir := (line[k + 1] - line[k]).normalized()
+		var base := line[k].lerp(line[k + 1], f)
+		var fade_in := minf(d / 3.0, 1.0) * minf((length - d) / 3.0, 1.0) # no wander right at the doors and the hatch
+		var wander := drift.get_noise_1d(d) * 0.9 * fade_in
+		var perp := Vector2(-dir.y, dir.x)
+		var at := base + perp * (wander + side * 0.13 + _rng.randf_range(-0.05, 0.05)) + dir * _rng.randf_range(-0.05, 0.05)
+		var near_lamp := false
+		for lp: Vector2 in LAMP_POSTS:
+			if at.distance_to(lp) < 0.6:
+				near_lamp = true
+		if not near_lamp:
+			# toes turned out a touch, each foot a little off the line of travel
+			steps.append([at, dir, side, d / length, -side * 0.12 + _rng.randf_range(-0.16, 0.16)])
+		d += _rng.randf_range(0.62, 0.84)
+		side = -side
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.26, 0.52)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _boot_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.35 # wet
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	quad.material = mat
+	mm.mesh = quad
+	mm.instance_count = steps.size()
+	for i in steps.size():
+		var st: Array = steps[i]
+		var at: Vector2 = st[0]
+		var dir: Vector2 = st[1]
+		var psi := atan2(-dir.x, -dir.y) + float(st[4])
+		var basis := Basis(Vector3.UP, psi) * Basis(Vector3.RIGHT, -PI / 2.0) * Basis.from_scale(Vector3(float(st[2]), 1.0, 1.0))
+		mm.set_instance_transform(i, Transform3D(basis, Vector3(at.x, _ground_y(at.x, at.y), at.y)))
+		var fade := lerpf(1.0, 0.7, float(st[3]))
+		mm.set_instance_color(i, Color(1.0, 1.0, 1.0, fade))
+	var inst := MultiMeshInstance3D.new()
+	inst.name = "Footprints"
+	inst.multimesh = mm
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(inst)
+
+
 ## Switches the car park lights for the given night: each night one more is dead (in LAMP_DEAD_ORDER, the far
 ## ones first), and the rest flicker now and then, more often as the nights go on. Night 6 is all dark.
 func _setup_lamps() -> void:
@@ -1529,6 +1847,9 @@ func _setup_lamps() -> void:
 		var lamp := get_node_or_null("Lamp%d" % i)
 		if lamp == null:
 			continue
+		if night >= LIGHTS_OUT_NIGHT and i == KEEP_LAMP:
+			_lamp_show({"head": lamp.find_child("Head", true, false), "light": lamp.find_child("Light", true, false)}, true)
+			continue # steady: no flicker, no dying
 		var rank := LAMP_DEAD_ORDER.find(i)
 		var st := {"head": lamp.find_child("Head", true, false), "light": lamp.find_child("Light", true, false), "alive": rank >= dead, "t": 0.0, "burst": 0.0,
 				"next": _rng.randf_range(2.0, 8.0), "dying": rank == dead, "f": f}

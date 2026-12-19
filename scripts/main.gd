@@ -195,16 +195,31 @@ func _on_night_finished(survived: bool, night: int) -> void:
 
 
 ## The way into a Tape 1 night: its job first, where there is one. A retry goes straight back to the night.
-func start_barn_shift(night: int) -> void:
+func start_barn_shift(night: int, outside := true) -> void:
 	if not BarnDay.JOBS.has(night):
 		start_barn_night(night)
 		return
 	Log.info("Screen: Tape 1 day shift %d (job: %s)" % [night, BarnDay.JOBS[night]])
 	var view := BarnDay.create()
 	view.start(night)
+	view.begin_outside = outside
+	view.killed.connect(_on_day_killed.bind(night))
 	view.finished.connect(_load_barn_night.bind(night))
 	view.pause_menu.quit_pressed.connect(show_title)
 	_swap(view)
+
+
+## Night 7's day shift: they caught you where you stood. The night's own jumpscare, played right there.
+func _on_day_killed(who: String, at: Vector3, yaw: float, pitch: float, night: int) -> void:
+	Log.info("Screen: Tape 1 day shift %d, killed by %s" % [night, who])
+	var view := BarnView.create()
+	view.start(night)
+	view.finished.connect(_on_barn_night_finished.bind(night))
+	view.retry_pressed.connect(func() -> void: _loading(start_barn_shift.bind(night, false), [BarnDay.SCENE_PATH, BarnDay.EXTERIOR_SCENE]))
+	view.menu_pressed.connect(show_title)
+	view.pause_menu.quit_pressed.connect(show_title)
+	_swap(view)
+	view.start_killed(who, at, yaw, pitch)
 
 
 func start_barn_night(night: int) -> void:
@@ -223,14 +238,16 @@ func _on_barn_night_finished(survived: bool, night: int) -> void:
 	if not survived:
 		return # The view stays up with its own "signal lost" screen.
 	SaveData.complete_barn_night(night)
-	if night < BarnConfig.NIGHT_COUNT:
+	if night < BarnConfig.STORY_NIGHTS:
 		_menu("Night %d complete" % night, [
 				["Night %d" % (night + 1), _load_barn_shift.bind(night + 1)], ["Title", show_title]])
-	else:
-		_menu("Inception", [["Title", show_title]],
+	elif night == BarnConfig.STORY_NIGHTS:
+		_menu("Inception", [["Night 7", _load_barn_night.bind(night + 1)], ["Title", show_title]],
 				"Six nights, and the Bowling Barn is quiet.
 
 TAPE 1 COMPLETE")
+	else:
+		_menu("Night 7 complete", [["Title", show_title]], "Nobody was supposed to see this.")
 
 
 func start_objective(number: int) -> void:

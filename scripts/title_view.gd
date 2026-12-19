@@ -151,10 +151,15 @@ func open(to: String) -> void:
 		"nights":
 			if _save["pending"] > 0 and inserted != 1:
 				_add("objective", Rect2(60, 92, 520, 62), "Continue")
-			for night in range(1, int(_save["barn_unlocked" if inserted == 1 else "unlocked"]) + 1):
+			var shown := int(_save["barn_unlocked" if inserted == 1 else "unlocked"])
+			for night in range(1, mini(shown, 6) + 1):
 				var i := night - 1
 				_add("night %d" % night, Rect2(60 + i % 2 * 270, 170 + i / 2 * 72, 250, 60), "Night %d" % night)
-			_add("back", Rect2(220, 396, 200, 58), "Back")
+			if shown > 6: # The seventh sits on the bottom row beside Back.
+				_add("night 7", Rect2(330, 396, 250, 58), "Night 7")
+				_add("back", Rect2(60, 396, 250, 58), "Back")
+			else:
+				_add("back", Rect2(220, 396, 200, 58), "Back")
 		"settings":
 			var y := 80.0
 			for key: String in SLIDERS:
@@ -568,6 +573,9 @@ func _draw_page() -> void:
 	for button: Dictionary in buttons:
 		var lit: bool = button["id"] == _hover
 		var rect: Rect2 = button["rect"]
+		if barn and button["id"] == "night 7":
+			_glitch_plank(paper, rect, lit, button["text"], button["size"])
+			continue
 		if barn:
 			BarnMenu.plank(paper, rect, lit, float(button.get("fill", -1.0)))
 			_write(button["text"], rect, button["size"] - 4, CREAM)
@@ -591,6 +599,29 @@ func _draw_page() -> void:
 			box.draw_center = false
 		paper.draw_style_box(box, rect)
 		_write(button["text"], rect, button["size"], CREAM)
+
+
+## Night 7's button: the plank tears, shifts sideways in red and blue ghosts, and is full of snow.
+func _glitch_plank(paper: CanvasItem, rect: Rect2, lit: bool, text: String, size_: int) -> void:
+	var bad := _rng.randf() < 0.18 # now and then it jumps hard
+	var shake := Vector2(_rng.randf_range(-3.0, 3.0) * (3.0 if bad else 1.0), _rng.randf_range(-1.5, 1.5))
+	var ghost := _rng.randf_range(6.0, 16.0)
+	paper.draw_rect(Rect2(rect.position + Vector2(-ghost, 1.0), rect.size), Color(1.0, 0.1, 0.1, 0.5))
+	paper.draw_rect(Rect2(rect.position + Vector2(ghost, -1.0), rect.size), Color(0.1, 0.8, 1.0, 0.45))
+	var moved := Rect2(rect.position + shake, rect.size)
+	BarnMenu.plank(paper, moved, lit)
+	for k in 8: # torn bars through it
+		var y := rect.position.y + _rng.randf() * rect.size.y
+		var cut := Rect2(rect.position.x - 8.0 + _rng.randf_range(-14.0, 14.0), y, rect.size.x + 16.0, _rng.randf_range(3.0, 9.0))
+		paper.draw_rect(cut, Color(0.02, 0.02, 0.03, 0.7) if k % 2 == 0 else Color(0.95, 0.9, 0.8, 0.35))
+	for k in 420: # snow
+		var v := _rng.randf()
+		paper.draw_rect(Rect2(rect.position.x - 6.0 + _rng.randf() * (rect.size.x + 12.0), rect.position.y - 4.0 + _rng.randf() * (rect.size.y + 8.0),
+				_rng.randf_range(3.0, 22.0), _rng.randf_range(1.0, 4.0)), Color(v, v, v, _rng.randf_range(0.3, 0.9)))
+	_write(text, Rect2(moved.position + Vector2(-2.0, 0.0), moved.size), size_ - 4, Color(1.0, 0.2, 0.2, 0.6))
+	_write(text, Rect2(moved.position + Vector2(2.0, 0.0), moved.size), size_ - 4, Color(0.2, 0.9, 1.0, 0.5))
+	if _rng.randf() > 0.12: # and the lettering drops out for a frame
+		_write(text, moved, size_ - 4, CREAM)
 
 
 ## The open page of the concept art book: the picture, as large as fits, over its caption.

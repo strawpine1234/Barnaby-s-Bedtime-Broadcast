@@ -179,8 +179,9 @@ func tick(delta: float) -> void:
 		if who == "sally": # Her mood moves her, not chance.
 			continue
 		_roll_timer[who] += delta
-		if _roll_timer[who] >= BarnConfig.OPPORTUNITY_SEC[who]:
-			_roll_timer[who] -= BarnConfig.OPPORTUNITY_SEC[who]
+		var gap := BarnConfig.opportunity_sec(who, level(who))
+		if _roll_timer[who] >= gap:
+			_roll_timer[who] -= gap
 			if rng.randi_range(1, BarnConfig.MAX_LEVEL) <= level(who):
 				opportunity(who)
 

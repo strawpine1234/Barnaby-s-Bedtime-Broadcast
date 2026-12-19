@@ -14,7 +14,7 @@ const VHS_STATIC_MAX := 300 ## Percent: the tape's ambient grain.
 
 
 static func load_all(path := DEFAULT_PATH) -> Dictionary:
-	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 100, "fullscreen": false, "notice": false,
+	var save := {"unlocked": 1, "pending": 0, "memos": [], "volume": 70, "fullscreen": false, "notice": false,
 			"subtitles": true, "cctv": true, "vhs": true, "sensitivity": 100, "barn_unlocked": 1,
 			"vhs_static": 150}
 	if not FileAccess.file_exists(path):

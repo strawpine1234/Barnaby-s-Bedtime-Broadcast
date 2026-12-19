@@ -317,5 +317,26 @@ func _test() -> void:
 	check(not ("crickets_loop" in Sfx.playing()) and not ("wind_loop" in Sfx.playing()), "and the crickets and wind have faded out")
 	out.free()
 
+	# Night 7: each room of theirs is the end of you; the way through is not.
+	var over7: Array = []
+	var gauntlet := await shift(7, over7)
+	gauntlet.set_physics_process(true)
+	var caught: Array = []
+	gauntlet.killed.connect(func(who: String, _at: Vector3, _yaw: float, _pitch: float) -> void: caught.append(who))
+	var rooms := {"sally": Vector2(430, 340), "barnaby": Vector2(430, 200), "hank": Vector2(1000, 300), "ricky": Vector2(150, 470), "moth": Vector2(760, 510)}
+	for who: String in rooms:
+		gauntlet._dead = false
+		caught.clear()
+		gauntlet.world.player.position = AlleyWorld.at(rooms[who], 0.02)
+		await frames(3)
+		check(caught == [who], "night 7: going into the %s room is %s's" % [who, who])
+	for safe: Vector2 in [Vector2(250, 470), Vector2(220, 350), Vector2(200, 150), Vector2(600, 100), Vector2(640, 200), Vector2(575, 330)]:
+		gauntlet._dead = false
+		caught.clear()
+		gauntlet.world.player.position = AlleyWorld.at(safe, 0.02)
+		await frames(3)
+		check(caught.is_empty(), "night 7: %s is on the way through" % [safe])
+	gauntlet.free()
+
 	print("%d shift checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)

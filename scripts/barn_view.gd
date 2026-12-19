@@ -83,6 +83,7 @@ var _dead_body: Node3D
 var _lens: Transform3D ## Where you were looking when it got you, before it knocked your head about.
 var _scare_lamp: OmniLight3D
 var _scare_red := 0.0
+var _killed_on_foot := false ## The scare is where the player was walking, not at the desk.
 var _scare_black := 0.0 ## How dark the picture has gone, after a blow.
 var _moth_face := false ## He is on screen just now.
 var _scare_snow := false ## Barnaby's blow has landed and the picture is snow.
@@ -150,6 +151,15 @@ func _ready() -> void:
 ## Call before the view is added to the tree.
 func start(night: int) -> void:
 	sim.start(night)
+
+
+## Night 7's day shift: they got you where you stood, on your feet, wherever in the building that was.
+func start_killed(who: String, at: Vector3, yaw: float, pitch: float) -> void:
+	_killed_on_foot = true
+	world.player.position = at
+	world.player.rotation.y = yaw
+	world.head.rotation.x = pitch
+	_on_died(who)
 
 
 func _exit_tree() -> void:
@@ -580,7 +590,8 @@ func _on_died(who: String) -> void:
 	world.lamps.visible = true
 	world.place_doors(0.0, 0.0, 0.0, 0.0) # It got in, so nothing is in its way.
 	# You are turned to face the hallway, level, wherever you had been looking: that is where it comes from.
-	world.look_by(world.yaw, world.pitch)
+	if not _killed_on_foot:
+		world.look_by(world.yaw, world.pitch)
 	for entry: Array in world.fig_groups:
 		if entry[1] == LETTER[who]:
 			entry[0].visible = false
@@ -617,7 +628,8 @@ func _moth_dies() -> void:
 	_moth_face = false
 	_moth_static = false
 	world.place_doors(0.0, 0.0, 0.0, 0.0)
-	world.look_by(world.yaw, world.pitch)
+	if not _killed_on_foot:
+		world.look_by(world.yaw, world.pitch)
 	_dead_body = AlleyWorld.moth_model()
 	world.add_child(_dead_body)
 	world.moth.visible = false

@@ -6,6 +6,7 @@ extends Control
 ## 6 finding the missing plushes), then go to your chair in the guard post to begin the night.
 
 signal finished
+signal killed(who: String, at: Vector3, yaw: float, pitch: float) ## Night 7: you went into one of their rooms.
 
 ## Loaded when needed: a preload here would make the script and its scene wait on each other.
 const SCENE_PATH := "res://scenes/barn/barn_day.tscn"
@@ -54,7 +55,13 @@ const MOTH_DRAIN := 2.0 ## and it drains this many times faster once he is out o
 const MOTH_STATIC_SEC := 2.0 ## then the screen stays static, fading out over this long.
 const SALLY_POSE := "grip" ## Hands out onto the counter.
 
-const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "plushes"}
+const JOBS := {1: "office", 2: "kitchen", 3: "tables", 4: "arcade", 5: "arcade", 6: "plushes", 7: "gauntlet"}
+## Night 7: each of them waits in a room, and going into it is the end of you. Sketch pixels: [room, who].
+const DEATH_ROOMS := [[Rect2(334, 278, 196, 122), "sally"], [Rect2(334, 161, 196, 98), "barnaby"],
+		[Rect2(815, 64, 525, 366), "hank"], [Rect2(128, 395, 52, 150), "ricky"], [Rect2(668, 466, 205, 82), "moth"]]
+const HANK_LANE := Vector2(1055, 235) ## Where he sits, on the bowling lanes, looking down the room.
+const MOTH_STORE := Vector2(884, 478) ## Where he peeks round the storage room's north-east corner from,
+const MOTH_STARES_AT := Vector2(792, 96) ## at the way out of Ricky's hallway.
 ## What the sheet in the pause menu says about today, under the controls.
 const HOW := {
 	"office": ["Today: sit down in your chair in the guard post."],
@@ -62,6 +69,8 @@ const HOW := {
 			"At the sink, hold the left button to scrub, then to rinse."],
 	"tables": ["Today: wipe every table in the bowling room. Hold E.", "Then back to your chair."],
 	"arcade": ["Today: play both arcade cabinets through and earn at least a bronze medal on each.", "Then back to your chair."],
+	"gauntlet": ["Today: get to your chair. Do not go into the kitchen, maintenance, the bowling lanes, the prize counter or the storage room.",
+			"Through the arcade, down Ricky's hallway, right into the break room."],
 	"plushes": ["Today: some plushes have gone missing from the prize counter. Find them and put each one back.",
 			"Then back to your chair."],
 }
@@ -83,6 +92,9 @@ Then head back to your post.",
 	5: "Hi,
 The other cabinets are due: Moon Trucker, Cactus Hop and Comet Chase. Please play each one through and make sure it hands out a medal.
 Then head back to your post.",
+	7: "Don't go into the kitchen, the maintenance room, the lanes, behind the prize counter or the pin and ball storage.
+Go through the arcade, down Ricky's hallway and turn right into the break room. Then straight to your chair.
+Don't stop. They are all awake.",
 	6: "Hi,
 Some of the plushes from the prize counter went missing during the move. Please look around the building and put every one you find back on the counter.
 Be at your post before dark.",
@@ -154,6 +166,8 @@ var _moth: Node3D
 var _moth_look := 0.0
 var _static_left := 0.0
 @onready var _static: ColorRect = $Static
+var _dead := false ## Night 7: caught.
+var _moth_store: Node3D ## Night 7: peeking out of the storage room.
 var _sally_gone := false ## She has been and gone: she does not come back.
 var _last_px := Vector2.ZERO
 var crouched := false
@@ -180,6 +194,7 @@ const LIT_ROOMS := {
 	3: ["lanes", "breakroom", "hallway", "office", "lobby"],
 	4: ["arcade", "ricky", "breakroom", "hallway", "office", "lobby"],
 	5: ["arcade", "ricky", "breakroom", "hallway", "office", "lobby"],
+	7: ["lobby", "westhall", "counter", "arcade", "ricky", "breakroom", "hallway", "office"], ## Only the way through.
 	6: [], ## Empty: no restriction, every light in the alley is on.
 }
 
@@ -212,6 +227,7 @@ func _ready() -> void:
 		"tables": _set_tables()
 		"arcade": _set_arcade()
 		"plushes": _set_plushes()
+		"gauntlet": _set_gauntlet()
 	arcade.finished.connect(func() -> void: # Whatever the medal, he comes after the first game on each cabinet.
 		if not _moth_shown.has(arcade.kind):
 			_moth_shown[arcade.kind] = true
@@ -231,6 +247,66 @@ func _ready() -> void:
 	_capture()
 
 
+# --- Night 7: the way through ---------------------------------------------------------
+
+## They are each home in a room, in the dark: only their eyes show.
+func _set_gauntlet() -> void:
+	ResourceLoader.load_threaded_request(BarnView.SCENE_PATH) # the scare is a cut to the night's own, so have it ready
+	var homes := {"S4": "sally", "B5": "barnaby", "R2": "ricky", "H2": "hank"}
+	for entry: Array in world.fig_groups:
+		var here: bool = homes.has(entry[2]) and entry[1] == BarnView.LETTER[homes[entry[2]]]
+		entry[0].visible = here
+		entry[4].visible = false
+		if not here:
+			continue
+		var stop := entry[0] as AlleyStop
+		if entry[2] == "H2": # Sat in the middle of the lanes, facing down the room.
+			stop.body.rotation.y = -PI / 2.0
+			stop.look_ahead()
+			_seat_hank.call_deferred(stop)
+		elif entry[2] == "R2": # Stood up behind the counter, chest out, looking out across it.
+			stop.body.reset_pose()
+			AlleyPoses.apply(stop.body, "R", "proud")
+			stop.body.position.y += -AlleyPoses.lowest(stop.body)
+			var eyes := Vector3.ZERO
+			for dot: Node3D in stop.body.eyes.get_children():
+				eyes += dot.global_position / stop.body.eyes.get_child_count()
+			AlleyPoses.stare(stop.body, "R", "proud", eyes + stop.body.global_basis.z * 6.0)
+		else:
+			stop.look_ahead()
+		stop.body.set_dark(true)
+	_moth_store = AlleyWorld.moth_model()
+	world.add_child(_moth_store)
+	_moth_store.position = AlleyWorld.at(MOTH_STORE, 0.0)
+	var to := AlleyWorld.at(MOTH_STARES_AT) - _moth_store.position
+	_moth_store.rotation.y = atan2(to.x, to.z)
+
+
+## Puts Hank on the lane floor once the physics world knows where it is.
+func _seat_hank(stop: AlleyStop) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var at := AlleyWorld.at(HANK_LANE, 0.0)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 2.0)
+	ray.collision_mask = 1
+	var hit := world.get_world_3d().direct_space_state.intersect_ray(ray)
+	var floor_y: float = hit["position"].y if not hit.is_empty() else 0.0
+	stop.body.position = Vector3(at.x, floor_y, at.z)
+	stop.body.position.y += floor_y - AlleyPoses.lowest(stop.body)
+
+
+## Stepping into any of their rooms.
+func _check_rooms() -> void:
+	var px := Vector2(world.player.position.x / AlleyWorld.S + 584.0, world.player.position.z / AlleyWorld.S + 307.0)
+	for entry: Array in DEATH_ROOMS:
+		if (entry[0] as Rect2).has_point(px):
+			_dead = true
+			world.player.velocity = Vector3.ZERO
+			Log.info("Day shift %d: %s got you" % [night, entry[1]])
+			killed.emit(entry[1], world.player.position, world.player.rotation.y, world.head.rotation.x)
+			return
+
+
 # --- Outside, then through the doors -----------------------------------------------
 
 ## Dusk outside the front doors: the building's inside is hidden and the sky and fog are swapped for the outside's.
@@ -241,6 +317,7 @@ func _go_outside() -> void:
 	_exterior.hero_camera = false
 	_exterior.colliders = true
 	_exterior.dusk = true
+	_exterior.storm = night >= AlleyExterior.LIGHTS_OUT_NIGHT # night 7 is dark and rainy
 	_exterior.night = night # the car park lights go out one by one as the nights pass
 	_exterior.wilt = clampf(float(night - 1) / 5.0, 0.0, 1.0) # flowers by the building, a bit more wilted every night
 	_exterior.position = AlleyWorld.at(EXTERIOR_AT)
@@ -569,7 +646,7 @@ func done() -> bool:
 
 
 func playing() -> bool:
-	return not paused and not _entering and not arcade.visible and not dishes.visible
+	return not paused and not _dead and not _entering and not arcade.visible and not dishes.visible
 
 
 ## Whether you could put a hand on a point: near enough, looked at, and nothing in the way.
@@ -958,6 +1035,8 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	var player := world.player
+	if job == "gauntlet" and not outside and not _dead and playing():
+		_check_rooms()
 	var dir := Vector2.ZERO
 	if playing():
 		dir.x = float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))

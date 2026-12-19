@@ -96,7 +96,7 @@ func test_cues() -> void:
 func test_save() -> void:
 	var path := "user://audio_test_save.json"
 	DirAccess.remove_absolute(path)
-	check(SaveData.load_all(path)["volume"] == 100, "default volume")
+	check(SaveData.load_all(path)["volume"] == 70, "default volume")
 	SaveData.set_volume(40, path)
 	SaveData.complete_night(1, path)
 	check(SaveData.load_all(path)["volume"] == 40 and SaveData.load_unlocked(path) == 2, "volume is kept")
