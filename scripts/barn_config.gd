@@ -72,6 +72,7 @@ const SHUTTER_DROP_PER_SEC := 1.0
 const SHUTTER_LIFT_PER_SEC := 0.7
 const CLOSED_AT := 0.95 ## A door or shutter this far down is shut.
 
+const FREE_PECKS := 2 ## His first pecks of a night only tap: they do not count against the glass.
 const PECKS_TO_SHATTER := 15
 const CRACKS_FROM_PECK := 7
 const RICKY_RETREAT_SEC := 2.0 ## Shutter held this long and he gives up.
@@ -88,6 +89,7 @@ const HANK_BLACKOUT_SEC := 5.0 ## Chewing this long puts the lights out and keep
 const HANK_CHEW_SEC := 30.0 ## Chewing time before the out hatch rattles, at level 0.
 const LID_WINDOW_SEC := 2.5 ## Time to shut the out hatch lid.
 const BARNABY_INSIDE_SEC := 20.0
+const BARNABY_SHUT_LEAVE_SEC := 1.5 ## Shut the door on him and he stays this long at most.
 const BARNABY_DOOR_WAIT_SEC := 3.5 ## At an open door he waits at least this long before stepping in.
 
 ## Seconds between each one's chances to step. Shorter than a first guess would be, because the paths are

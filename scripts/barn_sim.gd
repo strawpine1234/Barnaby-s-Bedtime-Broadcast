@@ -45,6 +45,8 @@ var _hank_cooldown := 0.0
 var _dark := false ## The lights went out when he chewed through; they stay out until he is sent home.
 var _lid_timer := 0.0
 var _inside_time := 0.0
+var _free_pecks := BarnConfig.FREE_PECKS ## Taps that leave the glass alone.
+var _shut_wait := 0.0 ## How long the door has been shut on Barnaby.
 var _door_time := 0.0 ## How long Barnaby has stood at the door.
 
 
@@ -260,6 +262,11 @@ func _tick_ricky(delta: float) -> void:
 	if _peck_timer > 0.0:
 		return
 	_peck_timer = BarnConfig.peck_gap(level("ricky"))
+	if _free_pecks > 0:
+		_free_pecks -= 1
+		pecked.emit(pecks)
+		cue.emit("peck")
+		return
 	pecks += 1
 	pecked.emit(pecks)
 	cue.emit("peck" if pecks < BarnConfig.CRACKS_FROM_PECK else "peck_crack")
@@ -377,6 +384,13 @@ func _move_barnaby() -> void:
 func _tick_barnaby(delta: float) -> void:
 	if pos["barnaby"] == BarnConfig.DOOR:
 		_door_time += delta
+		_shut_wait = _shut_wait + delta if door_shut() else 0.0
+		if _shut_wait >= BarnConfig.BARNABY_SHUT_LEAVE_SEC: # He does not wait to be lucky: shut out, he goes.
+			_shut_wait = 0.0
+			if _go("barnaby", BarnConfig.RETREAT["barnaby"]):
+				cue.emit("barnaby_spurs" if rng.randf() < 0.5 else "barnaby_whistle")
+	else:
+		_shut_wait = 0.0
 	if pos["barnaby"] != BarnConfig.INSIDE:
 		return
 	_inside_time += delta

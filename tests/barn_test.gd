@@ -36,6 +36,7 @@ func killer_of(sim: BarnSim) -> Array:
 func _init() -> void:
 	test_holds()
 	test_ricky()
+	test_barnaby_shut_out()
 	test_sally()
 	test_paths()
 	test_hank()
@@ -75,7 +76,7 @@ func test_ricky() -> void:
 	sim._peck_timer = 0.1
 	run(sim, 120.0)
 	check(dead == ["ricky"], "unchecked pecks shatter the glass")
-	check(counts.size() == BarnConfig.PECKS_TO_SHATTER, "about fifteen pecks")
+	check(counts.size() == BarnConfig.PECKS_TO_SHATTER + BarnConfig.FREE_PECKS and sim.pecks == BarnConfig.PECKS_TO_SHATTER, "fifteen damaging pecks after the two free taps")
 	check(sim.cracks() > 0.0, "the pane is cracked at the end")
 
 	sim = quiet(3)
@@ -95,6 +96,15 @@ func test_ricky() -> void:
 	sim._peck_timer = 0.1
 	run(sim, 25.0)
 	check(sim.pecks > kept, "back at the glass, his pecks add to the old cracks")
+
+
+func test_barnaby_shut_out() -> void:
+	var sim := quiet(3)
+	sim.pos["barnaby"] = BarnConfig.DOOR
+	sim._door_time = 0.0
+	sim.hold("door")
+	run(sim, 6.0) # about 2 s to drop, then at most 1.5 s more
+	check(sim.pos["barnaby"] == BarnConfig.RETREAT["barnaby"], "shut out, Barnaby goes within a moment")
 
 
 func test_sally() -> void:
