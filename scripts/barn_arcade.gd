@@ -42,7 +42,7 @@ var _t := 0.0
 ## The picture's own layer, in the scene; a getter so the cabinet also works before it is in the tree.
 var _screen: Control:
 	get:
-		return $Screen
+		return $Port/Screen
 
 
 ## The cabinet is a scene; make one with this, not BarnArcade.new().
@@ -50,12 +50,18 @@ static func create() -> BarnArcade:
 	return (load(SCENE_PATH) as PackedScene).instantiate()
 
 
-func start(which: String) -> void:
+## The picture, for the glass of the cabinet it is played on.
+func picture() -> ViewportTexture:
+	return ($Port as SubViewport).get_texture()
+
+
+## lead: seconds before a press can start the game (the camera is still leaning in).
+func start(which: String, lead := 0.0) -> void:
 	kind = which
 	won = false
 	_new_game()
 	phase = "title"
-	_t = 0.0
+	_t = -lead
 	_fire_was = true # A press that opened the cabinet must not also start the game.
 
 
@@ -127,13 +133,8 @@ func _text(at: Vector2, words: String, size_: int, color: Color, width := -1.0) 
 
 
 func _draw() -> void:
-	if game == null:
-		return
-	draw_rect(Rect2(Vector2.ZERO, Vector2(1280, 720)), Color(0, 0, 0, 0.8))
-	draw_rect(Rect2(AT - Vector2(18, 70), FIELD + Vector2(36, 110)), Color(0.28, 0.06, 0.07))
-	game.text(self, Vector2(AT.x, AT.y - 26), TITLES[kind], 34, Color(1.0, 0.86, 0.35), FIELD.x)
-	game.text(self, Vector2(AT.x, AT.y + FIELD.y + 30.0), game.controls(), 16, Color(0.85, 0.8, 0.75), FIELD.x)
-	_screen.queue_redraw()
+	if game != null:
+		_screen.queue_redraw() # The cabinet's glass is the only picture: nothing is drawn over the room.
 
 
 ## The picture itself, on a child that clips whatever a game draws past its edge.
@@ -161,22 +162,8 @@ func _draw_screen() -> void:
 
 func _draw_title() -> void:
 	_screen.draw_rect(Rect2(0, 0, FIELD.x, FIELD.y), Color(0.04, 0.03, 0.12))
-	_text(Vector2(0, 74), TITLES[kind], 50, Color(1.0, 0.86, 0.35), FIELD.x)
-	var y := 126.0
-	for line: String in game.rules():
-		_text(Vector2(0, y), line, 17, Color(0.9, 0.9, 1.0), FIELD.x)
-		y += 26.0
-	var goals := game.goals()
-	y = 262.0
-	var names := ["bronze", "silver", "gold"]
-	for i in 3:
-		var at := Vector2(FIELD.x / 2.0 - 190.0 + i * 190.0, y + 30.0)
-		_draw_medal(at, names[i], 26.0)
-		_text(Vector2(at.x - 70.0, at.y + 50.0), "%d" % goals[i], 20, MEDAL_COLORS[names[i]], 140.0)
-	if best.has(kind):
-		_text(Vector2(0, y + 152.0), "BEST %d" % int(best[kind]["score"]), 18, Color(1.0, 0.86, 0.35), FIELD.x)
-	if int(_t * 2.0) % 2 == 0:
-		_text(Vector2(0, FIELD.y - 36.0), "PRESS SPACE TO START", 26, Color.WHITE, FIELD.x)
+	if posmod(floori(_t * 2.0), 2) == 0:
+		_text(Vector2(0, FIELD.y / 2.0 - 18.0), "INSERT COIN TO START!", 38, Color(1.0, 0.86, 0.35), FIELD.x)
 
 
 func _draw_result() -> void:
@@ -202,7 +189,7 @@ func _draw_result() -> void:
 	else:
 		_text(Vector2(0, 262), "NO MEDAL. BRONZE NEEDS %d" % game.goals()[0], 20, Color(1.0, 0.6, 0.5), FIELD.x)
 	if _t > 1.2 and int(_t * 2.0) % 2 == 0:
-		_text(Vector2(0, 398), "SPACE: PLAY AGAIN      ESC: LEAVE", 16, Color.WHITE, FIELD.x)
+		_text(Vector2(0, 398), "SPACE: PLAY AGAIN", 16, Color.WHITE, FIELD.x)
 	if medal == "glitch":
 		_glitch_over()
 

@@ -95,6 +95,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_test_menu()
 
 
+## F9 anywhere: fullbright, every surface drawn at its full colour with no lighting.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F9:
+		var vp := get_viewport()
+		var on := vp.debug_draw != Viewport.DEBUG_DRAW_UNSHADED
+		vp.debug_draw = Viewport.DEBUG_DRAW_UNSHADED if on else Viewport.DEBUG_DRAW_DISABLED
+		get_viewport().set_input_as_handled()
+
+
 ## The test menu has a tab for each tape; `tab` is the one showing (the hall-papers switch rebuilds it).
 func _test_menu(tab := 0) -> void:
 	_menu_loops = MUSIC

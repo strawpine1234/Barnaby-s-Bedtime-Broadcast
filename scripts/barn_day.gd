@@ -92,7 +92,7 @@ Then head back to the guard post.",
 Gold Rush, Cactus Hop and Pin Blaster have been acting up. Please play each one through and make sure it hands out a medal.
 Then head back to your post.",
 	5: "Hi,
-The other cabinets are due: Moon Trucker, Cactus Hop and Comet Chase. Please play each one through and make sure it hands out a medal.
+The other cabinets are due: Moon Trucker, Star Ranch and Comet Chase. Please play each one through and make sure it hands out a medal.
 Then head back to your post.",
 	7: "Don't go into the kitchen, the maintenance room, the lanes, behind the prize counter or the pin and ball storage.
 Go through the arcade, down Ricky's hallway and turn right into the break room. Then straight to your chair.
@@ -113,7 +113,7 @@ const TABLES := ["al_dinertable0", "al_dinertable1", "al_dinertable2", "al_diner
 ## Each game on the cabinet whose marquee names it: the north row faces south (n0 Star Ranch, n1 Pin Blaster, n2 Cactus Hop,
 ## n3 Moon Trucker); the west wall faces east (w0 Gold Rush, w1 Comet Chase, w2 Lasso Loop).
 const CABINETS := {4: {"al_cab_w0": "gold", "al_cab_n2": "cactus", "al_cab_n1": "pins"},
-		5: {"al_cab_w1": "comet", "al_cab_n3": "truck", "al_cab_n2": "cactus"}}
+		5: {"al_cab_w1": "comet", "al_cab_n3": "truck", "al_cab_n0": "star"}}
 
 ## The dirty plates, stacked on the centre table: [sketch px, how many].
 const STACKS := [[Vector2(455.4, 345.3), 3], [Vector2(464.0, 346.0), 2], [Vector2(455.8, 355.0), 2],
@@ -831,8 +831,9 @@ func use() -> void:
 				node.rotation = Vector3(0.75, 0.0, 0.0)
 				Sfx.play("pickup", 0.0, -10.0)
 		"arcade":
-			arcade.start(what["game"])
+			arcade.start(what["game"], ARCADE_ZOOM + 0.2)
 			arcade.visible = true
+			_lean_to_cabinet(what["node"])
 		"plushes":
 			if what.has("station"):
 				_put_plush()
@@ -1006,8 +1007,78 @@ func _on_passed() -> void:
 			_finish(t)
 
 
+## The cabinet's glass, the game on it, and a camera that leans in to it.
+const ARCADE_ZOOM := 0.8
+var _glass: MeshInstance3D
+var _lean: Camera3D
+
+
+func _lean_to_cabinet(cab: Node3D) -> void:
+	_drop_glass()
+	var box: AABB = cab.global_transform * (cab as MeshInstance3D).get_aabb()
+	var west := cab.name.begins_with("al_cab_w")
+	var fwd := Vector3.RIGHT if west else Vector3.BACK # towards the player
+	var right := Vector3.FORWARD if west else Vector3.RIGHT # the player's right, facing the glass
+	var mid := box.get_center()
+	var back := (box.position.x if west else box.position.z)
+	var half_w := 0.286
+	var corners := []
+	for e: Array in [[1.05, 0.5488, -1.0], [1.05, 0.5488, 1.0], [1.47, 0.4622, 1.0], [1.47, 0.4622, -1.0]]:
+		var depth: float = back + float(e[1]) + 0.004
+		var lateral := right * half_w * float(e[2])
+		var p := Vector3(mid.x, box.position.y + float(e[0]), mid.z) + lateral
+		if west:
+			p.x = depth
+		else:
+			p.z = depth
+		corners.append(p)
+	var mesh := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(corners)
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_texture = arcade.picture()
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glass = MeshInstance3D.new()
+	_glass.mesh = mesh
+	_glass.material_override = paint
+	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(_glass)
+	var centre: Vector3 = (corners[0] + corners[2]) * 0.5
+	var up: Vector3 = ((corners[2] + corners[3]) - (corners[0] + corners[1])).normalized()
+	var out: Vector3 = (corners[1] - corners[0]).cross(corners[3] - corners[0]).normalized()
+	if out.dot(fwd) < 0.0:
+		out = -out
+	var eye := get_viewport().get_camera_3d()
+	_lean = Camera3D.new()
+	world.add_child(_lean)
+	_lean.global_transform = eye.global_transform
+	_lean.fov = eye.fov
+	_lean.near = 0.03
+	_lean.make_current()
+	var end := Transform3D(Basis.IDENTITY, centre + out * 0.55).looking_at(centre, up)
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_lean, "global_transform", end, ARCADE_ZOOM)
+	tw.tween_property(_lean, "fov", 55.0, ARCADE_ZOOM)
+
+
+func _drop_glass() -> void:
+	if _glass != null:
+		_glass.queue_free()
+		_glass = null
+	if _lean != null:
+		world.head.make_current()
+		_lean.queue_free()
+		_lean = null
+
+
 func _close_arcade() -> void:
 	arcade.visible = false
+	_drop_glass()
 	if _moth_due and _moth == null:
 		_moth_due = false
 		_moth = AlleyWorld.moth_model()

@@ -267,6 +267,9 @@ func _build_world() -> void:
 	player.collision_mask = 1 | SKIRT_LAYER
 	for shelf: MeshInstance3D in world.find_children("al_br_bookshelf*", "MeshInstance3D", true, false):
 		_trim_shelf_boards(shelf)
+	for st: MeshInstance3D in world.find_children("al_st_*", "MeshInstance3D", true, false):
+		if st.name.begins_with("al_st_bay") or st.name.begins_with("al_st_ballrack"):
+			_tuck_storage(st)
 	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
 		if mi.name.begins_with("al_ceilcov"):
 			ceiling.append(mi) # Hidden on the map; nothing to bump into.
@@ -306,6 +309,38 @@ func _trim_shelf_boards(mi: MeshInstance3D) -> void:
 					v.x = signf(v.x) * SHELF_INNER_X
 					verts[i] = v
 			arrays[Mesh.ARRAY_VERTEX] = verts
+		out.add_surface_from_arrays(src.surface_get_primitive_type(s), arrays)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	mi.mesh = out
+
+
+## The storage shelving bays are boxes laid through each other: decks and front lips end exactly flush with the posts, and
+## the rack cap board tops out exactly level with its posts, so the shared faces flicker. Tuck the inner boards in 3 mm.
+const BAY_W := 1.2 ## Of alley_storage.py's bays (w, d); mesh space is Blender's with y -> -z and z -> y.
+const BAY_D := 0.45
+const TUCK := 0.003
+func _tuck_storage(mi: MeshInstance3D) -> void:
+	var src := mi.mesh as ArrayMesh
+	var is_bay := mi.name.begins_with("al_st_bay")
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arrays := src.surface_get_arrays(s)
+		var mat := src.surface_get_material(s)
+		var mname := mat.resource_name if mat != null else ""
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			var v := verts[i]
+			if is_bay and mname == "al_st_deck":
+				if absf(v.x) > BAY_W / 2 - 0.001: v.x = signf(v.x) * (BAY_W / 2 - TUCK)
+				if v.z > -0.001: v.z = -TUCK
+				elif v.z < -BAY_D + 0.001: v.z = -BAY_D + TUCK
+			elif is_bay and mname == "al_st_post" and v.y > 0.06 and v.y < 2.29: # The front lip, not the posts.
+				if absf(v.x) > BAY_W / 2 - 0.001: v.x = signf(v.x) * (BAY_W / 2 - TUCK)
+				if v.z < -BAY_D + 0.001: v.z = -BAY_D + TUCK
+			elif not is_bay and mname == "al_st_wood_dark" and v.y > 1.419:
+				v.y = 1.42 - TUCK
+			verts[i] = v
+		arrays[Mesh.ARRAY_VERTEX] = verts
 		out.add_surface_from_arrays(src.surface_get_primitive_type(s), arrays)
 		out.surface_set_material(out.get_surface_count() - 1, mat)
 	mi.mesh = out
